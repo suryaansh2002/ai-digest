@@ -1,0 +1,161 @@
+import asyncio
+import hashlib
+import logging
+import re
+from datetime import datetime, timezone
+from time import mktime
+
+import feedparser
+import httpx
+
+log = logging.getLogger(__name__)
+
+_WS_RE = re.compile(r"\s+")
+
+
+def _hash_id(url: str) -> str:
+    return hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
+
+
+def _parse_published(entry) -> datetime | None:
+    tm = getattr(entry, "published_parsed", None) or getattr(entry, "updated_parsed", None)
+    if not tm:
+        return None
+    try:
+        return datetime.fromtimestamp(mktime(tm), tz=timezone.utc)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _clean(text: str) -> str:
+    if not text:
+        return ""
+    return _WS_RE.sub(" ", text).strip()
+
+
+def _truncate(text: str, n: int = 800) -> str:
+    text = text or ""
+    return text if len(text) <= n else text[:n]
+
+
+def _parse_rss_blocking(url: str, name: str, limit: int | None) -> list[dict]:
+    parsed = feedparser.parse(url)
+    items: list[dict] = []
+    entries = parsed.entries[:limit] if limit else parsed.entries
+    for entry in entries:
+        link = getattr(entry, "link", None)
+        if not link:
+            continue
+        title = _clean(getattr(entry, "title", "") or "")
+        summary = _truncate(_clean(getattr(entry, "summary", "") or ""))
+        items.append(
+            {
+                "_id": _hash_id(link),
+                "url": link,
+                "title": title,
+                "summary": summary,
+                "published": _parse_published(entry),
+                "source": name,
+            }
+        )
+    return items
+
+
+async def fetch_rss(url: str, name: str, limit: int | None = None) -> list[dict]:
+    try:
+        return await asyncio.to_thread(_parse_rss_blocking, url, name, limit)
+    except Exception as e:
+        log.warning("RSS fetch failed for %s (%s): %s", name, url, e)
+        return []
+
+
+def _parse_arxiv_blocking(text: str, category: str, limit: int | None) -> list[dict]:
+    parsed = feedparser.parse(text)
+    items: list[dict] = []
+    entries = parsed.entries[:limit] if limit else parsed.entries
+    source = f"arXiv {category}"
+    for entry in entries:
+        link = getattr(entry, "link", None)
+        if not link:
+            continue
+        title = _clean(getattr(entry, "title", "") or "")
+        summary = _truncate(_clean(getattr(entry, "summary", "") or ""))
+        items.append(
+            {
+                "_id": _hash_id(link),
+                "url": link,
+                "title": title,
+                "summary": summary,
+                "published": _parse_published(entry),
+                "source": source,
+            }
+        )
+    return items
+
+
+async def fetch_arxiv(category: str, limit: int | None = None) -> list[dict]:
+    params = {
+        "search_query": f"cat:{category}",
+        "sortBy": "submittedDate",
+        "sortOrder": "descending",
+        "max_results": str(limit) if limit else "30",
+    }
+    url = "https://export.arxiv.org/api/query"
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as http:
+            r = await http.get(url, params=params)
+            r.raise_for_status()
+        return await asyncio.to_thread(_parse_arxiv_blocking, r.text, category, limit)
+    except Exception as e:
+        log.warning("arXiv fetch failed for %s: %s", category, e)
+        return []
+
+
+async def fetch_medium_tag(tag: str, limit: int | None = None) -> list[dict]:
+    items = await fetch_rss(f"https://medium.com/feed/tag/{tag}", f"Medium #{tag}", limit)
+    return items
+
+
+async def fetch_hn(limit: int = 50) -> list[dict]:
+    params = {
+        "query": 'AI OR LLM OR "language model" OR "machine learning"',
+        "tags": "story",
+        "hitsPerPage": str(limit),
+        "numericFilters": "points>30",
+    }
+    url = "https://hn.algolia.com/api/v1/search_by_date"
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as http:
+            r = await http.get(url, params=params)
+            r.raise_for_status()
+            data = r.json()
+    except Exception as e:
+        log.warning("HN fetch failed: %s", e)
+        return []
+
+    items: list[dict] = []
+    for hit in data.get("hits", []):
+        link = hit.get("url")
+        if not link:
+            continue
+        title = _clean(hit.get("title") or "")
+        points = hit.get("points", 0)
+        comments = hit.get("num_comments", 0)
+        created = hit.get("created_at")
+        published: datetime | None = None
+        if created:
+            try:
+                published = datetime.fromisoformat(created.replace("Z", "+00:00"))
+            except ValueError:
+                published = None
+        items.append(
+            {
+                "_id": _hash_id(link),
+                "url": link,
+                "title": title,
+                "summary": f"{points} points, {comments} comments",
+                "published": published,
+                "source": "Hacker News",
+            }
+        )
+    return items

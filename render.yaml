@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: ai-digest
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: MONGO_URL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: API_KEY
+        sync: false
+      - key: CRON_HOUR
+        value: "23"
+      - key: CRON_MINUTE
+        value: "0"

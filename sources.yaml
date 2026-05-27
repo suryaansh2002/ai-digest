@@ -1,0 +1,41 @@
+hn: true
+
+arxiv:
+  - cs.AI
+  - cs.LG
+  - cs.CL
+
+medium_tags:
+  - artificial-intelligence
+  - llm
+  - machine-learning
+  - generative-ai
+
+rss:
+  # Lab blogs
+  - name: "Anthropic"
+    url: "https://www.anthropic.com/news/rss.xml"
+  - name: "OpenAI"
+    url: "https://openai.com/news/rss.xml"
+  - name: "Google DeepMind"
+    url: "https://deepmind.google/blog/rss.xml"
+  - name: "Meta AI"
+    url: "https://ai.meta.com/blog/rss/"
+  - name: "Hugging Face"
+    url: "https://huggingface.co/blog/feed.xml"
+
+  # Curators / newsletters
+  - name: "Simon Willison"
+    url: "https://simonwillison.net/atom/everything/"
+  - name: "Sebastian Raschka"
+    url: "https://magazine.sebastianraschka.com/feed"
+  - name: "Import AI"
+    url: "https://importai.substack.com/feed"
+  - name: "The Sequence"
+    url: "https://thesequence.substack.com/feed"
+
+  # Reddit
+  - name: "/r/MachineLearning"
+    url: "https://www.reddit.com/r/MachineLearning/top/.rss?t=day"
+  - name: "/r/LocalLLaMA"
+    url: "https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day"
