@@ -275,6 +275,11 @@ async def run_pipeline() -> dict:
         upsert=True,
     )
 
-    await telegram.send_long(md)
+    delivered = await telegram.broadcast_long(md)
 
-    return {"status": "sent", "count": len(top), "stats": stats}
+    return {
+        "status": "sent",
+        "count": len(top),
+        "delivered_to": delivered,
+        "stats": stats,
+    }

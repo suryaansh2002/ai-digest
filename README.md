@@ -88,10 +88,14 @@ Within ~30s you should see a Telegram message, plus new docs in the `articles` a
 
 ## Telegram commands
 
+- `/start` — subscribe to the daily digest (open registration)
+- `/stop` — unsubscribe (sets `active=false`, doesn't delete the row)
 - `/today` — today's digest
 - `/yesterday` — yesterday's digest
-- `/run` — trigger a fresh pipeline run
+- `/run` — trigger a fresh pipeline run (**admin only**)
 - `/help` — list commands
+
+Anyone who DMs the bot's `@handle` and sends `/start` becomes a subscriber and receives the daily broadcast. The `TELEGRAM_CHAT_ID` env var seeds the bootstrap admin on startup — that user gets `admin: true` automatically and is the only one who can `/run` via Telegram. Additional admins must be flipped manually in Mongo (`db.users.updateOne({_id: <chat_id>}, {$set: {admin: true}})`). The HTTP `POST /run` endpoint remains gated by `x-api-key` and is unaffected.
 
 ## Sources
 
@@ -125,6 +129,17 @@ Add or remove entries in `sources.yaml` and restart. No code changes needed.
   stats: { gathered, new_after_dedupe, in_lookback,
            qualifying, kept, dropped_tail,
            min_score, top_n }
+}
+```
+
+### `users`
+```
+{
+  _id: <chat_id:int>,
+  username, first_name,
+  registered_at,
+  active: bool,   // false after /stop
+  admin: bool     // can /run via Telegram
 }
 ```
 

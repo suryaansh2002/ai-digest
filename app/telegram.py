@@ -1,6 +1,6 @@
 import html
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 
@@ -14,13 +14,25 @@ SOFT_LIMIT = 3800
 MIN_CHUNK = 1500
 
 
-async def send(text: str, parse_mode: str = "HTML") -> None:
-    if not settings.telegram_bot_token or not settings.telegram_chat_id:
+def _default_chat_id() -> str | None:
+    return settings.telegram_chat_id
+
+
+async def send(
+    text: str,
+    chat_id: int | str | None = None,
+    parse_mode: str = "HTML",
+) -> None:
+    if not settings.telegram_bot_token:
         log.info("Telegram not configured; skipping send")
+        return
+    target = chat_id if chat_id is not None else _default_chat_id()
+    if target is None:
+        log.info("No chat_id to send to; skipping")
         return
     url = f"{TG_BASE}/bot{settings.telegram_bot_token}/sendMessage"
     payload = {
-        "chat_id": settings.telegram_chat_id,
+        "chat_id": target,
         "text": text,
         "parse_mode": parse_mode,
         "disable_web_page_preview": True,
@@ -29,23 +41,49 @@ async def send(text: str, parse_mode: str = "HTML") -> None:
         async with httpx.AsyncClient(timeout=20.0) as http:
             r = await http.post(url, json=payload)
             if r.status_code >= 400:
-                log.warning("Telegram send failed (%s): %s", r.status_code, r.text)
+                log.warning(
+                    "Telegram send to %s failed (%s): %s",
+                    target,
+                    r.status_code,
+                    r.text,
+                )
     except Exception as e:
-        log.warning("Telegram send error: %s", e)
+        log.warning("Telegram send to %s error: %s", target, e)
 
 
-async def send_long(text: str) -> None:
+async def send_long(text: str, chat_id: int | str | None = None) -> None:
     remaining = text
     while remaining:
         if len(remaining) <= SOFT_LIMIT:
-            await send(remaining)
+            await send(remaining, chat_id=chat_id)
             return
         cut = remaining.rfind("\n\n", 0, SOFT_LIMIT)
         if cut < MIN_CHUNK:
             cut = SOFT_LIMIT
         chunk = remaining[:cut]
         remaining = remaining[cut:].lstrip("\n")
-        await send(chunk)
+        await send(chunk, chat_id=chat_id)
+
+
+async def broadcast_long(text: str) -> int:
+    from app.db import users
+
+    cursor = users.find({"active": True}, {"_id": 1})
+    chat_ids = [doc["_id"] async for doc in cursor]
+    if not chat_ids:
+        log.info("No active users; falling back to env TELEGRAM_CHAT_ID")
+        await send_long(text)
+        return 1 if _default_chat_id() else 0
+
+    delivered = 0
+    for cid in chat_ids:
+        try:
+            await send_long(text, chat_id=cid)
+            delivered += 1
+        except Exception as e:
+            log.warning("broadcast to %s failed: %s", cid, e)
+    log.info("broadcast delivered to %d/%d users", delivered, len(chat_ids))
+    return delivered
 
 
 def _strip_command(text: str) -> str:
@@ -58,15 +96,17 @@ def _strip_command(text: str) -> str:
 HELP_TEXT = (
     "<b>AI Digest Bot</b>\n\n"
     "Commands:\n"
+    "/start — subscribe to the daily digest\n"
+    "/stop — unsubscribe\n"
     "/today — today's digest\n"
     "/yesterday — yesterday's digest\n"
-    "/run — trigger a fresh pipeline run\n"
+    "/run — trigger a fresh pipeline run (admin)\n"
     "/help — this message"
 )
 
 
 async def handle_update(update: dict) -> dict:
-    from app.db import digests
+    from app.db import digests, users
     from app.pipeline import run_pipeline
 
     msg = update.get("message") or update.get("channel_post") or {}
@@ -74,29 +114,76 @@ async def handle_update(update: dict) -> dict:
     if not text or not text.startswith("/"):
         return {"ok": True}
 
+    chat = msg.get("chat") or {}
+    sender_id = chat.get("id")
+    if sender_id is None:
+        return {"ok": True}
+
+    from_user = msg.get("from") or {}
+    username = from_user.get("username")
+    first_name = from_user.get("first_name") or chat.get("first_name")
+
     cmd = _strip_command(text)
 
-    if cmd == "/today":
+    if cmd == "/start":
+        await users.update_one(
+            {"_id": sender_id},
+            {
+                "$set": {
+                    "username": username,
+                    "first_name": first_name,
+                    "active": True,
+                },
+                "$setOnInsert": {
+                    "registered_at": datetime.now(timezone.utc),
+                    "admin": False,
+                },
+            },
+            upsert=True,
+        )
+        await send(
+            "You're subscribed. The daily digest arrives at "
+            f"{settings.cron_hour:02d}:{settings.cron_minute:02d} UTC.\n\n"
+            + HELP_TEXT,
+            chat_id=sender_id,
+        )
+    elif cmd == "/stop":
+        await users.update_one(
+            {"_id": sender_id},
+            {"$set": {"active": False}},
+        )
+        await send(
+            "Unsubscribed. Send /start to rejoin anytime.",
+            chat_id=sender_id,
+        )
+    elif cmd == "/today":
         iso = date.today().isoformat()
         doc = await digests.find_one({"_id": iso})
         if doc and doc.get("markdown"):
-            await send_long(doc["markdown"])
+            await send_long(doc["markdown"], chat_id=sender_id)
         else:
-            await send("<i>No digest yet today.</i>")
+            await send("<i>No digest yet today.</i>", chat_id=sender_id)
     elif cmd == "/yesterday":
         iso = (date.today() - timedelta(days=1)).isoformat()
         doc = await digests.find_one({"_id": iso})
         if doc and doc.get("markdown"):
-            await send_long(doc["markdown"])
+            await send_long(doc["markdown"], chat_id=sender_id)
         else:
-            await send("<i>No digest for yesterday.</i>")
+            await send("<i>No digest for yesterday.</i>", chat_id=sender_id)
     elif cmd == "/run":
-        await send("<i>Running pipeline...</i>")
+        user = await users.find_one({"_id": sender_id})
+        if not user or not user.get("admin"):
+            await send("/run is admin-only.", chat_id=sender_id)
+            return {"ok": True}
+        await send("<i>Running pipeline...</i>", chat_id=sender_id)
         result = await run_pipeline()
-        await send(f"<code>{html.escape(str(result))}</code>")
-    elif cmd in ("/start", "/help"):
-        await send(HELP_TEXT)
+        await send(
+            f"<code>{html.escape(str(result))}</code>",
+            chat_id=sender_id,
+        )
+    elif cmd == "/help":
+        await send(HELP_TEXT, chat_id=sender_id)
     else:
-        await send("Unknown command. Try /help.")
+        await send("Unknown command. Try /help.", chat_id=sender_id)
 
     return {"ok": True}

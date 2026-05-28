@@ -1,10 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 
 from app.config import settings
-from app.db import articles, digests, init_indexes
+from app.db import articles, digests, init_indexes, users
 from app.pipeline import run_pipeline
 from app.scheduler import make_scheduler
 from app.telegram import handle_update
@@ -25,9 +26,34 @@ def _next_run_iso() -> str | None:
     return None
 
 
+async def _bootstrap_admin() -> None:
+    raw = settings.telegram_chat_id
+    if not raw:
+        return
+    try:
+        admin_id = int(raw)
+    except (TypeError, ValueError):
+        log.warning("TELEGRAM_CHAT_ID is not an int (%r); skipping admin bootstrap", raw)
+        return
+    await users.update_one(
+        {"_id": admin_id},
+        {
+            "$set": {"active": True, "admin": True},
+            "$setOnInsert": {
+                "username": None,
+                "first_name": None,
+                "registered_at": datetime.now(timezone.utc),
+            },
+        },
+        upsert=True,
+    )
+    log.info("[startup] bootstrap admin user chat_id=%s", admin_id)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_indexes()
+    await _bootstrap_admin()
     scheduler.start()
     log.info("[startup] scheduler running; next run at %s", _next_run_iso())
     try:
