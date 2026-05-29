@@ -17,8 +17,10 @@ from app.sources import (
     fetch_arxiv,
     fetch_hn,
     fetch_medium_tag,
+    fetch_reddit_post,
     fetch_rss,
     fetch_scrape,
+    is_reddit_post,
 )
 
 log = logging.getLogger(__name__)
@@ -445,6 +447,24 @@ def _arxiv_html_url(url: str) -> str | None:
 
 
 async def _read_body(url: str, fallback_art: dict | None = None) -> str | None:
+    # Reddit blocks HTML/.json from datacenter IPs; read via the per-post .rss.
+    # Self-text posts give a body; link posts point to a readable external URL.
+    if is_reddit_post(url):
+        text, external_url = await fetch_reddit_post(url)
+        if text and len(text) >= 200:
+            return text
+        if external_url:
+            log.info("following Reddit link post to %s", external_url)
+            ext = await _read_body(external_url)
+            if ext:
+                return ext
+        # Fall through to stored excerpt if available.
+        if fallback_art:
+            body = ((fallback_art.get("summary") or "") + "\n\n"
+                    + (fallback_art.get("brief") or "")).strip()
+            return body or None
+        return None
+
     # For arXiv, prefer the full-text HTML page (has equations) over the abstract.
     html_url = _arxiv_html_url(url)
     if html_url and "/html/" not in url:
@@ -525,13 +545,29 @@ async def summarise_digest_item(n: int = 1) -> str:
     return await _groq_breakdown(title, source, url, prompt, task="summarise")
 
 
+_BLOCKED_HINT_DOMAINS = ("medium.com", "towardsdatascience.com", "x.com", "twitter.com")
+
+
+def _unreadable_msg(url: str) -> str:
+    note = (
+        "the site blocks automated reading (Medium, X and some paywalled sites do)"
+        if any(d in url for d in _BLOCKED_HINT_DOMAINS)
+        else "the page couldn't be fetched (paywall, login, or non-article page)"
+    )
+    return (
+        f"{_header(url, '', url)}\n\n"
+        f"<i>Couldn't read that page — {note}. "
+        "arXiv links and most blogs work well.</i>"
+    )
+
+
 async def summarise_url(url: str) -> str:
     """Deep-read an arbitrary URL and return a detailed HTML breakdown."""
     if not _looks_like_url(url):
         return "<i>That doesn't look like a URL. Usage: /summariseurl https://…</i>"
     body = await _read_body(url)
     if not body:
-        return f"{_header(url, '', url)}\n\n<i>Couldn't read that page.</i>"
+        return _unreadable_msg(url)
     prompt = f"{_SUMMARY_PROMPT}URL: {url}\nARTICLE TEXT:\n{body}"
     return await _groq_breakdown("", "", url, prompt, task="summariseurl")
 

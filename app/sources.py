@@ -60,6 +60,59 @@ async def fetch_article_text(url: str, max_chars: int = 12000) -> str:
         return ""
 
 
+_REDDIT_POST_RE = re.compile(r"reddit\.com(/r/[^/]+/comments/[a-z0-9]+)", re.I)
+_HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.I)
+
+
+def is_reddit_post(url: str) -> bool:
+    return bool(_REDDIT_POST_RE.search(url))
+
+
+async def fetch_reddit_post(url: str) -> tuple[str, str | None]:
+    """Read a Reddit post via its per-post .rss (datacenter IPs are 403'd on
+    the HTML/.json endpoints). Returns (text, external_url):
+      - text: the post's self-text body if present
+      - external_url: the linked URL if it's a link post to a non-Reddit site
+    Either may be empty/None; a pure discussion thread yields both empty."""
+    m = _REDDIT_POST_RE.search(url)
+    if not m:
+        return "", None
+    rss_url = f"https://www.reddit.com{m.group(1)}.rss"
+    headers = {"User-Agent": _BROWSER_UA}
+    try:
+        async with httpx.AsyncClient(
+            timeout=25.0, follow_redirects=True, headers=headers
+        ) as http:
+            r = await http.get(rss_url)
+            r.raise_for_status()
+        feed = await asyncio.to_thread(feedparser.parse, r.text)
+    except Exception as e:
+        log.warning("fetch_reddit_post failed for %s: %s", url, e)
+        return "", None
+
+    if not feed.entries:
+        return "", None
+    entry = feed.entries[0]
+    summary_html = getattr(entry, "summary", "") or ""
+
+    # Find a [link] anchor pointing to a non-Reddit external URL.
+    external_url = None
+    for href in _HREF_RE.findall(summary_html):
+        if href.startswith("http") and "reddit.com" not in href and "redd.it" not in href:
+            external_url = href
+            break
+
+    # Self-text body: strip the boilerplate table/anchors, keep prose.
+    body = _html_to_text(summary_html)
+    title = _clean(getattr(entry, "title", ""))
+    # The RSS boilerplate for link posts is just "title / submitted by / [link] [comments]".
+    text = ""
+    if len(body) > len(title) + 60:  # there's real prose beyond the scaffold
+        text = f"{title}\n\n{body}"
+
+    return text, external_url
+
+
 def _hash_id(url: str) -> str:
     return hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
 
