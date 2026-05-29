@@ -354,7 +354,28 @@ async def _resolve_target(arg: str | int) -> tuple[str, str, str] | str:
     return (art.get("title") or art["url"], art.get("source", ""), art["url"])
 
 
+_ARXIV_RE = re.compile(r"arxiv\.org/(?:abs|pdf|html)/([0-9]+\.[0-9]+(?:v[0-9]+)?)", re.I)
+
+
+def _arxiv_html_url(url: str) -> str | None:
+    """For an arXiv abs/pdf URL, return the full-text HTML URL, else None."""
+    m = _ARXIV_RE.search(url)
+    if not m:
+        return None
+    return f"https://arxiv.org/html/{m.group(1)}"
+
+
 async def _read_body(url: str, fallback_art: dict | None = None) -> str | None:
+    # For arXiv, prefer the full-text HTML page (has equations) over the abstract.
+    html_url = _arxiv_html_url(url)
+    if html_url and "/html/" not in url:
+        html_body = await fetch_article_text(html_url)
+        # Full papers are long; the abstract page is short. Require real length so a
+        # "no HTML available" stub falls through to the abstract.
+        if html_body and len(html_body) >= 2000:
+            log.info("using arXiv HTML full text for %s", url)
+            return html_body
+
     body = await fetch_article_text(url)
     if body and len(body) >= 200:
         return body
