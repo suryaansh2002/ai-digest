@@ -8,7 +8,7 @@ from app.config import settings
 from app.db import articles, digests, init_indexes, users
 from app.pipeline import run_pipeline
 from app.scheduler import make_scheduler
-from app.telegram import handle_update
+from app.telegram import handle_update, set_my_commands
 
 logging.basicConfig(
     level=logging.INFO,
@@ -54,6 +54,7 @@ async def _bootstrap_admin() -> None:
 async def lifespan(app: FastAPI):
     await init_indexes()
     await _bootstrap_admin()
+    await set_my_commands()
     scheduler.start()
     log.info("[startup] scheduler running; next run at %s", _next_run_iso())
     try:

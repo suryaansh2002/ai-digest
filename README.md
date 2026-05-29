@@ -102,7 +102,7 @@ Within ~30s you should see a Telegram message, plus new docs in the `articles` a
 
 The `/summarise*`, `/summarisemath`, and `/ask` commands are the only places the system reads full article bodies or runs on-demand Groq calls — the daily pipeline still scores and summarizes from feed excerpts only. On-demand commands fetch the page, strip it to text, and run one Groq call. If a page can't be read (paywall, non-HTML, block), they fall back to the stored excerpt. `/summarise`/`/summarisemath` accept a digest item number; `/summariseurl` and `/summarisemath` also accept a raw URL.
 
-Anyone who DMs the bot's `@handle` and sends `/start` becomes a subscriber and receives the daily broadcast. The `TELEGRAM_CHAT_ID` env var seeds the bootstrap admin on startup — that user gets `admin: true` automatically and is the only one who can `/run` via Telegram. Additional admins must be flipped manually in Mongo (`db.users.updateOne({_id: <chat_id>}, {$set: {admin: true}})`). The HTTP `POST /run` endpoint remains gated by `x-api-key` and is unaffected.
+Anyone who DMs the bot's `@handle` and sends `/start` becomes a subscriber and receives the daily broadcast. The `TELEGRAM_CHAT_ID` env var seeds the bootstrap admin on startup — that user gets `admin: true` automatically and is the only one who can `/run` via Telegram. `/run` is hidden from the public `/help` and from the `/` command menu; admins see it in both (the menu uses a chat-scoped override registered via `setMyCommands` on startup). Additional admins must be flipped manually in Mongo (`db.users.updateOne({_id: <chat_id>}, {$set: {admin: true}})`). The HTTP `POST /run` endpoint remains gated by `x-api-key` and is unaffected.
 
 ## Sources
 

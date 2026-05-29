@@ -105,9 +105,62 @@ HELP_TEXT = (
     "/summarisemath [N|url] — explain the maths in a paper/article\n"
     "/search &lt;keywords&gt; — search past articles\n"
     "/ask &lt;question&gt; — ask about recent AI news\n"
-    "/run — trigger a fresh pipeline run (admin)\n"
     "/help — this message"
 )
+
+_ADMIN_HELP_EXTRA = "\n/run — trigger a fresh pipeline run (admin)"
+
+
+def help_text(is_admin: bool = False) -> str:
+    return HELP_TEXT + _ADMIN_HELP_EXTRA if is_admin else HELP_TEXT
+
+
+# Public command menu shown in Telegram's "/" autocomplete (no admin commands).
+PUBLIC_COMMANDS = [
+    ("start", "Subscribe to the daily digest"),
+    ("stop", "Unsubscribe"),
+    ("today", "Today's digest"),
+    ("yesterday", "Yesterday's digest"),
+    ("summarise", "Deep-read item N of the latest digest"),
+    ("summariseurl", "Deep-read any link you paste"),
+    ("summarisemath", "Explain the maths in a paper/article"),
+    ("search", "Search past articles by keyword"),
+    ("ask", "Ask a question about recent AI news"),
+    ("help", "Show available commands"),
+]
+ADMIN_COMMANDS = PUBLIC_COMMANDS + [("run", "Run the pipeline now (admin)")]
+
+
+async def set_my_commands() -> None:
+    """Register the / autocomplete menu. Public list for everyone; the admin
+    chat also sees /run via a chat-scoped override."""
+    if not settings.telegram_bot_token:
+        return
+    base = f"{TG_BASE}/bot{settings.telegram_bot_token}/setMyCommands"
+
+    def _payload(pairs):
+        return [{"command": c, "description": d} for c, d in pairs]
+
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as http:
+            r = await http.post(base, json={"commands": _payload(PUBLIC_COMMANDS)})
+            if r.status_code >= 400:
+                log.warning("setMyCommands (public) failed (%s): %s", r.status_code, r.text)
+            if settings.telegram_chat_id:
+                try:
+                    admin_id = int(settings.telegram_chat_id)
+                except (TypeError, ValueError):
+                    admin_id = None
+                if admin_id is not None:
+                    await http.post(
+                        base,
+                        json={
+                            "commands": _payload(ADMIN_COMMANDS),
+                            "scope": {"type": "chat", "chat_id": admin_id},
+                        },
+                    )
+    except Exception as e:
+        log.warning("set_my_commands error: %s", e)
 
 
 def _parse_int_arg(text: str, default: int) -> int:
@@ -182,10 +235,11 @@ async def handle_update(update: dict) -> dict:
             },
             upsert=True,
         )
+        user = await users.find_one({"_id": sender_id})
         await send(
             "You're subscribed. The daily digest arrives at "
             f"{settings.cron_hour:02d}:{settings.cron_minute:02d} UTC.\n\n"
-            + HELP_TEXT,
+            + help_text(bool(user and user.get("admin"))),
             chat_id=sender_id,
         )
     elif cmd == "/stop":
@@ -247,7 +301,8 @@ async def handle_update(update: dict) -> dict:
             chat_id=sender_id,
         )
     elif cmd == "/help":
-        await send(HELP_TEXT, chat_id=sender_id)
+        user = await users.find_one({"_id": sender_id})
+        await send(help_text(bool(user and user.get("admin"))), chat_id=sender_id)
     else:
         await send("Unknown command. Try /help.", chat_id=sender_id)
 
