@@ -61,7 +61,8 @@ Within ~30s you should see a Telegram message, plus new docs in the `articles` a
 | Var | Default | Notes |
 |---|---|---|
 | `GROQ_API_KEY` | — | Required |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Any Groq chat model with JSON mode |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Default model: pipeline + most commands |
+| `GROQ_MODEL_REASONING` | _(falls back to `GROQ_MODEL`)_ | Reasoning model for `/summarisemath` and `/ask` (e.g. `openai/gpt-oss-120b`); auto-falls back if it errors |
 | `MONGO_URL` | `mongodb://localhost:27017` | Atlas connection string in prod |
 | `MONGO_DB` | `ai_digest` | |
 | `TELEGRAM_BOT_TOKEN` | — | Required for delivery |
@@ -84,6 +85,7 @@ Within ~30s you should see a Telegram message, plus new docs in the `articles` a
 | `GET` | `/digests?limit=30` | none | Past digests (without markdown body), newest first |
 | `GET` | `/digests/{date}` | none | Full digest for an ISO date; 404 if missing |
 | `GET` | `/articles?q=&min_score=&source=&limit=50` | none | Search articles (case-insensitive regex on title/summary) |
+| `GET` | `/usage?days=7` | none | LLM token usage + estimated cost, grouped by task and model |
 | `POST` | `/telegram/webhook` | `x-telegram-bot-api-secret-token` header | Telegram bot updates |
 
 ## Telegram commands
@@ -146,9 +148,23 @@ Add or remove entries in `sources.yaml` and restart. No code changes needed.
   username, first_name,
   registered_at,
   active: bool,   // false after /stop
-  admin: bool     // can /run via Telegram
+  admin: bool     // can /run, /cost via Telegram
 }
 ```
+
+### `llm_usage`
+Every Groq call (pipeline + on-demand commands) logs one document:
+```
+{
+  ts: ISODate,
+  task: "rank" | "summarize" | "summarise" | "summariseurl" |
+        "summarisemath" | "ask",
+  model: "llama-3.3-70b-versatile",
+  prompt_tokens, completion_tokens, total_tokens,
+  est_cost_usd: 0.001234   // estimated from GROQ_PRICING in pipeline.py
+}
+```
+Query it via `GET /usage?days=7` or the admin `/cost` command. The Groq free tier bills $0; `est_cost_usd` is a notional figure from the editable `GROQ_PRICING` table so you can see what the workload *would* cost on a paid plan.
 
 ### `apscheduler_jobs`
 Managed by APScheduler. Stores the persistent daily job so it survives restarts.

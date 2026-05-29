@@ -6,6 +6,8 @@ class Settings(BaseSettings):
 
     groq_api_key: str
     groq_model: str = "llama-3.3-70b-versatile"
+    # Used for /summarisemath and /ask; falls back to groq_model if unset.
+    groq_model_reasoning: str | None = None
 
     mongo_url: str = "mongodb://localhost:27017"
     mongo_db: str = "ai_digest"

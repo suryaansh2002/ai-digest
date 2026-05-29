@@ -11,7 +11,7 @@ from pymongo import UpdateOne
 
 from app import telegram
 from app.config import settings
-from app.db import articles, digests
+from app.db import articles, digests, llm_usage
 from app.sources import (
     fetch_article_text,
     fetch_arxiv,
@@ -38,6 +38,89 @@ SOURCES_FILE = Path(__file__).resolve().parent.parent / "sources.yaml"
 def _load_sources() -> dict:
     with open(SOURCES_FILE, "r") as f:
         return yaml.safe_load(f) or {}
+
+
+# --- Groq call wrapper: usage logging + cost estimate + reasoning model -------
+
+# Estimated USD per 1M tokens (input, output). Update to match Groq's current
+# published rates: https://groq.com/pricing. Free tier bills $0, so these are
+# notional figures for tracking what the workload *would* cost.
+GROQ_PRICING: dict[str, tuple[float, float]] = {
+    "llama-3.3-70b-versatile": (0.59, 0.79),
+    "llama-3.1-8b-instant": (0.05, 0.08),
+    "deepseek-r1-distill-llama-70b": (0.75, 0.99),
+    "openai/gpt-oss-120b": (0.15, 0.60),
+    "openai/gpt-oss-20b": (0.10, 0.40),
+}
+_DEFAULT_PRICE = (0.60, 0.80)
+_THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+def _reasoning_model() -> str:
+    return settings.groq_model_reasoning or settings.groq_model
+
+
+def _est_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    in_rate, out_rate = GROQ_PRICING.get(model, _DEFAULT_PRICE)
+    return round((prompt_tokens / 1e6) * in_rate + (completion_tokens / 1e6) * out_rate, 6)
+
+
+async def _record_usage(task: str, model: str, usage) -> None:
+    if not usage:
+        return
+    pt = getattr(usage, "prompt_tokens", 0) or 0
+    ct = getattr(usage, "completion_tokens", 0) or 0
+    tt = getattr(usage, "total_tokens", 0) or (pt + ct)
+    try:
+        await llm_usage.insert_one(
+            {
+                "ts": datetime.now(timezone.utc),
+                "task": task,
+                "model": model,
+                "prompt_tokens": pt,
+                "completion_tokens": ct,
+                "total_tokens": tt,
+                "est_cost_usd": _est_cost(model, pt, ct),
+            }
+        )
+    except Exception as e:
+        log.warning("usage log failed for %s: %s", task, e)
+
+
+async def _chat(
+    messages: list[dict],
+    *,
+    task: str,
+    model: str | None = None,
+    response_format: dict | None = None,
+    temperature: float = 0.3,
+) -> str:
+    """Single entry point for all Groq chat calls. Records token usage/cost,
+    strips <think> blocks from reasoning models, and falls back to the default
+    model if a non-default (e.g. reasoning) model errors."""
+    primary = model or settings.groq_model
+    client = AsyncGroq(api_key=settings.groq_api_key)
+    kwargs: dict = {"model": primary, "messages": messages, "temperature": temperature}
+    if response_format:
+        kwargs["response_format"] = response_format
+
+    try:
+        resp = await client.chat.completions.create(**kwargs)
+    except Exception as e:
+        if primary != settings.groq_model:
+            log.warning(
+                "model %s failed for %s (%s); falling back to %s",
+                primary, task, e, settings.groq_model,
+            )
+            primary = settings.groq_model
+            kwargs["model"] = primary
+            resp = await client.chat.completions.create(**kwargs)
+        else:
+            raise
+
+    await _record_usage(task, primary, getattr(resp, "usage", None))
+    content = resp.choices[0].message.content or ""
+    return _THINK_RE.sub("", content).strip()
 
 
 async def gather_all() -> list[dict]:
@@ -88,7 +171,7 @@ async def dedupe_against_db(items: list[dict]) -> list[dict]:
     return [it for it in items if it["_id"] not in existing]
 
 
-async def rank(items: list[dict], client: AsyncGroq) -> list[dict]:
+async def rank(items: list[dict]) -> list[dict]:
     if not items:
         return []
 
@@ -114,14 +197,13 @@ async def rank(items: list[dict], client: AsyncGroq) -> list[dict]:
     )
 
     try:
-        resp = await client.chat.completions.create(
-            model=settings.groq_model,
-            messages=[{"role": "user", "content": prompt}],
+        raw = await _chat(
+            [{"role": "user", "content": prompt}],
+            task="rank",
             response_format={"type": "json_object"},
             temperature=0.2,
         )
-        raw = resp.choices[0].message.content or "{}"
-        data = json.loads(raw)
+        data = json.loads(raw or "{}")
         scores = {int(s["i"]): int(s["score"]) for s in data.get("scores", [])}
     except Exception as e:
         log.warning("rank() failed, defaulting all scores to 5: %s", e)
@@ -134,7 +216,7 @@ async def rank(items: list[dict], client: AsyncGroq) -> list[dict]:
     return items
 
 
-async def summarize(items: list[dict], client: AsyncGroq) -> list[dict]:
+async def summarize(items: list[dict]) -> list[dict]:
     if not items:
         return []
 
@@ -157,14 +239,13 @@ async def summarize(items: list[dict], client: AsyncGroq) -> list[dict]:
     )
 
     try:
-        resp = await client.chat.completions.create(
-            model=settings.groq_model,
-            messages=[{"role": "user", "content": prompt}],
+        raw = await _chat(
+            [{"role": "user", "content": prompt}],
+            task="summarize",
             response_format={"type": "json_object"},
             temperature=0.3,
         )
-        raw = resp.choices[0].message.content or "{}"
-        data = json.loads(raw)
+        data = json.loads(raw or "{}")
         briefs = {int(s["i"]): s["text"] for s in data.get("summaries", [])}
     except Exception as e:
         log.warning("summarize() failed, leaving briefs empty: %s", e)
@@ -204,8 +285,6 @@ def render_md(items: list[dict]) -> str:
 
 
 async def run_pipeline() -> dict:
-    client = AsyncGroq(api_key=settings.groq_api_key)
-
     raw_items = await gather_all()
     log.info("gathered %d items", len(raw_items))
 
@@ -249,7 +328,7 @@ async def run_pipeline() -> dict:
     recent = [it for it in new_items if _recent(it)]
     log.info("%d items in lookback window", len(recent))
 
-    ranked = await rank(recent, client)
+    ranked = await rank(recent)
 
     qualifying = [it for it in ranked if it.get("score", 0) >= settings.min_score]
     top = qualifying[: settings.top_n]
@@ -263,7 +342,7 @@ async def run_pipeline() -> dict:
         settings.top_n,
     )
 
-    top = await summarize(top, client)
+    top = await summarize(top)
 
     if top:
         ops = [
@@ -386,15 +465,13 @@ async def _read_body(url: str, fallback_art: dict | None = None) -> str | None:
     return None
 
 
-async def _groq_breakdown(title: str, source: str, url: str, body: str, prompt: str) -> str:
-    client = AsyncGroq(api_key=settings.groq_api_key)
+async def _groq_breakdown(
+    title: str, source: str, url: str, prompt: str, *, task: str, model: str | None = None
+) -> str:
     try:
-        resp = await client.chat.completions.create(
-            model=settings.groq_model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3,
+        text = await _chat(
+            [{"role": "user", "content": prompt}], task=task, model=model, temperature=0.3
         )
-        text = (resp.choices[0].message.content or "").strip()
     except Exception as e:
         log.warning("Groq breakdown failed for %s: %s", url, e)
         return f"{_header(title or url, source, url)}\n\n<i>Failed — try again in a moment.</i>"
@@ -445,7 +522,7 @@ async def summarise_digest_item(n: int = 1) -> str:
         return (f"{_header(title or url, source, url)}\n\n"
                 "<i>Couldn't read the full article and no excerpt is available.</i>")
     prompt = f"{_SUMMARY_PROMPT}TITLE: {title}\nSOURCE: {source}\nARTICLE TEXT:\n{body}"
-    return await _groq_breakdown(title, source, url, body, prompt)
+    return await _groq_breakdown(title, source, url, prompt, task="summarise")
 
 
 async def summarise_url(url: str) -> str:
@@ -456,7 +533,7 @@ async def summarise_url(url: str) -> str:
     if not body:
         return f"{_header(url, '', url)}\n\n<i>Couldn't read that page.</i>"
     prompt = f"{_SUMMARY_PROMPT}URL: {url}\nARTICLE TEXT:\n{body}"
-    return await _groq_breakdown("", "", url, body, prompt)
+    return await _groq_breakdown("", "", url, prompt, task="summariseurl")
 
 
 async def summarise_math(arg: str | int) -> str:
@@ -470,7 +547,9 @@ async def summarise_math(arg: str | int) -> str:
     if not body:
         return f"{_header(title or url, source, url)}\n\n<i>Couldn't read that source.</i>"
     prompt = f"{_MATH_PROMPT}TITLE: {title}\nSOURCE: {source}\nTEXT:\n{body}"
-    return await _groq_breakdown(title, source, url, body, prompt)
+    return await _groq_breakdown(
+        title, source, url, prompt, task="summarisemath", model=_reasoning_model()
+    )
 
 
 _STOPWORDS = {
@@ -561,14 +640,13 @@ async def answer_question(question: str) -> str:
         f"ARTICLES:\n{context}"
     )
 
-    client = AsyncGroq(api_key=settings.groq_api_key)
     try:
-        resp = await client.chat.completions.create(
-            model=settings.groq_model,
-            messages=[{"role": "user", "content": prompt}],
+        answer = await _chat(
+            [{"role": "user", "content": prompt}],
+            task="ask",
+            model=_reasoning_model(),
             temperature=0.3,
         )
-        answer = (resp.choices[0].message.content or "").strip()
     except Exception as e:
         log.warning("answer_question Groq call failed: %s", e)
         return "<i>Couldn't answer right now — try again in a moment.</i>"
@@ -578,3 +656,42 @@ async def answer_question(question: str) -> str:
         f"[{i}] {_html_escape(d['url'])}" for i, d in enumerate(rows, 1)
     )
     return f"{_html_escape(answer)}\n\n<b>Sources</b>\n{srcs}"
+
+
+async def usage_summary(days: int = 7) -> dict:
+    """Aggregate llm_usage over the last N days: totals + per-task + per-model."""
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    match = {"$match": {"ts": {"$gte": since}}}
+
+    by_task = [
+        d async for d in llm_usage.aggregate([
+            match,
+            {"$group": {
+                "_id": "$task",
+                "calls": {"$sum": 1},
+                "tokens": {"$sum": "$total_tokens"},
+                "cost": {"$sum": "$est_cost_usd"},
+            }},
+            {"$sort": {"cost": -1}},
+        ])
+    ]
+    by_model = [
+        d async for d in llm_usage.aggregate([
+            match,
+            {"$group": {
+                "_id": "$model",
+                "calls": {"$sum": 1},
+                "tokens": {"$sum": "$total_tokens"},
+                "cost": {"$sum": "$est_cost_usd"},
+            }},
+            {"$sort": {"cost": -1}},
+        ])
+    ]
+    return {
+        "days": days,
+        "total_calls": sum(d["calls"] for d in by_task),
+        "total_tokens": sum(d["tokens"] for d in by_task),
+        "total_cost_usd": round(sum(d["cost"] for d in by_task), 6),
+        "by_task": by_task,
+        "by_model": by_model,
+    }

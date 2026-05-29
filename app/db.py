@@ -8,6 +8,7 @@ db = client[settings.mongo_db]
 articles = db["articles"]
 digests = db["digests"]
 users = db["users"]
+llm_usage = db["llm_usage"]
 
 
 async def init_indexes() -> None:
@@ -16,3 +17,5 @@ async def init_indexes() -> None:
     await articles.create_index("source")
     await digests.create_index("date")
     await users.create_index("active")
+    await llm_usage.create_index("ts")
+    await llm_usage.create_index("task")

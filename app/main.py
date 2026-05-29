@@ -6,7 +6,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 
 from app.config import settings
 from app.db import articles, digests, init_indexes, users
-from app.pipeline import run_pipeline
+from app.pipeline import run_pipeline, usage_summary
 from app.scheduler import make_scheduler
 from app.telegram import handle_update, set_my_commands
 
@@ -125,6 +125,11 @@ async def list_articles(
         .limit(limit)
     )
     return [doc async for doc in cursor]
+
+
+@app.get("/usage")
+async def usage(days: int = Query(default=7, ge=1, le=365)):
+    return await usage_summary(days)
 
 
 @app.post("/telegram/webhook")

@@ -108,7 +108,10 @@ HELP_TEXT = (
     "/help — this message"
 )
 
-_ADMIN_HELP_EXTRA = "\n/run — trigger a fresh pipeline run (admin)"
+_ADMIN_HELP_EXTRA = (
+    "\n/run — trigger a fresh pipeline run (admin)"
+    "\n/cost — LLM usage and estimated cost (admin)"
+)
 
 
 def help_text(is_admin: bool = False) -> str:
@@ -128,7 +131,10 @@ PUBLIC_COMMANDS = [
     ("ask", "Ask a question about recent AI news"),
     ("help", "Show available commands"),
 ]
-ADMIN_COMMANDS = PUBLIC_COMMANDS + [("run", "Run the pipeline now (admin)")]
+ADMIN_COMMANDS = PUBLIC_COMMANDS + [
+    ("run", "Run the pipeline now (admin)"),
+    ("cost", "LLM usage and estimated cost (admin)"),
+]
 
 
 async def set_my_commands() -> None:
@@ -201,6 +207,7 @@ async def handle_update(update: dict) -> dict:
         summarise_digest_item,
         summarise_math,
         summarise_url,
+        usage_summary,
     )
 
     msg = update.get("message") or update.get("channel_post") or {}
@@ -300,6 +307,32 @@ async def handle_update(update: dict) -> dict:
             f"<code>{html.escape(str(result))}</code>",
             chat_id=sender_id,
         )
+    elif cmd == "/cost":
+        user = await users.find_one({"_id": sender_id})
+        if not user or not user.get("admin"):
+            await send("/cost is admin-only.", chat_id=sender_id)
+            return {"ok": True}
+        s = await usage_summary(7)
+        lines = [
+            f"<b>LLM usage — last {s['days']}d</b>",
+            f"{s['total_calls']} calls · {s['total_tokens']:,} tokens · "
+            f"est <b>${s['total_cost_usd']:.4f}</b>",
+        ]
+        if s["by_task"]:
+            lines.append("\n<b>By command</b>")
+            for d in s["by_task"]:
+                lines.append(
+                    f"{html.escape(d['_id'])}: {d['calls']} · "
+                    f"{d['tokens']:,} tok · ${d['cost']:.4f}"
+                )
+        if s["by_model"]:
+            lines.append("\n<b>By model</b>")
+            for d in s["by_model"]:
+                lines.append(
+                    f"{html.escape(d['_id'])}: {d['calls']} · "
+                    f"{d['tokens']:,} tok · ${d['cost']:.4f}"
+                )
+        await send("\n".join(lines), chat_id=sender_id)
     elif cmd == "/help":
         user = await users.find_one({"_id": sender_id})
         await send(help_text(bool(user and user.get("admin"))), chat_id=sender_id)
