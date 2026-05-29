@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -316,72 +317,243 @@ async def _latest_digest() -> dict | None:
     return docs[0] if docs else None
 
 
-async def summarise_digest_item(n: int = 1) -> str:
-    """Read the full article for item N of the latest digest and return an
-    HTML-formatted detailed breakdown ready to send to Telegram."""
+def _looks_like_url(s: str) -> bool:
+    return s.startswith("http://") or s.startswith("https://")
+
+
+def _header(title: str, source: str, url: str) -> str:
+    src = f"<i>{_html_escape(source)}</i>\n" if source else ""
+    return f"<b>{_html_escape(title)}</b>\n{src}{_html_escape(url)}"
+
+
+async def _resolve_target(arg: str | int) -> tuple[str, str, str] | str:
+    """Resolve a digest item number or a URL to (title, source, url).
+    Returns an error string (HTML) if it can't be resolved."""
+    if isinstance(arg, str) and _looks_like_url(arg):
+        return ("", "", arg.strip())
+
+    try:
+        n = int(arg)
+    except (TypeError, ValueError):
+        return "<i>Give an item number (e.g. 3) or a URL.</i>"
+
     digest = await _latest_digest()
     if not digest:
         return "<i>No digest available yet. Run /run first.</i>"
-
     ids = digest.get("article_ids") or []
     if not ids:
-        return "<i>The latest digest has no items to summarise.</i>"
-
+        return "<i>The latest digest has no items.</i>"
     if n < 1 or n > len(ids):
         return (
             f"<i>Item {n} is out of range — the latest digest "
             f"({digest['_id']}) has {len(ids)} items. Pick 1–{len(ids)}.</i>"
         )
-
     art = await articles.find_one({"_id": ids[n - 1]})
     if not art:
         return "<i>That article is no longer in the database.</i>"
+    return (art.get("title") or art["url"], art.get("source", ""), art["url"])
 
-    url = art["url"]
-    title = art.get("title") or url
-    source = art.get("source", "")
 
+async def _read_body(url: str, fallback_art: dict | None = None) -> str | None:
     body = await fetch_article_text(url)
-    if not body or len(body) < 200:
-        # Fall back to the stored excerpt / brief if the page couldn't be read.
-        body = (art.get("summary") or "") + "\n\n" + (art.get("brief") or "")
-        body = body.strip()
-        if not body:
-            return (
-                f"<b>{_html_escape(title)}</b>\n{_html_escape(url)}\n\n"
-                "<i>Couldn't read the full article and no excerpt is available.</i>"
-            )
+    if body and len(body) >= 200:
+        return body
+    if fallback_art:
+        body = ((fallback_art.get("summary") or "") + "\n\n"
+                + (fallback_art.get("brief") or "")).strip()
+        return body or None
+    return None
 
+
+async def _groq_breakdown(title: str, source: str, url: str, body: str, prompt: str) -> str:
     client = AsyncGroq(api_key=settings.groq_api_key)
-    prompt = (
-        "You are briefing a technical reader (AI/ML researcher & engineer) on one article.\n"
-        "Write a DETAILED breakdown of the content below. Use these plain-text sections, "
-        "each on its own line, no markdown and no HTML tags:\n"
-        "Overview: 1-2 sentences on what this is.\n"
-        "Key points: 3-6 dash-prefixed lines with the concrete substance "
-        "(techniques, numbers, results, claims).\n"
-        "Why it matters: 1-2 sentences on the significance for LLM research, "
-        "applied AI engineering, or AI safety.\n"
-        "Caveats: optional 1-2 lines on limitations, hype, or missing detail.\n\n"
-        "Be specific and faithful to the text. Do not invent facts not present.\n\n"
-        f"TITLE: {title}\n"
-        f"SOURCE: {source}\n"
-        f"ARTICLE TEXT:\n{body}"
-    )
-
     try:
         resp = await client.chat.completions.create(
             model=settings.groq_model,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
         )
-        summary = (resp.choices[0].message.content or "").strip()
+        text = (resp.choices[0].message.content or "").strip()
     except Exception as e:
-        log.warning("summarise_digest_item Groq call failed: %s", e)
-        return (
-            f"<b>{_html_escape(title)}</b>\n{_html_escape(url)}\n\n"
-            "<i>Summarisation failed — try again in a moment.</i>"
-        )
+        log.warning("Groq breakdown failed for %s: %s", url, e)
+        return f"{_header(title or url, source, url)}\n\n<i>Failed — try again in a moment.</i>"
+    return f"{_header(title or url, source, url)}\n\n{_html_escape(text)}"
 
-    header = f"<b>{_html_escape(title)}</b>\n<i>{_html_escape(source)}</i>\n{_html_escape(url)}"
-    return f"{header}\n\n{_html_escape(summary)}"
+
+_SUMMARY_PROMPT = (
+    "You are briefing a technical reader (AI/ML researcher & engineer) on one article.\n"
+    "Write a DETAILED breakdown of the content below. Use these plain-text sections, "
+    "each on its own line, no markdown and no HTML tags:\n"
+    "Overview: 1-2 sentences on what this is.\n"
+    "Key points: 3-6 dash-prefixed lines with the concrete substance "
+    "(techniques, numbers, results, claims).\n"
+    "Why it matters: 1-2 sentences on the significance for LLM research, "
+    "applied AI engineering, or AI safety.\n"
+    "Caveats: optional 1-2 lines on limitations, hype, or missing detail.\n\n"
+    "Be specific and faithful to the text. Do not invent facts not present.\n\n"
+)
+
+_MATH_PROMPT = (
+    "You are a maths tutor explaining the mathematical content of the text below to a "
+    "technical reader who wants the intuition AND the detail.\n"
+    "FIRST decide whether the text contains substantive mathematics — equations, "
+    "derivations, proofs, algorithms with formal complexity, loss functions, statistical "
+    "methods, etc.\n"
+    "If it does NOT, reply with exactly this single line and nothing else:\n"
+    "No substantive maths to explain in this source.\n\n"
+    "If it DOES, write a detailed but simple breakdown using these plain-text sections, "
+    "each on its own line, no markdown and no HTML tags:\n"
+    "The setup: what problem the maths is solving, in plain words.\n"
+    "The key equations: for each important formula, state it in words (and simple inline "
+    "notation like x^2, sum, integral), then explain every term.\n"
+    "Step by step: walk through the derivation or algorithm in numbered dash lines, simply.\n"
+    "Intuition: the 'why it works' in plain language.\n"
+    "Be faithful to the source; do not invent maths that isn't there.\n\n"
+)
+
+
+async def summarise_digest_item(n: int = 1) -> str:
+    """Read item N of the latest digest and return a detailed HTML breakdown."""
+    target = await _resolve_target(n)
+    if isinstance(target, str):
+        return target
+    title, source, url = target
+    art = await articles.find_one({"url": url})
+    body = await _read_body(url, fallback_art=art)
+    if not body:
+        return (f"{_header(title or url, source, url)}\n\n"
+                "<i>Couldn't read the full article and no excerpt is available.</i>")
+    prompt = f"{_SUMMARY_PROMPT}TITLE: {title}\nSOURCE: {source}\nARTICLE TEXT:\n{body}"
+    return await _groq_breakdown(title, source, url, body, prompt)
+
+
+async def summarise_url(url: str) -> str:
+    """Deep-read an arbitrary URL and return a detailed HTML breakdown."""
+    if not _looks_like_url(url):
+        return "<i>That doesn't look like a URL. Usage: /summariseurl https://…</i>"
+    body = await _read_body(url)
+    if not body:
+        return f"{_header(url, '', url)}\n\n<i>Couldn't read that page.</i>"
+    prompt = f"{_SUMMARY_PROMPT}URL: {url}\nARTICLE TEXT:\n{body}"
+    return await _groq_breakdown("", "", url, body, prompt)
+
+
+async def summarise_math(arg: str | int) -> str:
+    """Explain the mathematical content of a digest item (by N) or a URL."""
+    target = await _resolve_target(arg)
+    if isinstance(target, str):
+        return target
+    title, source, url = target
+    art = await articles.find_one({"url": url})
+    body = await _read_body(url, fallback_art=art)
+    if not body:
+        return f"{_header(title or url, source, url)}\n\n<i>Couldn't read that source.</i>"
+    prompt = f"{_MATH_PROMPT}TITLE: {title}\nSOURCE: {source}\nTEXT:\n{body}"
+    return await _groq_breakdown(title, source, url, body, prompt)
+
+
+_STOPWORDS = {
+    "the", "and", "for", "with", "what", "whats", "which", "that", "this", "from",
+    "are", "was", "were", "did", "does", "has", "have", "had", "any", "new", "about",
+    "into", "how", "why", "who", "when", "where", "their", "they", "them", "out",
+    "latest", "recent", "tell", "show", "give", "list", "find", "you",
+}
+
+
+def _keywords(text: str) -> list[str]:
+    words = re.findall(r"[a-zA-Z0-9][a-zA-Z0-9.\-]{2,}", text.lower())
+    return [w for w in dict.fromkeys(words) if w not in _STOPWORDS][:8]
+
+
+async def search_articles(query: str, limit: int = 10) -> str:
+    """Keyword search over stored articles; returns a numbered HTML list."""
+    query = (query or "").strip()
+    if not query:
+        return "<i>Usage: /search &lt;keywords&gt;</i>"
+    regex = re.escape(query)
+    cursor = (
+        articles.find(
+            {"$or": [
+                {"title": {"$regex": regex, "$options": "i"}},
+                {"summary": {"$regex": regex, "$options": "i"}},
+            ]},
+            {"title": 1, "url": 1, "source": 1, "score": 1},
+        )
+        .sort([("score", -1), ("fetched_at", -1)])
+        .limit(limit)
+    )
+    rows = [d async for d in cursor]
+    if not rows:
+        return f"<i>No articles match “{_html_escape(query)}”.</i>"
+    out = [f"<b>Results for “{_html_escape(query)}”</b>", ""]
+    for i, d in enumerate(rows, 1):
+        score = d.get("score")
+        sc = f" · {score}/10" if score is not None else ""
+        out.append(f"{i}. <b>{_html_escape(d.get('title') or d['url'])}</b>")
+        out.append(f"<i>{_html_escape(d.get('source',''))}{sc}</i>")
+        out.append(_html_escape(d["url"]))
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
+async def answer_question(question: str) -> str:
+    """RAG over stored articles: retrieve relevant ones, answer with citations."""
+    question = (question or "").strip()
+    if not question:
+        return "<i>Usage: /ask &lt;your question&gt;</i>"
+
+    kws = _keywords(question)
+    rows: list[dict] = []
+    if kws:
+        regexes = [{"title": {"$regex": re.escape(k), "$options": "i"}} for k in kws]
+        regexes += [{"summary": {"$regex": re.escape(k), "$options": "i"}} for k in kws]
+        cursor = (
+            articles.find({"$or": regexes})
+            .sort([("score", -1), ("fetched_at", -1)])
+            .limit(15)
+        )
+        rows = [d async for d in cursor]
+    if not rows:
+        # Fall back to recent high-scoring items so /ask still has context.
+        cursor = articles.find({"score": {"$ne": None}}).sort(
+            [("fetched_at", -1)]
+        ).limit(15)
+        rows = [d async for d in cursor]
+    if not rows:
+        return "<i>No articles in the database yet to answer from.</i>"
+
+    ctx_lines = []
+    for i, d in enumerate(rows, 1):
+        excerpt = (d.get("brief") or d.get("summary") or "").strip()
+        ctx_lines.append(
+            f"[{i}] {d.get('title','')} ({d.get('source','')})\n"
+            f"    {excerpt[:300]}\n    {d.get('url','')}"
+        )
+    context = "\n".join(ctx_lines)
+
+    prompt = (
+        "Answer the user's question using ONLY the article context below. "
+        "Cite sources inline as [1], [2] matching the numbered list. "
+        "If the context doesn't contain the answer, say so plainly — do not invent. "
+        "Plain text only, no markdown or HTML tags.\n\n"
+        f"QUESTION: {question}\n\n"
+        f"ARTICLES:\n{context}"
+    )
+
+    client = AsyncGroq(api_key=settings.groq_api_key)
+    try:
+        resp = await client.chat.completions.create(
+            model=settings.groq_model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.3,
+        )
+        answer = (resp.choices[0].message.content or "").strip()
+    except Exception as e:
+        log.warning("answer_question Groq call failed: %s", e)
+        return "<i>Couldn't answer right now — try again in a moment.</i>"
+
+    # Append a compact source list for the citations.
+    srcs = "\n".join(
+        f"[{i}] {_html_escape(d['url'])}" for i, d in enumerate(rows, 1)
+    )
+    return f"{_html_escape(answer)}\n\n<b>Sources</b>\n{srcs}"

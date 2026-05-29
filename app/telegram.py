@@ -101,6 +101,10 @@ HELP_TEXT = (
     "/today — today's digest\n"
     "/yesterday — yesterday's digest\n"
     "/summarise [N] — deep-read item N of the latest digest (default 1)\n"
+    "/summariseurl &lt;url&gt; — deep-read any link\n"
+    "/summarisemath [N|url] — explain the maths in a paper/article\n"
+    "/search &lt;keywords&gt; — search past articles\n"
+    "/ask &lt;question&gt; — ask about recent AI news\n"
     "/run — trigger a fresh pipeline run (admin)\n"
     "/help — this message"
 )
@@ -116,9 +120,35 @@ def _parse_int_arg(text: str, default: int) -> int:
         return default
 
 
+def _command_args(text: str) -> str:
+    """Everything after the command word, trimmed."""
+    parts = text.split(maxsplit=1)
+    return parts[1].strip() if len(parts) > 1 else ""
+
+
+def _parse_n_or_url(text: str, default: int = 1) -> str | int:
+    """Return a URL string if the arg is a URL, else an int (default if absent/bad)."""
+    arg = _command_args(text)
+    if not arg:
+        return default
+    if arg.startswith("http://") or arg.startswith("https://"):
+        return arg
+    try:
+        return int(arg.split()[0])
+    except ValueError:
+        return default
+
+
 async def handle_update(update: dict) -> dict:
     from app.db import digests, users
-    from app.pipeline import run_pipeline, summarise_digest_item
+    from app.pipeline import (
+        answer_question,
+        run_pipeline,
+        search_articles,
+        summarise_digest_item,
+        summarise_math,
+        summarise_url,
+    )
 
     msg = update.get("message") or update.get("channel_post") or {}
     text = (msg.get("text") or "").strip()
@@ -185,6 +215,25 @@ async def handle_update(update: dict) -> dict:
         n = _parse_int_arg(text, default=1)
         await send("<i>Reading the article…</i>", chat_id=sender_id)
         result = await summarise_digest_item(n)
+        await send_long(result, chat_id=sender_id)
+    elif cmd in ("/summariseurl", "/summarizeurl"):
+        url = _command_args(text)
+        await send("<i>Reading the article…</i>", chat_id=sender_id)
+        result = await summarise_url(url)
+        await send_long(result, chat_id=sender_id)
+    elif cmd in ("/summarisemath", "/summarizemath"):
+        target = _parse_n_or_url(text, default=1)
+        await send("<i>Working through the maths…</i>", chat_id=sender_id)
+        result = await summarise_math(target)
+        await send_long(result, chat_id=sender_id)
+    elif cmd == "/search":
+        query = _command_args(text)
+        result = await search_articles(query)
+        await send_long(result, chat_id=sender_id)
+    elif cmd == "/ask":
+        question = _command_args(text)
+        await send("<i>Thinking…</i>", chat_id=sender_id)
+        result = await answer_question(question)
         await send_long(result, chat_id=sender_id)
     elif cmd == "/run":
         user = await users.find_one({"_id": sender_id})
