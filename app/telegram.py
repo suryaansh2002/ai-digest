@@ -100,14 +100,25 @@ HELP_TEXT = (
     "/stop — unsubscribe\n"
     "/today — today's digest\n"
     "/yesterday — yesterday's digest\n"
+    "/summarise [N] — deep-read item N of the latest digest (default 1)\n"
     "/run — trigger a fresh pipeline run (admin)\n"
     "/help — this message"
 )
 
 
+def _parse_int_arg(text: str, default: int) -> int:
+    parts = text.split()
+    if len(parts) < 2:
+        return default
+    try:
+        return int(parts[1])
+    except ValueError:
+        return default
+
+
 async def handle_update(update: dict) -> dict:
     from app.db import digests, users
-    from app.pipeline import run_pipeline
+    from app.pipeline import run_pipeline, summarise_digest_item
 
     msg = update.get("message") or update.get("channel_post") or {}
     text = (msg.get("text") or "").strip()
@@ -170,6 +181,11 @@ async def handle_update(update: dict) -> dict:
             await send_long(doc["markdown"], chat_id=sender_id)
         else:
             await send("<i>No digest for yesterday.</i>", chat_id=sender_id)
+    elif cmd in ("/summarise", "/summarize"):
+        n = _parse_int_arg(text, default=1)
+        await send("<i>Reading the article…</i>", chat_id=sender_id)
+        result = await summarise_digest_item(n)
+        await send_long(result, chat_id=sender_id)
     elif cmd == "/run":
         user = await users.find_one({"_id": sender_id})
         if not user or not user.get("admin"):

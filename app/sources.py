@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import html
 import logging
 import re
 from datetime import datetime, timezone
@@ -11,6 +12,52 @@ import httpx
 log = logging.getLogger(__name__)
 
 _WS_RE = re.compile(r"\s+")
+_SCRIPT_STYLE_RE = re.compile(
+    r"<(script|style|noscript|svg|head)\b[^>]*>.*?</\1>",
+    re.IGNORECASE | re.DOTALL,
+)
+_TAG_RE = re.compile(r"<[^>]+>")
+_BLOCK_BREAK_RE = re.compile(
+    r"</(p|div|section|article|li|h[1-6]|br)\s*>|<br\s*/?>",
+    re.IGNORECASE,
+)
+_BROWSER_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+
+
+def _html_to_text(raw: str) -> str:
+    raw = _SCRIPT_STYLE_RE.sub(" ", raw)
+    raw = _BLOCK_BREAK_RE.sub("\n", raw)
+    text = _TAG_RE.sub(" ", raw)
+    text = html.unescape(text)
+    lines = [ln.strip() for ln in text.splitlines()]
+    lines = [ln for ln in lines if ln]
+    out: list[str] = []
+    for ln in lines:
+        out.append(_WS_RE.sub(" ", ln))
+    return "\n".join(out)
+
+
+async def fetch_article_text(url: str, max_chars: int = 12000) -> str:
+    """Fetch a URL and return readable plain text, or '' on failure."""
+    headers = {"User-Agent": _BROWSER_UA, "Accept": "text/html,application/xhtml+xml"}
+    try:
+        async with httpx.AsyncClient(
+            timeout=25.0, follow_redirects=True, headers=headers
+        ) as http:
+            r = await http.get(url)
+            r.raise_for_status()
+            ctype = r.headers.get("content-type", "")
+            if "html" not in ctype and "xml" not in ctype and "text" not in ctype:
+                log.info("article %s is non-text (%s); skipping body fetch", url, ctype)
+                return ""
+            text = _html_to_text(r.text)
+            return text[:max_chars]
+    except Exception as e:
+        log.warning("fetch_article_text failed for %s: %s", url, e)
+        return ""
 
 
 def _hash_id(url: str) -> str:

@@ -92,8 +92,11 @@ Within ~30s you should see a Telegram message, plus new docs in the `articles` a
 - `/stop` — unsubscribe (sets `active=false`, doesn't delete the row)
 - `/today` — today's digest
 - `/yesterday` — yesterday's digest
+- `/summarise [N]` — fetch the full article for item N of the latest digest (default 1) and return a detailed breakdown (`/summarize` also works)
 - `/run` — trigger a fresh pipeline run (**admin only**)
 - `/help` — list commands
+
+`/summarise` is the only place the system reads full article bodies — the daily pipeline scores and summarizes from feed excerpts only. It fetches the page on demand, strips it to text, and runs one Groq call for a sectioned breakdown (Overview / Key points / Why it matters / Caveats). If the page can't be read (paywall, non-HTML, block), it falls back to the stored excerpt.
 
 Anyone who DMs the bot's `@handle` and sends `/start` becomes a subscriber and receives the daily broadcast. The `TELEGRAM_CHAT_ID` env var seeds the bootstrap admin on startup — that user gets `admin: true` automatically and is the only one who can `/run` via Telegram. Additional admins must be flipped manually in Mongo (`db.users.updateOne({_id: <chat_id>}, {$set: {admin: true}})`). The HTTP `POST /run` endpoint remains gated by `x-api-key` and is unaffected.
 

@@ -11,7 +11,14 @@ from pymongo import UpdateOne
 from app import telegram
 from app.config import settings
 from app.db import articles, digests
-from app.sources import fetch_arxiv, fetch_hn, fetch_medium_tag, fetch_rss, fetch_scrape
+from app.sources import (
+    fetch_article_text,
+    fetch_arxiv,
+    fetch_hn,
+    fetch_medium_tag,
+    fetch_rss,
+    fetch_scrape,
+)
 
 log = logging.getLogger(__name__)
 
@@ -301,3 +308,80 @@ async def run_pipeline() -> dict:
         "delivered_to": delivered,
         "stats": stats,
     }
+
+
+async def _latest_digest() -> dict | None:
+    cursor = digests.find({}).sort("date", -1).limit(1)
+    docs = [d async for d in cursor]
+    return docs[0] if docs else None
+
+
+async def summarise_digest_item(n: int = 1) -> str:
+    """Read the full article for item N of the latest digest and return an
+    HTML-formatted detailed breakdown ready to send to Telegram."""
+    digest = await _latest_digest()
+    if not digest:
+        return "<i>No digest available yet. Run /run first.</i>"
+
+    ids = digest.get("article_ids") or []
+    if not ids:
+        return "<i>The latest digest has no items to summarise.</i>"
+
+    if n < 1 or n > len(ids):
+        return (
+            f"<i>Item {n} is out of range — the latest digest "
+            f"({digest['_id']}) has {len(ids)} items. Pick 1–{len(ids)}.</i>"
+        )
+
+    art = await articles.find_one({"_id": ids[n - 1]})
+    if not art:
+        return "<i>That article is no longer in the database.</i>"
+
+    url = art["url"]
+    title = art.get("title") or url
+    source = art.get("source", "")
+
+    body = await fetch_article_text(url)
+    if not body or len(body) < 200:
+        # Fall back to the stored excerpt / brief if the page couldn't be read.
+        body = (art.get("summary") or "") + "\n\n" + (art.get("brief") or "")
+        body = body.strip()
+        if not body:
+            return (
+                f"<b>{_html_escape(title)}</b>\n{_html_escape(url)}\n\n"
+                "<i>Couldn't read the full article and no excerpt is available.</i>"
+            )
+
+    client = AsyncGroq(api_key=settings.groq_api_key)
+    prompt = (
+        "You are briefing a technical reader (AI/ML researcher & engineer) on one article.\n"
+        "Write a DETAILED breakdown of the content below. Use these plain-text sections, "
+        "each on its own line, no markdown and no HTML tags:\n"
+        "Overview: 1-2 sentences on what this is.\n"
+        "Key points: 3-6 dash-prefixed lines with the concrete substance "
+        "(techniques, numbers, results, claims).\n"
+        "Why it matters: 1-2 sentences on the significance for LLM research, "
+        "applied AI engineering, or AI safety.\n"
+        "Caveats: optional 1-2 lines on limitations, hype, or missing detail.\n\n"
+        "Be specific and faithful to the text. Do not invent facts not present.\n\n"
+        f"TITLE: {title}\n"
+        f"SOURCE: {source}\n"
+        f"ARTICLE TEXT:\n{body}"
+    )
+
+    try:
+        resp = await client.chat.completions.create(
+            model=settings.groq_model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.3,
+        )
+        summary = (resp.choices[0].message.content or "").strip()
+    except Exception as e:
+        log.warning("summarise_digest_item Groq call failed: %s", e)
+        return (
+            f"<b>{_html_escape(title)}</b>\n{_html_escape(url)}\n\n"
+            "<i>Summarisation failed — try again in a moment.</i>"
+        )
+
+    header = f"<b>{_html_escape(title)}</b>\n<i>{_html_escape(source)}</i>\n{_html_escape(url)}"
+    return f"{header}\n\n{_html_escape(summary)}"
