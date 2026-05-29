@@ -116,6 +116,85 @@ async def fetch_medium_tag(tag: str, limit: int | None = None) -> list[dict]:
     return items
 
 
+_TITLE_RE = re.compile(r"<title[^>]*>([^<]+)</title>", re.IGNORECASE)
+_OG_DESC_RE = re.compile(
+    r'<meta[^>]*property=["\']og:description["\'][^>]*content=["\']([^"\']*)["\']',
+    re.IGNORECASE,
+)
+_TITLE_SUFFIX_RE = re.compile(r"\s+[|\\—]\s+[^|\\—]+$")
+
+
+def _strip_title_suffix(title: str) -> str:
+    while True:
+        new = _TITLE_SUFFIX_RE.sub("", title).rstrip()
+        if new == title:
+            return title
+        title = new
+
+
+async def _fetch_article_meta(http: httpx.AsyncClient, url: str) -> tuple[str, str]:
+    try:
+        r = await http.get(url, timeout=15.0)
+        r.raise_for_status()
+    except Exception as e:
+        log.debug("article meta fetch failed for %s: %s", url, e)
+        return "", ""
+    text = r.text
+    title = ""
+    m = _TITLE_RE.search(text)
+    if m:
+        title = _strip_title_suffix(_clean(m.group(1)))
+    desc = ""
+    m = _OG_DESC_RE.search(text)
+    if m:
+        desc = _truncate(_clean(m.group(1)))
+    return title, desc
+
+
+async def fetch_scrape(
+    name: str,
+    listing_url: str,
+    link_pattern: str,
+    base_url: str,
+    limit: int | None = None,
+) -> list[dict]:
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as http:
+            r = await http.get(listing_url)
+            r.raise_for_status()
+            raw_paths = re.findall(link_pattern, r.text)
+            seen: set[str] = set()
+            paths: list[str] = []
+            for p in raw_paths:
+                if p not in seen:
+                    seen.add(p)
+                    paths.append(p)
+            if limit:
+                paths = paths[:limit]
+
+            items: list[dict] = []
+            for path in paths:
+                full_url = base_url.rstrip("/") + path
+                title, desc = await _fetch_article_meta(http, full_url)
+                if not title:
+                    slug = path.rstrip("/").rsplit("/", 1)[-1]
+                    title = slug.replace("-", " ").replace("_", " ").title()
+                items.append(
+                    {
+                        "_id": _hash_id(full_url),
+                        "url": full_url,
+                        "title": title,
+                        "summary": desc,
+                        "published": None,
+                        "source": name,
+                    }
+                )
+            return items
+    except Exception as e:
+        log.warning("Scrape failed for %s (%s): %s", name, listing_url, e)
+        return []
+
+
 async def fetch_hn(limit: int = 50) -> list[dict]:
     params = {
         "query": 'AI OR LLM OR "language model" OR "machine learning"',

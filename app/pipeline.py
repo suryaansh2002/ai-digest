@@ -11,7 +11,7 @@ from pymongo import UpdateOne
 from app import telegram
 from app.config import settings
 from app.db import articles, digests
-from app.sources import fetch_arxiv, fetch_hn, fetch_medium_tag, fetch_rss
+from app.sources import fetch_arxiv, fetch_hn, fetch_medium_tag, fetch_rss, fetch_scrape
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,18 @@ async def gather_all() -> list[dict]:
 
     for entry in cfg.get("rss") or []:
         tasks.append(asyncio.create_task(fetch_rss(entry["url"], entry["name"], limit)))
+    for entry in cfg.get("scrape") or []:
+        tasks.append(
+            asyncio.create_task(
+                fetch_scrape(
+                    name=entry["name"],
+                    listing_url=entry["url"],
+                    link_pattern=entry["pattern"],
+                    base_url=entry["base"],
+                    limit=entry.get("limit", 10),
+                )
+            )
+        )
     for category in cfg.get("arxiv") or []:
         tasks.append(asyncio.create_task(fetch_arxiv(category, limit)))
     for tag in cfg.get("medium_tags") or []:

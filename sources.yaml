@@ -11,16 +11,25 @@ medium_tags:
   - machine-learning
   - generative-ai
 
+scrape:
+  # Sites without working RSS feeds — scraped from listing HTML
+  - name: "Anthropic"
+    url: "https://www.anthropic.com/news"
+    base: "https://www.anthropic.com"
+    pattern: "/news/[a-z0-9-]+"
+    limit: 12
+  - name: "Meta AI"
+    url: "https://ai.meta.com/blog/"
+    base: "https://ai.meta.com"
+    pattern: "/blog/[a-z0-9_-]+/"
+    limit: 12
+
 rss:
   # Lab blogs
-  - name: "Anthropic"
-    url: "https://www.anthropic.com/news/rss.xml"
   - name: "OpenAI"
     url: "https://openai.com/news/rss.xml"
   - name: "Google DeepMind"
     url: "https://deepmind.google/blog/rss.xml"
-  - name: "Meta AI"
-    url: "https://ai.meta.com/blog/rss/"
   - name: "Hugging Face"
     url: "https://huggingface.co/blog/feed.xml"
 
