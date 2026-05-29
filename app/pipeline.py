@@ -87,12 +87,18 @@ async def rank(items: list[dict], client: AsyncGroq) -> list[dict]:
     listing_lines = []
     for i, it in enumerate(items):
         title = (it.get("title") or "").replace("\n", " ").strip()
-        listing_lines.append(f"[{i}] ({it['source']}) {title}")
+        excerpt = (it.get("summary") or "").replace("\n", " ").strip()
+        line = f"[{i}] ({it['source']}) {title}"
+        if excerpt:
+            line += f"\n    {excerpt[:300]}"
+        listing_lines.append(line)
     listing = "\n".join(listing_lines)
 
     prompt = (
         "You are scoring AI/ML news items for inclusion in a personal daily digest.\n"
         "Score each item from 0 to 10 (integers only) for relevance against the interests below.\n"
+        "Judge on substance, not how verbose the title is — a major model release or lab "
+        "announcement with a terse title still rates highly if it matters.\n"
         "Be strict; reserve 8-10 for unusually substantive items.\n\n"
         f"INTERESTS:\n{INTERESTS}\n\n"
         f"ITEMS:\n{listing}\n\n"
