@@ -1,244 +1,318 @@
 # AI News Digest
 
-Self-hosted FastAPI service that fetches AI/ML news from RSS, arXiv, Medium, and Hacker News every morning, scores items for relevance with Groq, summarizes the top picks, persists everything to MongoDB, and delivers a digest to Telegram. Also exposes an HTTP API for querying past digests and a Telegram bot for interactive commands.
+A self-hosted FastAPI service that curates AI/ML news for you every morning.
 
-Target deployment: Render free web service + MongoDB Atlas free tier + UptimeRobot keepalive. Operating cost: $0/month.
+Each run fetches from RSS feeds, arXiv, Medium, Hacker News, Reddit, and (scraped) lab blogs; scores every item for relevance with an LLM; ranks and de-duplicates them; writes the result to MongoDB; and delivers a clean digest to Telegram. It also exposes an HTTP API for browsing past digests and a Telegram bot with interactive commands (deep-read an article, explain the maths in a paper, ask questions over the archive, and more).
 
-## Architecture
+Runs for **$0/month**: Groq free tier + MongoDB Atlas free tier + Render free web service + UptimeRobot keepalive.
+
+---
+
+## Table of contents
+
+- [How it works](#how-it-works)
+- [Quick start (local)](#quick-start-local)
+- [Configuration](#configuration)
+- [Telegram bot commands](#telegram-bot-commands)
+- [HTTP API](#http-api)
+- [Sources](#sources)
+- [Scoring & prioritization](#scoring--prioritization)
+- [MongoDB schema](#mongodb-schema)
+- [Cost](#cost)
+- [Deployment](#deployment)
+- [Project layout](#project-layout)
+- [Design notes & gotchas](#design-notes--gotchas)
+
+---
+
+## How it works
 
 ```
-sources.yaml ─┐
-              │
-              ▼
-       gather_all (parallel async)
-              │
-              ▼
-       dedupe_against_db
-              │
-              ▼
-     insert_many (Mongo: articles)
-              │
-              ▼
-       lookback filter (LOOKBACK_HOURS)
-              │
-              ▼
-       rank (Groq #1, INTERESTS rubric, 0-10 scoring)
-              │
-              ▼
-       filter ≥ MIN_SCORE, top TOP_N
-              │
-              ▼
-       summarize (Groq #2, 2-3 sentence briefs)
-              │
-              ▼
-     upsert digest (Mongo: digests)
-              │
-              ▼
-       send to Telegram (HTML)
+                          sources.yaml
+                               │
+        ┌──────────────┬───────┴────┬─────────────┬──────────┐
+       RSS          arXiv API     Medium          HN        Reddit / scrape
+        └──────────────┴───────┬────┴─────────────┴──────────┘
+                               ▼
+                         gather_all          (parallel async fetch)
+                               ▼
+                      dedupe_against_db       (drop already-DELIVERED items)
+                               ▼
+                       insert new items       (store before scoring)
+                               ▼
+                       recency filter         (published, else first-seen)
+                               ▼
+                          rank()              ── 1 LLM call: 0-100 relevance
+                               │                  + same-story duplicate groups
+                               ▼
+                   source penalty / weight / recency
+                               ▼
+                     cluster de-duplication   (keep best per story)
+                               ▼
+                   quality bar + diversity cap
+                               ▼
+                        summarize()           ── 1 LLM call: 2-3 sentence briefs
+                               ▼
+                  store digest + mark items sent
+                               ▼
+                    broadcast to Telegram     (all active subscribers)
 ```
 
-Two Groq calls per run (one batched ranking call + one batched summarization call), regardless of source count.
+A daily run makes exactly **two LLM calls** (rank + summarize), regardless of how many sources or items there are. On-demand bot commands (`/summarise`, `/ask`, …) make their own calls separately.
 
-## Quick start
+The pipeline is scheduled in-process by APScheduler (with a MongoDB jobstore so the schedule survives restarts) and can also be triggered manually via `POST /run` or the `/run` bot command.
+
+---
+
+## Quick start (local)
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env  # then fill in values
+
+cp .env.example .env          # fill in secrets (Groq key, Mongo URL, Telegram token…)
+# tuning lives in config.yaml — already populated with sensible defaults
+
 uvicorn app.main:app --reload
 ```
 
-Trigger a manual run:
+Trigger a run manually:
 
 ```bash
 curl -X POST -H "x-api-key: $API_KEY" http://localhost:8000/run
 ```
 
-Within ~30s you should see a Telegram message, plus new docs in the `articles` and `digests` collections in MongoDB.
+Within ~30s you should see a Telegram message and new docs in the `articles` and `digests` collections in MongoDB.
+
+Requirements: Python 3.11+ and a reachable MongoDB (local or Atlas).
+
+---
 
 ## Configuration
 
-Config is split in two:
+Config is split by sensitivity:
 
 - **Secrets → `.env`** (gitignored): API keys, tokens, connection strings. Deployment-specific, never committed.
-- **Tuning → `config.yaml`** (committed): models, schedule, thresholds. `config.yaml` takes priority over the environment, so behavioural config lives in one file and can't be silently overridden by a stray env var.
+- **Tuning → `config.yaml`** (committed): models, schedule, thresholds, scoring weights. **`config.yaml` takes priority over the environment**, so behavioural config lives in one file and can't be silently overridden by a stray env var.
 
 ### Secrets (`.env`)
 
-| Var | Notes |
+| Variable | Notes |
 |---|---|
 | `GROQ_API_KEY` | Required |
-| `MONGO_URL` | Atlas connection string (contains credentials) |
+| `MONGO_URL` | MongoDB / Atlas connection string (contains credentials) |
 | `TELEGRAM_BOT_TOKEN` | Required for delivery |
-| `TELEGRAM_CHAT_ID` | Delivery target + bootstrap admin |
+| `TELEGRAM_CHAT_ID` | Delivery fallback + seeds the bootstrap admin user |
 | `TELEGRAM_WEBHOOK_SECRET` | Verifies inbound webhook calls |
-| `API_KEY` | Protects `POST /run`; `openssl rand -hex 32` |
+| `API_KEY` | Protects `POST /run`; generate with `openssl rand -hex 32` |
 
 ### Tuning (`config.yaml`)
 
-| Key | Default | Notes |
+| Key | Default | Meaning |
 |---|---|---|
-| `groq_model` | `llama-3.3-70b-versatile` | Default model: pipeline + most commands |
+| `groq_model` | `llama-3.3-70b-versatile` | Model for the pipeline and most commands |
 | `groq_model_reasoning` | `openai/gpt-oss-120b` | Reasoning model for `/summarisemath` and `/ask`; auto-falls back to `groq_model` if it errors |
 | `mongo_db` | `ai_digest` | Database name |
-| `cron_hour` / `cron_minute` | `23` / `0` | UTC. 23:00 UTC ≈ 7am Singapore |
-| `lookback_hours` | `30` | Recency window for new items |
+| `cron_hour` / `cron_minute` | `23` / `0` | Daily run time in **UTC** (23:00 UTC ≈ 7am Singapore) |
+| `timezone` | `Asia/Singapore` | Timezone for **labelling/looking up** digests by date (cron stays UTC) |
+| `lookback_hours` | `72` | Recency window; items older than this are ignored |
 | `top_n` | `10` | Max items per digest |
-| `min_score` | `8` | Score threshold for inclusion |
+| `min_score` | `7` | Quality bar (0–10); an item must score ≥ `min_score × 10` on the 0–100 scale |
 | `max_per_source` | `30` | Per-feed fetch cap |
+| `source_weights` | labs +12 / arXiv +6 / Medium +3 | Added to the relevance score for **ordering** (not the bar) |
+| `recency_boost_max` | `5` | Max freshness bonus, decaying to 0 across the window |
+| `max_per_source_digest` | `3` | Hard cap on items per source group in one digest (0 = off) |
+| `source_quality_penalties` | Medium −20 | Subtracted from the score **before** the quality bar |
+
+---
+
+## Telegram bot commands
+
+| Command | Who | What it does |
+|---|---|---|
+| `/start` | anyone | Subscribe to the daily digest (open registration) |
+| `/stop` | anyone | Unsubscribe (kept in DB as `active: false`) |
+| `/today` | anyone | Today's digest |
+| `/yesterday` | anyone | Yesterday's digest |
+| `/summarise [N]` | anyone | Deep-read item **N** of the latest digest (default 1) — fetches the full article and returns a sectioned breakdown |
+| `/summariseurl <url>` | anyone | Same deep breakdown for any pasted link |
+| `/summarisemath [N\|url]` | anyone | Explain the **mathematics** of a paper/article, broken down simply (uses the reasoning model); replies plainly if there's no real maths |
+| `/search <keywords>` | anyone | Keyword search over stored articles |
+| `/ask <question>` | anyone | RAG over the archive: retrieves relevant items and answers with `[n]` citations (reasoning model) |
+| `/run` | **admin** | Trigger a fresh pipeline run |
+| `/cost` | **admin** | LLM token usage and estimated cost (last 7 days) |
+| `/help` | anyone | List commands |
+
+**Registration & admin.** Anyone who DMs the bot and sends `/start` becomes a subscriber and receives the daily broadcast. The `TELEGRAM_CHAT_ID` env value is auto-promoted to `admin` on startup. Admin-only commands (`/run`, `/cost`) are hidden from the public `/help` and from the `/` autocomplete menu (a chat-scoped `setMyCommands` override gives admins the full list).
+
+**Article reading.** `/summarise*`, `/summarisemath`, and `/ask` are the only places the system reads full article bodies / makes on-demand LLM calls. arXiv `abs` links are upgraded to the full-text HTML page for equations; Reddit posts are read via the per-post `.rss` (self-text or the linked article); Medium/X hard-block scraping and return a clear message.
+
+---
 
 ## HTTP API
 
 | Method | Path | Auth | Behavior |
 |---|---|---|---|
-| `GET` | `/health` | none | `{ok: true, next_run: <iso>}` |
-| `POST` | `/run` | `x-api-key` header | Runs the pipeline once, returns `{status, count, stats}` |
+| `GET` / `HEAD` | `/health` | none | `{ok: true, next_run: <iso>}` (HEAD supported for uptime monitors) |
+| `POST` | `/run` | `x-api-key` header | Runs the pipeline once; returns `{status, count, stats}` |
 | `GET` | `/digests?limit=30` | none | Past digests (without markdown body), newest first |
-| `GET` | `/digests/{date}` | none | Full digest for an ISO date; 404 if missing |
-| `GET` | `/articles?q=&min_score=&source=&limit=50` | none | Search articles (case-insensitive regex on title/summary) |
+| `GET` | `/digests/{date}` | none | Full digest for an ISO date (e.g. `2026-05-31`); 404 if missing |
+| `GET` | `/articles?q=&min_score=&source=&limit=50` | none | Search articles (case-insensitive regex on title/summary; `limit` capped at 200) |
 | `GET` | `/usage?days=7` | none | LLM token usage + estimated cost, grouped by task and model |
-| `POST` | `/telegram/webhook` | `x-telegram-bot-api-secret-token` header | Telegram bot updates |
+| `POST` | `/telegram/webhook` | `x-telegram-bot-api-secret-token` header | Telegram bot updates (secret verified) |
 
-## Telegram commands
+Auth: if `API_KEY` is set, `POST /run` requires a matching `x-api-key` header; if unset, it's open (handy for local dev).
 
-- `/start` — subscribe to the daily digest (open registration)
-- `/stop` — unsubscribe (sets `active=false`, doesn't delete the row)
-- `/today` — today's digest
-- `/yesterday` — yesterday's digest
-- `/summarise [N]` — fetch the full article for item N of the latest digest (default 1) and return a detailed breakdown (`/summarize` also works)
-- `/summariseurl <url>` — same deep breakdown for any pasted link
-- `/summarisemath [N|url]` — explain the mathematics of a paper/article (item N of the latest digest, or a URL) broken down simply; replies plainly if there's no substantive maths
-- `/search <keywords>` — keyword search over stored articles, newest/highest-scored first
-- `/ask <question>` — RAG over the article archive: retrieves relevant items and answers with `[n]` citations
-- `/run` — trigger a fresh pipeline run (**admin only**)
-- `/help` — list commands
-
-The `/summarise*`, `/summarisemath`, and `/ask` commands are the only places the system reads full article bodies or runs on-demand Groq calls — the daily pipeline still scores and summarizes from feed excerpts only. On-demand commands fetch the page, strip it to text, and run one Groq call. If a page can't be read (paywall, non-HTML, block), they fall back to the stored excerpt. `/summarise`/`/summarisemath` accept a digest item number; `/summariseurl` and `/summarisemath` also accept a raw URL.
-
-Anyone who DMs the bot's `@handle` and sends `/start` becomes a subscriber and receives the daily broadcast. The `TELEGRAM_CHAT_ID` env var seeds the bootstrap admin on startup — that user gets `admin: true` automatically and is the only one who can `/run` via Telegram. `/run` is hidden from the public `/help` and from the `/` command menu; admins see it in both (the menu uses a chat-scoped override registered via `setMyCommands` on startup). Additional admins must be flipped manually in Mongo (`db.users.updateOne({_id: <chat_id>}, {$set: {admin: true}})`). The HTTP `POST /run` endpoint remains gated by `x-api-key` and is unaffected.
+---
 
 ## Sources
 
-Defined in [sources.yaml](sources.yaml). Four kinds:
+Defined in [`sources.yaml`](sources.yaml). Five kinds:
 
-- `rss`: arbitrary RSS/Atom feeds (lab blogs, curators, Reddit `.rss`)
-- `arxiv`: arXiv categories (`cs.AI`, `cs.LG`, `cs.CL`)
-- `medium_tags`: Medium tag feeds
-- `hn: true`: Hacker News stories matching AI/LLM/ML keywords with >30 points
+- **`rss`** — arbitrary RSS/Atom feeds (lab blogs, curators, Reddit `.rss`)
+- **`arxiv`** — arXiv categories (`cs.AI`, `cs.LG`, `cs.CL`); fetched via the export API
+- **`medium_tags`** — Medium tag feeds
+- **`scrape`** — sites with no working feed (Anthropic, Meta AI): article links are scraped from the listing HTML by regex (`url`, `base`, `pattern`, `limit`)
+- **`hn: true`** — Hacker News stories matching AI/LLM/ML keywords with > 30 points
 
-Add or remove entries in `sources.yaml` and restart. No code changes needed.
+Add or remove entries and restart — no code changes needed. Verify a feed URL once when adding it; lab blogs occasionally move or drop their feeds (which is why Anthropic and Meta are scraped).
+
+---
+
+## Scoring & prioritization
+
+The single biggest quality lever is the `INTERESTS` rubric in [`app/pipeline.py`](app/pipeline.py), which tells the model what to upweight and (aggressively) downweight. On top of that, items flow through a multi-signal ranker:
+
+1. **Relevance (0–100)** — one LLM call scores every recent item against the rubric, on a fine-grained scale so items rank cleanly without ties. Low-substance content (listicles, tutorials, prompt tips, hype) is hard-capped at 30.
+2. **Source quality penalty** — subtracted *before* the quality bar, for sources the model over-scores (Medium −20 by default).
+3. **Quality bar** — an item must clear `min_score × 10` to qualify.
+4. **Ordering score** — qualifiers are ordered by `relevance + source weight + recency boost`, so authoritative, fresh sources sort to the top.
+5. **Duplicate clustering** — the model flags same-story groups (same release reported by multiple sources); only the strongest representative is kept.
+6. **Diversity cap** — at most `max_per_source_digest` items per source group, so one feed can't dominate.
+
+Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback`, `duplicates_merged`, `qualifying`, `kept`, …) for tuning. Articles also store their `score` (0–10), raw `llm_score` (0–100), and `rank_score` (ordering value).
+
+### Tuning quick reference
+
+| Symptom | Knob |
+|---|---|
+| Digest too noisy | raise `min_score` |
+| Digest too sparse / missing slower sources | raise `lookback_hours` (arXiv & newsletters publish every 2–3 days) |
+| One source dominates | lower `max_per_source_digest` |
+| A source is consistently over/under-rated | adjust `source_weights` / `source_quality_penalties` |
+| Wrong things scoring high | edit the `INTERESTS` rubric |
+
+---
 
 ## MongoDB schema
 
 ### `articles`
-```
+```jsonc
 {
-  _id: "<sha1(url)[:16]>",
-  url, title, summary, published, source,
-  fetched_at, score, brief, sent
+  "_id": "<sha1(url)[:16]>",
+  "url": "https://…", "title": "…", "summary": "… (≤800 chars)",
+  "published": "ISODate | null",     // from the feed; null for scraped sources
+  "source": "arXiv cs.AI",
+  "fetched_at": "ISODate",           // first-seen; recency anchor when published is null
+  "score": 9,                        // 0-10 display score (null until sent)
+  "llm_score": 92,                   // raw 0-100 relevance
+  "rank_score": 104.0,               // ordering score
+  "brief": "…",                      // 2-3 sentence summary
+  "sent": true                       // delivered in a digest
 }
 ```
 
 ### `digests`
-```
+```jsonc
 {
-  _id: "2026-05-28",  // ISO date
-  date, article_ids: [...],
-  markdown,           // HTML, despite the field name
-  created_at,
-  stats: { gathered, new_after_dedupe, in_lookback,
-           qualifying, kept, dropped_tail,
-           min_score, top_n }
+  "_id": "2026-05-31",               // ISO date in the configured timezone
+  "date": "2026-05-31",
+  "article_ids": ["a3f8…", …],
+  "markdown": "<b>AI Digest — …",    // HTML (Telegram parse_mode=HTML)
+  "created_at": "ISODate",
+  "stats": { "gathered": 340, "qualifying": 14, "kept": 10, … }
 }
 ```
 
 ### `users`
-```
+```jsonc
 {
-  _id: <chat_id:int>,
-  username, first_name,
-  registered_at,
-  active: bool,   // false after /stop
-  admin: bool     // can /run, /cost via Telegram
+  "_id": 8627097278,                 // Telegram chat id
+  "username": "…", "first_name": "…",
+  "registered_at": "ISODate",
+  "active": true,                    // false after /stop
+  "admin": false                     // can /run and /cost
 }
 ```
 
 ### `llm_usage`
-Every Groq call (pipeline + on-demand commands) logs one document:
-```
-{
-  ts: ISODate,
-  task: "rank" | "summarize" | "summarise" | "summariseurl" |
-        "summarisemath" | "ask",
-  model: "llama-3.3-70b-versatile",
-  prompt_tokens, completion_tokens, total_tokens,
-  est_cost_usd: 0.001234   // estimated from GROQ_PRICING in pipeline.py
-}
-```
-Query it via `GET /usage?days=7` or the admin `/cost` command. The Groq free tier bills $0; `est_cost_usd` is a notional figure from the editable `GROQ_PRICING` table so you can see what the workload *would* cost on a paid plan.
+One document per Groq call (pipeline + commands): `{ ts, task, model, prompt_tokens, completion_tokens, total_tokens, est_cost_usd }`. Read it via `GET /usage` or `/cost`.
 
 ### `apscheduler_jobs`
-Managed by APScheduler. Stores the persistent daily job so it survives restarts.
+Managed by APScheduler — the persisted daily job. Don't touch.
 
-## Tuning
+---
 
-Per-day stats are persisted in `digests.stats`, so you can query MongoDB after a week to see if the score cap is biting:
+## Cost
 
-```js
-db.digests.aggregate([
-  { $sort: { date: -1 } }, { $limit: 14 },
-  { $project: { _id: 1, "stats.qualifying": 1, "stats.kept": 1, "stats.dropped_tail": 1 } }
-])
-```
+A digest is **2 Groq calls**. On the free tier the real cost is **$0**; the figures below are notional paid-tier estimates (from the editable `GROQ_PRICING` table in `app/pipeline.py`) so you can see what the workload *would* cost.
 
-| Knob | Effect | Where |
+| Call | ~tokens | ~cost |
 |---|---|---|
-| `INTERESTS` rubric | Single biggest quality lever | [app/pipeline.py](app/pipeline.py) |
-| `min_score` | Raise for stricter signal | `config.yaml` |
-| `top_n` | Max items per digest | `config.yaml` |
-| `lookback_hours` | Recency window | `config.yaml` |
-| `cron_hour` / `cron_minute` | Delivery time (UTC) | `config.yaml` |
-| `sources.yaml` | Add/remove feeds | repo |
+| `rank` | 13k (scales with #recent items) | $0.0072 |
+| `summarize` | 1.5k | $0.0010 |
+| **per digest** | | **≈ $0.008** |
+
+≈ **$0.25/month** for a daily digest. The `rank` call dominates (it scores every recent item); `/summarise*` and `/ask` add a little when used. Live numbers: `/cost` or `GET /usage?days=30`.
+
+---
 
 ## Deployment
 
-### MongoDB Atlas
-- Free tier cluster
-- Network Access: allow `0.0.0.0/0` (Render egress IPs are dynamic)
-- Database user role: `readWrite` on `ai_digest`
+Target: Render (Docker, free) + MongoDB Atlas (free) + UptimeRobot.
 
-### Render (Docker, free plan)
-1. Push to GitHub (private repo)
-2. Render dashboard → New → Web Service → connect repo
-3. `render.yaml` auto-detects; confirm free plan + Docker runtime
-4. Set the `sync: false` secrets in the dashboard: `GROQ_API_KEY`, `MONGO_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `API_KEY`
-5. Deploy. Watch logs for `[startup] scheduler running; next run at ...+00:00`
+### 1. MongoDB Atlas
+- Free-tier cluster.
+- **Network Access:** allow `0.0.0.0/0` (Render egress IPs are dynamic).
+- **DB user:** `readWrite` on the `ai_digest` database.
 
-### Telegram webhook (after deploy)
+### 2. Telegram bot
+Create via **@BotFather**, grab the token, DM the bot once so it can message you, and generate a webhook secret (any UUID). The `@username` can't be changed after creation — only the display name (`/setname`).
+
+### 3. Render
+1. Push to a (private) GitHub repo.
+2. Render → New → Web Service → connect repo; it auto-detects [`render.yaml`](render.yaml) (Docker, free plan).
+3. Set the `sync: false` secrets in the dashboard: `GROQ_API_KEY`, `MONGO_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `API_KEY`. (Tuning is committed in `config.yaml` — no env vars needed for it.)
+4. Deploy; watch logs for `[startup] scheduler running; next run at …+00:00`.
+
+### 4. Register the Telegram webhook
 ```bash
 curl -X POST "https://api.telegram.org/bot<TOKEN>/setWebhook" \
-  -d "url=https://<your-app>.onrender.com/telegram/webhook" \
-  -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+     -d "url=https://<your-app>.onrender.com/telegram/webhook" \
+     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
 ```
+Verify with `…/getWebhookInfo`. The webhook survives redeploys.
 
-### UptimeRobot
-HTTP(s) monitor → `https://<your-app>.onrender.com/health`, 5-minute interval. Keeps the Render free service from sleeping so the daily cron fires reliably.
+### 5. UptimeRobot keepalive
+Add an HTTP(s) monitor on `https://<your-app>.onrender.com/health`, 5-minute interval. This keeps the free Render service awake so APScheduler fires on time. (`/health` answers HEAD requests, which is what UptimeRobot uses by default.)
 
-## Project structure
+---
+
+## Project layout
 
 ```
 .
 ├── app/
 │   ├── __init__.py
-│   ├── main.py        # FastAPI app + lifespan
-│   ├── config.py      # secrets (env) + tuning (config.yaml)
+│   ├── main.py        # FastAPI app, routes, lifespan, admin bootstrap
+│   ├── config.py      # secrets (env) + tuning (config.yaml) + local_today()
 │   ├── db.py          # motor client + index init
-│   ├── sources.py     # RSS / arXiv / Medium / HN / Reddit fetchers
-│   ├── pipeline.py    # gather → rank → summarize → store → send
+│   ├── sources.py     # RSS / arXiv / Medium / HN / Reddit / scrape fetchers + article reader
+│   ├── pipeline.py    # gather → rank → prioritize → summarize → store → send, + on-demand commands
 │   ├── scheduler.py   # APScheduler + MongoDB jobstore
-│   └── telegram.py    # send + webhook handler
-├── config.yaml        # non-secret tuning (models, cron, thresholds)
-├── sources.yaml
+│   └── telegram.py    # send / broadcast / webhook handler / command menu
+├── config.yaml        # non-secret tuning (models, cron, thresholds, scoring)
+├── sources.yaml       # feed list
 ├── requirements.txt
 ├── Dockerfile
 ├── render.yaml
@@ -246,18 +320,19 @@ HTTP(s) monitor → `https://<your-app>.onrender.com/health`, 5-minute interval.
 └── README.md
 ```
 
-## Notes
+---
 
-- **Feedparser is sync.** It runs via `asyncio.to_thread` so it doesn't block the event loop.
-- **Articles are inserted into Mongo before scoring.** Dedupe still works even if Groq fails mid-run or the process crashes.
-- **Groq calls use `response_format={"type": "json_object"}`** for reliable structured output; malformed JSON falls back to default scores or empty briefs, never crashes the pipeline.
-- **Telegram messages use `parse_mode=HTML`.** Markdown v1 turned out too brittle around brackets and nested formatting.
-- **`replace_existing=True` on the APScheduler job** lets cron changes in code propagate on deploy.
-- **`misfire_grace_time=3600`** means if the service was asleep at cron time, APScheduler still fires the job on startup as long as less than 1 hour has passed.
+## Design notes & gotchas
 
-## Out of scope
+- **Dedup is delivery-based, not storage-based.** Items are stored before scoring (so a crash never causes re-processing), but `dedupe_against_db` only skips items already **delivered** (`sent: true`). Inserted-but-unsent items stay eligible until sent or aged out — otherwise good items that missed a cut would be lost forever.
+- **Recency for date-less sources.** Scraped lab pages expose no publish date, so those items fall back to `fetched_at` (first-seen) as the recency anchor. New posts flow through; old ones age out of `lookback_hours`.
+- **Timezone.** The cron fires in UTC, but digests are dated/looked-up in `timezone` (Asia/Singapore), so the 7am delivery is labelled with the correct local date and `/today` matches it.
+- **Telegram uses HTML parse mode.** Markdown v1 was too fragile around brackets and links. Long digests are split at paragraph boundaries with `(1/2)`-style part markers (Telegram caps messages at 4096 chars).
+- **Empty runs are quiet.** If nothing clears the bar, the pipeline neither broadcasts nor overwrites an existing digest.
+- **Groq calls are centralized.** All scoring/summarizing/commands go through one helper that records token usage + cost, strips `<think>` blocks from reasoning models, and falls back to the default model if a reasoning model errors.
+- **`replace_existing=True`** on the scheduler job means cron changes in `config.yaml` propagate on the next deploy. **`misfire_grace_time=3600`** lets a missed run fire on startup if < 1h late — important on free-tier hosting.
 
-- **X/Twitter scraping** — no clean free option in 2026; the relevant discourse surfaces in Simon Willison / Import AI / HN / Reddit within hours.
-- **Full-text article fetching** — pipeline scores and summarizes from feed excerpts only.
-- **Multi-user support** — single Telegram chat id, no accounts or per-user prefs.
-- **Web UI** — HTTP API is the interface.
+### Out of scope
+- **X/Twitter scraping** — no clean free option; the discourse surfaces via Simon Willison / HN / Reddit anyway.
+- **Per-user interests/sources** — single shared digest; multi-user is delivery only.
+- **Web UI** — the HTTP API is the interface.

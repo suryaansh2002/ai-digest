@@ -42,9 +42,9 @@ source_weights:
 recency_boost_max: 5
 
 # Max items one source may contribute to a single digest (arXiv categories count
-# as one "arXiv", Medium tags as one "Medium"). Keeps the digest from being
-# dominated by a single feed. The cap is relaxed only if there aren't enough
-# distinct sources to fill top_n. Set to 0 to disable.
+# as one "arXiv", Medium tags as one "Medium"). Hard cap: if there isn't enough
+# source diversity, the digest ships fewer than top_n rather than over-represent
+# one feed. Set to 0 to disable.
 max_per_source_digest: 3
 
 # Quality penalty subtracted from a source's relevance score BEFORE the
