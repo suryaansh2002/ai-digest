@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     ]
     recency_boost_max: float = 5
     max_per_source_digest: int = 3
+    source_quality_penalties: list[dict] = [{"match": ["Medium"], "penalty": 20}]
 
 
 _cfg = _load_config()

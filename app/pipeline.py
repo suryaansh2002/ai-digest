@@ -165,12 +165,16 @@ async def gather_all() -> list[dict]:
 
 
 async def dedupe_against_db(items: list[dict]) -> list[dict]:
+    """Drop items already DELIVERED in a digest (sent=True). Items that were
+    stored but never sent — they missed the top_n cut, scored just under the bar,
+    or a run was interrupted — stay eligible so nothing important is lost; the
+    recency filter ages out stale unsent items."""
     if not items:
         return []
     ids = [it["_id"] for it in items]
-    cursor = articles.find({"_id": {"$in": ids}}, {"_id": 1})
-    existing = {doc["_id"] async for doc in cursor}
-    return [it for it in items if it["_id"] not in existing]
+    cursor = articles.find({"_id": {"$in": ids}, "sent": True}, {"_id": 1})
+    sent = {doc["_id"] async for doc in cursor}
+    return [it for it in items if it["_id"] not in sent]
 
 
 def _source_weight(source: str) -> float:
@@ -179,6 +183,15 @@ def _source_weight(source: str) -> float:
         for m in tier.get("match", []):
             if m.lower() in s:
                 return float(tier.get("weight", 0))
+    return 0.0
+
+
+def _source_penalty(source: str) -> float:
+    s = (source or "").lower()
+    for tier in settings.source_quality_penalties:
+        for m in tier.get("match", []):
+            if m.lower() in s:
+                return float(tier.get("penalty", 0))
     return 0.0
 
 
@@ -237,12 +250,11 @@ def _source_group(source: str) -> str:
 
 def _apply_diversity_cap(items: list[dict], top_n: int, cap: int) -> list[dict]:
     """Pick up to top_n items (already sorted best-first), allowing at most `cap`
-    per source group. If diversity leaves slots unfilled, top them up with the
-    best remaining items (cap relaxed) so the digest still reaches top_n."""
+    per source group. Hard cap: if there isn't enough diversity to reach top_n,
+    ship fewer items rather than over-represent a single source."""
     if cap <= 0:
         return items[:top_n]
     chosen: list[dict] = []
-    leftovers: list[dict] = []
     counts: dict[str, int] = {}
     for it in items:
         g = _source_group(it.get("source", ""))
@@ -250,14 +262,8 @@ def _apply_diversity_cap(items: list[dict], top_n: int, cap: int) -> list[dict]:
             chosen.append(it)
             counts[g] = counts.get(g, 0) + 1
             if len(chosen) >= top_n:
-                return chosen
-        else:
-            leftovers.append(it)
-    for it in leftovers:
-        if len(chosen) >= top_n:
-            break
-        chosen.append(it)
-    return chosen[:top_n]
+                break
+    return chosen
 
 
 async def rank(items: list[dict]) -> list[list[int]]:
@@ -412,42 +418,64 @@ async def run_pipeline() -> dict:
         return {"status": "no_new"}
 
     now = datetime.now(timezone.utc)
-    docs = []
-    for it in new_items:
-        docs.append(
-            {
-                "_id": it["_id"],
-                "url": it["url"],
-                "title": it["title"],
-                "summary": it["summary"],
-                "published": it.get("published"),
-                "source": it["source"],
-                "fetched_at": now,
-                "score": None,
-                "brief": None,
-                "sent": False,
-            }
-        )
-    try:
-        await articles.insert_many(docs, ordered=False)
-    except Exception as e:
-        log.warning("insert_many partial failure (likely dupes): %s", e)
+    # new_items may include already-stored-but-unsent items; only insert the
+    # genuinely new ones so we don't reset their fetched_at or error on dup _id.
+    existing_cursor = articles.find(
+        {"_id": {"$in": [it["_id"] for it in new_items]}}, {"_id": 1}
+    )
+    already_stored = {doc["_id"] async for doc in existing_cursor}
+    docs = [
+        {
+            "_id": it["_id"],
+            "url": it["url"],
+            "title": it["title"],
+            "summary": it["summary"],
+            "published": it.get("published"),
+            "source": it["source"],
+            "fetched_at": now,
+            "score": None,
+            "brief": None,
+            "sent": False,
+        }
+        for it in new_items
+        if it["_id"] not in already_stored
+    ]
+    if docs:
+        try:
+            await articles.insert_many(docs, ordered=False)
+        except Exception as e:
+            log.warning("insert_many partial failure (likely dupes): %s", e)
 
     cutoff = now - timedelta(hours=settings.lookback_hours)
 
+    # Date-less items (scraped lab pages expose no publish date) fall back to
+    # fetched_at — when we FIRST saw them — as the recency anchor. Pull stored
+    # fetched_at for every candidate so previously-seen items age out properly.
+    fetched_map: dict[str, datetime] = {}
+    async for doc in articles.find(
+        {"_id": {"$in": [it["_id"] for it in new_items]}}, {"fetched_at": 1}
+    ):
+        fetched_map[doc["_id"]] = doc.get("fetched_at")
+
     def _recent(it: dict) -> bool:
-        pub = it.get("published")
-        if pub is None:
-            return True
-        if pub.tzinfo is None:
-            pub = pub.replace(tzinfo=timezone.utc)
-        return pub >= cutoff
+        eff = it.get("published") or fetched_map.get(it["_id"])
+        if eff is None:
+            return False
+        if eff.tzinfo is None:
+            eff = eff.replace(tzinfo=timezone.utc)
+        return eff >= cutoff
 
     recent = [it for it in new_items if _recent(it)]
     log.info("%d items in lookback window", len(recent))
 
     # 1) LLM relevance (0-100) + same-story duplicate groups.
     dup_groups = await rank(recent)
+    # 1a) Discount sources the model systematically over-scores (e.g. Medium),
+    #     applied before the quality bar so it affects qualifying, not just order.
+    for it in recent:
+        pen = _source_penalty(it.get("source", ""))
+        if pen:
+            it["llm_score"] = max(0, it.get("llm_score", 50) - pen)
     # 2) Ordering score = relevance + source authority + recency.
     for it in recent:
         it["rank_score"] = _rank_score(it, now)
@@ -467,26 +495,7 @@ async def run_pipeline() -> dict:
         len(recent), merged, len(qualifying), threshold, len(top), dropped_tail,
     )
 
-    top = await summarize(top)
-
-    if top:
-        ops = [
-            UpdateOne(
-                {"_id": it["_id"]},
-                {"$set": {
-                    "score": it.get("score"),
-                    "llm_score": it.get("llm_score"),
-                    "rank_score": round(it.get("rank_score", 0), 2),
-                    "brief": it.get("brief"),
-                    "sent": True,
-                }},
-            )
-            for it in top
-        ]
-        await articles.bulk_write(ops, ordered=False)
-
     today_iso = local_today().isoformat()
-    md = render_md(top)
     stats = {
         "gathered": len(raw_items),
         "new_after_dedupe": len(new_items),
@@ -498,6 +507,44 @@ async def run_pipeline() -> dict:
         "min_score": settings.min_score,
         "top_n": settings.top_n,
     }
+
+    # Nothing cleared the bar: don't spam users and don't clobber an existing
+    # digest. Only record an empty "Quiet morning" digest if today has none yet.
+    if not top:
+        existing = await digests.find_one({"_id": today_iso})
+        if not existing:
+            await digests.update_one(
+                {"_id": today_iso},
+                {"$set": {
+                    "date": today_iso,
+                    "article_ids": [],
+                    "markdown": render_md([]),
+                    "created_at": now,
+                    "stats": stats,
+                }},
+                upsert=True,
+            )
+        log.info("no qualifying items; skipped broadcast")
+        return {"status": "no_qualifying", "count": 0, "stats": stats}
+
+    top = await summarize(top)
+
+    ops = [
+        UpdateOne(
+            {"_id": it["_id"]},
+            {"$set": {
+                "score": it.get("score"),
+                "llm_score": it.get("llm_score"),
+                "rank_score": round(it.get("rank_score", 0), 2),
+                "brief": it.get("brief"),
+                "sent": True,
+            }},
+        )
+        for it in top
+    ]
+    await articles.bulk_write(ops, ordered=False)
+
+    md = render_md(top)
     await digests.update_one(
         {"_id": today_iso},
         {

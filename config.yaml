@@ -20,9 +20,9 @@ cron_minute: 0
 timezone: Asia/Singapore
 
 # --- Pipeline tuning ---
-lookback_hours: 30   # recency window for new items
+lookback_hours: 72   # recency window for new items
 top_n: 10            # max items per digest
-min_score: 8         # quality threshold (0-10) for inclusion
+min_score: 7         # quality threshold (0-10) for inclusion
 max_per_source: 30   # per-feed fetch cap
 
 # --- Scoring / prioritization ---
@@ -46,3 +46,12 @@ recency_boost_max: 5
 # dominated by a single feed. The cap is relaxed only if there aren't enough
 # distinct sources to fill top_n. Set to 0 to disable.
 max_per_source_digest: 3
+
+# Quality penalty subtracted from a source's relevance score BEFORE the
+# qualifying bar (min_score x 10). Use for sources the model systematically
+# over-scores. Medium listicles often score as high as real posts, so a sizable
+# penalty means only a near-perfect Medium item clears the bar. Lower it to let
+# more Medium through.
+source_quality_penalties:
+  - match: ["Medium"]
+    penalty: 20
