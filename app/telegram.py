@@ -1,10 +1,10 @@
 import html
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from app.config import settings
+from app.config import local_today, settings
 
 log = logging.getLogger(__name__)
 
@@ -51,18 +51,30 @@ async def send(
         log.warning("Telegram send to %s error: %s", target, e)
 
 
-async def send_long(text: str, chat_id: int | str | None = None) -> None:
+def _split_chunks(text: str) -> list[str]:
+    """Split text into <=SOFT_LIMIT chunks, preferring paragraph boundaries."""
+    chunks: list[str] = []
     remaining = text
     while remaining:
         if len(remaining) <= SOFT_LIMIT:
-            await send(remaining, chat_id=chat_id)
-            return
+            chunks.append(remaining)
+            break
         cut = remaining.rfind("\n\n", 0, SOFT_LIMIT)
         if cut < MIN_CHUNK:
             cut = SOFT_LIMIT
-        chunk = remaining[:cut]
+        chunks.append(remaining[:cut])
         remaining = remaining[cut:].lstrip("\n")
-        await send(chunk, chat_id=chat_id)
+    return chunks
+
+
+async def send_long(text: str, chat_id: int | str | None = None) -> None:
+    chunks = _split_chunks(text)
+    if len(chunks) <= 1:
+        await send(text, chat_id=chat_id)
+        return
+    total = len(chunks)
+    for i, chunk in enumerate(chunks, 1):
+        await send(f"<b>({i}/{total})</b>\n{chunk}", chat_id=chat_id)
 
 
 async def broadcast_long(text: str) -> int:
@@ -259,14 +271,14 @@ async def handle_update(update: dict) -> dict:
             chat_id=sender_id,
         )
     elif cmd == "/today":
-        iso = date.today().isoformat()
+        iso = local_today().isoformat()
         doc = await digests.find_one({"_id": iso})
         if doc and doc.get("markdown"):
             await send_long(doc["markdown"], chat_id=sender_id)
         else:
             await send("<i>No digest yet today.</i>", chat_id=sender_id)
     elif cmd == "/yesterday":
-        iso = (date.today() - timedelta(days=1)).isoformat()
+        iso = (local_today() - timedelta(days=1)).isoformat()
         doc = await digests.find_one({"_id": iso})
         if doc and doc.get("markdown"):
             await send_long(doc["markdown"], chat_id=sender_id)

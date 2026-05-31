@@ -56,25 +56,36 @@ curl -X POST -H "x-api-key: $API_KEY" http://localhost:8000/run
 
 Within ~30s you should see a Telegram message, plus new docs in the `articles` and `digests` collections in MongoDB.
 
-## Configuration (`.env`)
+## Configuration
 
-| Var | Default | Notes |
+Config is split in two:
+
+- **Secrets → `.env`** (gitignored): API keys, tokens, connection strings. Deployment-specific, never committed.
+- **Tuning → `config.yaml`** (committed): models, schedule, thresholds. `config.yaml` takes priority over the environment, so behavioural config lives in one file and can't be silently overridden by a stray env var.
+
+### Secrets (`.env`)
+
+| Var | Notes |
+|---|---|
+| `GROQ_API_KEY` | Required |
+| `MONGO_URL` | Atlas connection string (contains credentials) |
+| `TELEGRAM_BOT_TOKEN` | Required for delivery |
+| `TELEGRAM_CHAT_ID` | Delivery target + bootstrap admin |
+| `TELEGRAM_WEBHOOK_SECRET` | Verifies inbound webhook calls |
+| `API_KEY` | Protects `POST /run`; `openssl rand -hex 32` |
+
+### Tuning (`config.yaml`)
+
+| Key | Default | Notes |
 |---|---|---|
-| `GROQ_API_KEY` | — | Required |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Default model: pipeline + most commands |
-| `GROQ_MODEL_REASONING` | _(falls back to `GROQ_MODEL`)_ | Reasoning model for `/summarisemath` and `/ask` (e.g. `openai/gpt-oss-120b`); auto-falls back if it errors |
-| `MONGO_URL` | `mongodb://localhost:27017` | Atlas connection string in prod |
-| `MONGO_DB` | `ai_digest` | |
-| `TELEGRAM_BOT_TOKEN` | — | Required for delivery |
-| `TELEGRAM_CHAT_ID` | — | Required for delivery |
-| `TELEGRAM_WEBHOOK_SECRET` | — | Verifies inbound webhook calls |
-| `CRON_HOUR` | `23` | UTC. 23:00 UTC ≈ 7am Singapore |
-| `CRON_MINUTE` | `0` | |
-| `LOOKBACK_HOURS` | `30` | Recency window for new items |
-| `TOP_N` | `12` | Max items per digest |
-| `MIN_SCORE` | `7` | Score threshold for inclusion |
-| `MAX_PER_SOURCE` | `30` | Per-feed fetch cap |
-| `API_KEY` | — | Protects `POST /run`; `openssl rand -hex 32` |
+| `groq_model` | `llama-3.3-70b-versatile` | Default model: pipeline + most commands |
+| `groq_model_reasoning` | `openai/gpt-oss-120b` | Reasoning model for `/summarisemath` and `/ask`; auto-falls back to `groq_model` if it errors |
+| `mongo_db` | `ai_digest` | Database name |
+| `cron_hour` / `cron_minute` | `23` / `0` | UTC. 23:00 UTC ≈ 7am Singapore |
+| `lookback_hours` | `30` | Recency window for new items |
+| `top_n` | `10` | Max items per digest |
+| `min_score` | `8` | Score threshold for inclusion |
+| `max_per_source` | `30` | Per-feed fetch cap |
 
 ## HTTP API
 
@@ -183,10 +194,10 @@ db.digests.aggregate([
 | Knob | Effect | Where |
 |---|---|---|
 | `INTERESTS` rubric | Single biggest quality lever | [app/pipeline.py](app/pipeline.py) |
-| `MIN_SCORE` | Raise for stricter signal | `.env` |
-| `TOP_N` | Max items per digest | `.env` |
-| `LOOKBACK_HOURS` | Recency window | `.env` |
-| `CRON_HOUR` / `CRON_MINUTE` | Delivery time (UTC) | `.env` |
+| `min_score` | Raise for stricter signal | `config.yaml` |
+| `top_n` | Max items per digest | `config.yaml` |
+| `lookback_hours` | Recency window | `config.yaml` |
+| `cron_hour` / `cron_minute` | Delivery time (UTC) | `config.yaml` |
 | `sources.yaml` | Add/remove feeds | repo |
 
 ## Deployment
@@ -220,12 +231,13 @@ HTTP(s) monitor → `https://<your-app>.onrender.com/health`, 5-minute interval.
 ├── app/
 │   ├── __init__.py
 │   ├── main.py        # FastAPI app + lifespan
-│   ├── config.py      # pydantic-settings
+│   ├── config.py      # secrets (env) + tuning (config.yaml)
 │   ├── db.py          # motor client + index init
-│   ├── sources.py     # RSS / arXiv / Medium / HN fetchers
+│   ├── sources.py     # RSS / arXiv / Medium / HN / Reddit fetchers
 │   ├── pipeline.py    # gather → rank → summarize → store → send
 │   ├── scheduler.py   # APScheduler + MongoDB jobstore
 │   └── telegram.py    # send + webhook handler
+├── config.yaml        # non-secret tuning (models, cron, thresholds)
 ├── sources.yaml
 ├── requirements.txt
 ├── Dockerfile

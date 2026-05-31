@@ -1,0 +1,48 @@
+# Non-secret application config. Committed to the repo and editable.
+# Secrets (API keys, tokens, connection strings) live in .env, not here.
+
+# --- LLM models ---
+groq_model: llama-3.3-70b-versatile
+# Reasoning model for /summarisemath and /ask; falls back to groq_model if it errors.
+groq_model_reasoning: openai/gpt-oss-120b
+
+# --- Database ---
+mongo_db: ai_digest
+
+# --- Cron schedule (UTC) ---
+# 23:00 UTC = 7:00 AM Singapore (SGT is UTC+8)
+cron_hour: 23
+cron_minute: 0
+
+# Timezone used to LABEL and look up digests by date (the cron above stays in
+# UTC). 23:00 UTC fires at 07:00 the next day in Asia/Singapore, so that digest
+# is correctly dated as the Singapore "today".
+timezone: Asia/Singapore
+
+# --- Pipeline tuning ---
+lookback_hours: 30   # recency window for new items
+top_n: 10            # max items per digest
+min_score: 8         # quality threshold (0-10) for inclusion
+max_per_source: 30   # per-feed fetch cap
+
+# --- Scoring / prioritization ---
+# The LLM scores each item 0-100 for relevance (quality bar = min_score x 10).
+# These weights are ADDED to the LLM score to decide ORDER among items that pass
+# the bar, so more authoritative / fresher sources sort to the top. First
+# matching tier wins; anything unmatched ("the rest") gets 0.
+source_weights:
+  - match: ["Anthropic", "OpenAI", "DeepMind", "Meta AI", "Mistral", "xAI", "DeepSeek", "Hugging Face"]
+    weight: 12   # frontier labs
+  - match: ["arXiv"]
+    weight: 6    # papers
+  - match: ["Medium"]
+    weight: 3
+# Max points added for the freshest item, decaying linearly to 0 across the
+# lookback window. Acts as a tiebreaker so newer news sorts higher.
+recency_boost_max: 5
+
+# Max items one source may contribute to a single digest (arXiv categories count
+# as one "arXiv", Medium tags as one "Medium"). Keeps the digest from being
+# dominated by a single feed. The cap is relaxed only if there aren't enough
+# distinct sources to fill top_n. Set to 0 to disable.
+max_per_source_digest: 3

@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
@@ -10,7 +10,7 @@ from groq import AsyncGroq
 from pymongo import UpdateOne
 
 from app import telegram
-from app.config import settings
+from app.config import local_today, settings
 from app.db import articles, digests, llm_usage
 from app.sources import (
     fetch_article_text,
@@ -173,7 +173,96 @@ async def dedupe_against_db(items: list[dict]) -> list[dict]:
     return [it for it in items if it["_id"] not in existing]
 
 
-async def rank(items: list[dict]) -> list[dict]:
+def _source_weight(source: str) -> float:
+    s = (source or "").lower()
+    for tier in settings.source_weights:
+        for m in tier.get("match", []):
+            if m.lower() in s:
+                return float(tier.get("weight", 0))
+    return 0.0
+
+
+def _recency_boost(published, now: datetime) -> float:
+    if not published:
+        return 0.0
+    pub = published if published.tzinfo else published.replace(tzinfo=timezone.utc)
+    age_hours = (now - pub).total_seconds() / 3600
+    if age_hours <= 0:
+        return float(settings.recency_boost_max)
+    frac = max(0.0, 1.0 - age_hours / max(1, settings.lookback_hours))
+    return float(settings.recency_boost_max) * frac
+
+
+def _rank_score(it: dict, now: datetime) -> float:
+    """Ordering score: LLM relevance (0-100) + source authority + recency."""
+    return (
+        it.get("llm_score", 50)
+        + _source_weight(it.get("source", ""))
+        + _recency_boost(it.get("published"), now)
+    )
+
+
+def _dedupe_clusters(
+    items: list[dict], groups: list[list[int]], now: datetime
+) -> tuple[list[dict], int]:
+    """Collapse same-story groups to one representative (highest rank_score). The
+    survivor inherits the best LLM score in its cluster so the quality threshold
+    judges the story by its strongest report, not whichever source we kept."""
+    drop: set[int] = set()
+    for g in groups:
+        members = [i for i in g if i not in drop]
+        if len(members) < 2:
+            continue
+        rep = max(members, key=lambda i: items[i].get("rank_score", 0))
+        best_quality = max(items[i].get("llm_score", 0) for i in members)
+        items[rep]["llm_score"] = max(items[rep].get("llm_score", 0), best_quality)
+        items[rep]["rank_score"] = _rank_score(items[rep], now)
+        for i in members:
+            if i != rep:
+                drop.add(i)
+    kept = [it for idx, it in enumerate(items) if idx not in drop]
+    return kept, len(drop)
+
+
+def _source_group(source: str) -> str:
+    """Normalize a source for diversity capping: all arXiv categories collapse to
+    'arXiv', all Medium tags to 'Medium'; everything else is its own group."""
+    s = source or ""
+    if s.startswith("arXiv"):
+        return "arXiv"
+    if s.startswith("Medium"):
+        return "Medium"
+    return s
+
+
+def _apply_diversity_cap(items: list[dict], top_n: int, cap: int) -> list[dict]:
+    """Pick up to top_n items (already sorted best-first), allowing at most `cap`
+    per source group. If diversity leaves slots unfilled, top them up with the
+    best remaining items (cap relaxed) so the digest still reaches top_n."""
+    if cap <= 0:
+        return items[:top_n]
+    chosen: list[dict] = []
+    leftovers: list[dict] = []
+    counts: dict[str, int] = {}
+    for it in items:
+        g = _source_group(it.get("source", ""))
+        if counts.get(g, 0) < cap:
+            chosen.append(it)
+            counts[g] = counts.get(g, 0) + 1
+            if len(chosen) >= top_n:
+                return chosen
+        else:
+            leftovers.append(it)
+    for it in leftovers:
+        if len(chosen) >= top_n:
+            break
+        chosen.append(it)
+    return chosen[:top_n]
+
+
+async def rank(items: list[dict]) -> list[list[int]]:
+    """Set it['llm_score'] (0-100) on each item via one Groq call. Returns
+    duplicate groups (lists of indices into `items`) for clustering."""
     if not items:
         return []
 
@@ -189,15 +278,29 @@ async def rank(items: list[dict]) -> list[dict]:
 
     prompt = (
         "You are scoring AI/ML news items for inclusion in a personal daily digest.\n"
-        "Score each item from 0 to 10 (integers only) for relevance against the interests below.\n"
-        "Judge on substance, not how verbose the title is — a major model release or lab "
-        "announcement with a terse title still rates highly if it matters.\n"
-        "Be strict; reserve 8-10 for unusually substantive items.\n\n"
+        "Score each item from 0 to 100 for relevance against the interests below — use the "
+        "FULL range so items can be ranked finely (avoid clustering everything at round "
+        "numbers). Judge on substance, not how verbose the title is — a major model release "
+        "or lab announcement with a terse title still rates highly if it matters. Be strict; "
+        "reserve 85-100 for unusually substantive items (real research, model/tool releases "
+        "with results, notable lab moves).\n"
+        "HARD CAP at 30 (regardless of source or how polished the writing is) for low-substance "
+        "content: listicles and 'N ways to / N tips / N prompts' posts, how-to tutorials and "
+        "beginner guides, prompt-engineering tips, opinion/hype/'the first AI that...' "
+        "clickbait, productivity or marketing content, and personal blog musings without new "
+        "technical results. A slick Medium title does not earn a high score.\n"
+        "Also identify groups of items that cover the SAME underlying story, release, paper, "
+        "or announcement (the same news reported by different sources) so duplicates can be "
+        "collapsed.\n\n"
         f"INTERESTS:\n{INTERESTS}\n\n"
         f"ITEMS:\n{listing}\n\n"
-        'Respond as JSON: {"scores": [{"i": 0, "score": 7}, ...]} with an entry for every item.'
+        "Respond as JSON: "
+        '{"scores": [{"i": 0, "score": 73}, ...], "duplicate_groups": [[0, 5], [3, 7, 9]]}. '
+        "Every item index must appear in scores. duplicate_groups lists only groups of 2+ "
+        "items about the same story; use an empty list if there are none."
     )
 
+    groups: list[list[int]] = []
     try:
         raw = await _chat(
             [{"role": "user", "content": prompt}],
@@ -207,15 +310,28 @@ async def rank(items: list[dict]) -> list[dict]:
         )
         data = json.loads(raw or "{}")
         scores = {int(s["i"]): int(s["score"]) for s in data.get("scores", [])}
+        for g in data.get("duplicate_groups", []) or []:
+            idxs = []
+            for x in g:
+                try:
+                    xi = int(x)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= xi < len(items):
+                    idxs.append(xi)
+            if len(set(idxs)) >= 2:
+                groups.append(sorted(set(idxs)))
     except Exception as e:
-        log.warning("rank() failed, defaulting all scores to 5: %s", e)
+        log.warning("rank() failed, defaulting all scores to 50: %s", e)
         scores = {}
 
-    for i, it in enumerate(items):
-        it["score"] = scores.get(i, 5)
+    if scores and len(scores) < len(items):
+        log.warning("rank() returned %d/%d scores; missing default to 50", len(scores), len(items))
 
-    items.sort(key=lambda x: x.get("score", 0), reverse=True)
-    return items
+    for i, it in enumerate(items):
+        it["llm_score"] = max(0, min(100, scores.get(i, 50)))
+
+    return groups
 
 
 async def summarize(items: list[dict]) -> list[dict]:
@@ -268,7 +384,7 @@ def _html_escape(text: str) -> str:
 
 
 def render_md(items: list[dict]) -> str:
-    today = date.today().isoformat()
+    today = local_today().isoformat()
     if not items:
         return f"<b>AI Digest — {today}</b>\n\n<i>Quiet morning.</i>"
 
@@ -330,18 +446,25 @@ async def run_pipeline() -> dict:
     recent = [it for it in new_items if _recent(it)]
     log.info("%d items in lookback window", len(recent))
 
-    ranked = await rank(recent)
-
-    qualifying = [it for it in ranked if it.get("score", 0) >= settings.min_score]
-    top = qualifying[: settings.top_n]
-    dropped_tail = max(0, len(qualifying) - settings.top_n)
+    # 1) LLM relevance (0-100) + same-story duplicate groups.
+    dup_groups = await rank(recent)
+    # 2) Ordering score = relevance + source authority + recency.
+    for it in recent:
+        it["rank_score"] = _rank_score(it, now)
+    # 3) Collapse same-story duplicates to their best representative.
+    deduped, merged = _dedupe_clusters(recent, dup_groups, now)
+    # 4) Quality bar on the (cluster-best) LLM score; order by rank_score.
+    threshold = settings.min_score * 10
+    qualifying = [it for it in deduped if it.get("llm_score", 0) >= threshold]
+    qualifying.sort(key=lambda x: x.get("rank_score", 0), reverse=True)
+    top = _apply_diversity_cap(qualifying, settings.top_n, settings.max_per_source_digest)
+    dropped_tail = max(0, len(qualifying) - len(top))
+    # Display relevance as /10 from the 0-100 LLM score.
+    for it in top:
+        it["score"] = round(it.get("llm_score", 50) / 10)
     log.info(
-        "scoring: qualifying=%d (>=%d), kept=%d, dropped_tail=%d, top_n=%d",
-        len(qualifying),
-        settings.min_score,
-        len(top),
-        dropped_tail,
-        settings.top_n,
+        "scoring: recent=%d, dup_merged=%d, qualifying=%d (>=%d), kept=%d, dropped_tail=%d",
+        len(recent), merged, len(qualifying), threshold, len(top), dropped_tail,
     )
 
     top = await summarize(top)
@@ -350,18 +473,25 @@ async def run_pipeline() -> dict:
         ops = [
             UpdateOne(
                 {"_id": it["_id"]},
-                {"$set": {"score": it.get("score"), "brief": it.get("brief"), "sent": True}},
+                {"$set": {
+                    "score": it.get("score"),
+                    "llm_score": it.get("llm_score"),
+                    "rank_score": round(it.get("rank_score", 0), 2),
+                    "brief": it.get("brief"),
+                    "sent": True,
+                }},
             )
             for it in top
         ]
         await articles.bulk_write(ops, ordered=False)
 
-    today_iso = date.today().isoformat()
+    today_iso = local_today().isoformat()
     md = render_md(top)
     stats = {
         "gathered": len(raw_items),
         "new_after_dedupe": len(new_items),
         "in_lookback": len(recent),
+        "duplicates_merged": merged,
         "qualifying": len(qualifying),
         "kept": len(top),
         "dropped_tail": dropped_tail,
