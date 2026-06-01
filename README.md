@@ -40,16 +40,16 @@ Runs for **$0/month**: Groq free tier + MongoDB Atlas free tier + Render free we
                                ▼
                        insert new items       (store before scoring)
                                ▼
-                       recency filter         (published, else first-seen)
+                       recency filter         (per-source window; published else first-seen)
                                ▼
-                          rank()              ── 1 LLM call: 0-100 relevance
-                               │                  + same-story duplicate groups
+                          rank()              ── batched 0-100 scoring (temp 0)
+                               │                  + focused same-story dedup pass
                                ▼
-                   source penalty / weight / recency
+                   source penalty / weight / recency boost
                                ▼
                      cluster de-duplication   (keep best per story)
                                ▼
-                   quality bar + diversity cap
+                 two-tier select + diversity cap   (strong always; weak only pads)
                                ▼
                         summarize()           ── 1 LLM call: 2-3 sentence briefs
                                ▼
@@ -58,7 +58,7 @@ Runs for **$0/month**: Groq free tier + MongoDB Atlas free tier + Render free we
                     broadcast to Telegram     (all active subscribers)
 ```
 
-A daily run makes exactly **two LLM calls** (rank + summarize), regardless of how many sources or items there are. On-demand bot commands (`/summarise`, `/ask`, …) make their own calls separately.
+A daily run makes **one scoring call per ~40-item batch** (so the model discriminates instead of saturating), **one duplicate-detection call** over the top candidates, and **one summarize call** — typically ~4–6 LLM calls total, all on the cheap default model. On-demand bot commands (`/summarise`, `/ask`, …) make their own calls separately.
 
 The pipeline is scheduled in-process by APScheduler (with a MongoDB jobstore so the schedule survives restarts) and can also be triggered manually via `POST /run` or the `/run` bot command.
 
@@ -115,14 +115,17 @@ Config is split by sensitivity:
 | `mongo_db` | `ai_digest` | Database name |
 | `cron_hour` / `cron_minute` | `23` / `0` | Daily run time in **UTC** (23:00 UTC ≈ 7am Singapore) |
 | `timezone` | `Asia/Singapore` | Timezone for **labelling/looking up** digests by date (cron stays UTC) |
-| `lookback_hours` | `72` | Recency window; items older than this are ignored |
+| `lookback_hours` | `72` | Default recency window; items older than this are ignored |
+| `lookback_overrides` | labs/safety/curators → `168` | Per-source recency windows — wider for low-cadence quality sources (first match wins) |
 | `top_n` | `10` | Max items per digest |
-| `min_score` | `7` | Quality bar (0–10); an item must score ≥ `min_score × 10` on the 0–100 scale |
+| `min_score` | `7` | Floor quality bar (0–10); below `min_score × 10` an item never appears |
+| `strong_score` | `8` | Items ≥ `strong_score × 10` are "strong" and always included |
+| `min_strong` | `5` | If ≥ this many strong items exist, weaker ones don't pad the digest |
 | `max_per_source` | `30` | Per-feed fetch cap |
-| `source_weights` | labs +12 / arXiv +6 / Medium +3 | Added to the relevance score for **ordering** (not the bar) |
+| `source_weights` | labs/research orgs +12 / arXiv +6 / Medium +3 | Added to the relevance score for **ordering** (not the bar) |
 | `recency_boost_max` | `5` | Max freshness bonus, decaying to 0 across the window |
-| `max_per_source_digest` | `3` | Hard cap on items per source group in one digest (0 = off) |
-| `source_quality_penalties` | Medium −20 | Subtracted from the score **before** the quality bar |
+| `max_per_source_digest` | `3` | Per-source-group cap; relaxes for strong items, hard for weak padding (0 = off) |
+| `source_quality_penalties` | Medium −30 | Subtracted from the score **before** the quality bar (the model over-scores Medium) |
 
 ---
 
@@ -169,13 +172,15 @@ Auth: if `API_KEY` is set, `POST /run` requires a matching `x-api-key` header; i
 
 Defined in [`sources.yaml`](sources.yaml). Five kinds:
 
-- **`rss`** — arbitrary RSS/Atom feeds (lab blogs, curators, Reddit `.rss`)
+- **`rss`** — RSS/Atom feeds. Currently: labs/research orgs (OpenAI, DeepMind, Hugging Face, Google Research, Microsoft Research), applied AI eng (Latent Space, Together AI), safety (AI Alignment Forum), curators (Simon Willison, Sebastian Raschka, Import AI, The Sequence), and Reddit (`/r/MachineLearning`, `/r/LocalLLaMA` via `.rss`)
 - **`arxiv`** — arXiv categories (`cs.AI`, `cs.LG`, `cs.CL`); fetched via the export API
-- **`medium_tags`** — Medium tag feeds
-- **`scrape`** — sites with no working feed (Anthropic, Meta AI): article links are scraped from the listing HTML by regex (`url`, `base`, `pattern`, `limit`)
+- **`medium_tags`** — Medium tag feeds, kept lean (`llm`, `machine-learning`) since Medium is noisy for deep-tech and heavily penalized in scoring
+- **`scrape`** — sites with no working feed (Anthropic, Meta AI): article links scraped from the listing HTML by regex (`url`, `base`, `pattern`, `limit`)
 - **`hn: true`** — Hacker News stories matching AI/LLM/ML keywords with > 30 points
 
-Add or remove entries and restart — no code changes needed. Verify a feed URL once when adding it; lab blogs occasionally move or drop their feeds (which is why Anthropic and Meta are scraped).
+Add or remove entries and restart — no code changes needed. Verify a feed URL once when adding it; lab blogs occasionally move or drop their feeds (which is why Anthropic and Meta are scraped, and Transformer Circuits / Mistral / vLLM are noted as TODO scrape targets).
+
+**Per-source recency.** Low-cadence quality sources (labs, safety, weekly curators) get a wider window via `lookback_overrides` (7 days) so a weekly post still surfaces; the daily firehose (arXiv, Reddit, HN, Medium, Simon Willison) stays at `lookback_hours` (72h). Without this, a weekly source caught by a 72h window would only appear ~3 days out of 7.
 
 ---
 
@@ -183,21 +188,22 @@ Add or remove entries and restart — no code changes needed. Verify a feed URL 
 
 The single biggest quality lever is the `INTERESTS` rubric in [`app/pipeline.py`](app/pipeline.py), which tells the model what to upweight and (aggressively) downweight. On top of that, items flow through a multi-signal ranker:
 
-1. **Relevance (0–100)** — one LLM call scores every recent item against the rubric, on a fine-grained scale so items rank cleanly without ties. Low-substance content (listicles, tutorials, prompt tips, hype) is hard-capped at 30.
-2. **Source quality penalty** — subtracted *before* the quality bar, for sources the model over-scores (Medium −20 by default).
-3. **Quality bar** — an item must clear `min_score × 10` to qualify.
-4. **Ordering score** — qualifiers are ordered by `relevance + source weight + recency boost`, so authoritative, fresh sources sort to the top.
-5. **Duplicate clustering** — the model flags same-story groups (same release reported by multiple sources); only the strongest representative is kept.
-6. **Diversity cap** — at most `max_per_source_digest` items per source group, so one feed can't dominate.
+1. **Relevance (0–100), batched.** Items are scored in **batches of ~40 at temperature 0** rather than one giant call — the model saturated at 100 when handed 150+ items at once, so batching restores fine-grained discrimination. Low-substance content (listicles, tutorials, prompt tips, hype, tool comparisons) is hard-capped at 30.
+2. **Source quality penalty** — subtracted *before* the quality bar, for sources the model systematically over-scores (Medium −30 by default, which demotes it to padding-only).
+3. **Two-tier quality bar.** *Strong* items (≥ `strong_score × 10`) always qualify. *Weak* items (between `min_score × 10` and the strong bar) only pad toward `top_n` when there are fewer than `min_strong` strong ones — so quiet days ship fewer-but-great instead of mediocre filler.
+4. **Ordering score** — `relevance + source weight + recency boost`, so authoritative, fresh sources sort to the top.
+5. **Duplicate clustering** — a focused dedup pass over the top-scored candidates flags same-story groups (a launch + its commentary + a tooling release count as one), keeping only the strongest representative (which inherits the cluster's best score).
+6. **Diversity cap** — at most `max_per_source_digest` per source group. The cap **relaxes for strong items** (a research-heavy day still fills up rather than starving) but stays **hard for weak padding** (so mediocre filler from one source can't dominate).
 
-Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback`, `duplicates_merged`, `qualifying`, `kept`, …) for tuning. Articles also store their `score` (0–10), raw `llm_score` (0–100), and `rank_score` (ordering value).
+Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback`, `duplicates_merged`, `strong`, `weak`, `kept`, …) for tuning. Articles also store their `score` (0–10), raw `llm_score` (0–100), and `rank_score` (ordering value).
 
 ### Tuning quick reference
 
 | Symptom | Knob |
 |---|---|
-| Digest too noisy | raise `min_score` |
-| Digest too sparse / missing slower sources | raise `lookback_hours` (arXiv & newsletters publish every 2–3 days) |
+| Digest too noisy | raise `min_score` / `strong_score` |
+| Digest too sparse | lower `strong_score`, or `min_strong`, or widen `lookback_hours` |
+| A whole source class never appears | give it a wider window in `lookback_overrides` (slow sources need it) |
 | One source dominates | lower `max_per_source_digest` |
 | A source is consistently over/under-rated | adjust `source_weights` / `source_quality_penalties` |
 | Wrong things scoring high | edit the `INTERESTS` rubric |
@@ -230,7 +236,8 @@ Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback
   "article_ids": ["a3f8…", …],
   "markdown": "<b>AI Digest — …",    // HTML (Telegram parse_mode=HTML)
   "created_at": "ISODate",
-  "stats": { "gathered": 340, "qualifying": 14, "kept": 10, … }
+  "stats": { "gathered": 340, "in_lookback": 156, "duplicates_merged": 0,
+             "strong": 36, "weak": 19, "kept": 10, … }
 }
 ```
 
@@ -255,15 +262,16 @@ Managed by APScheduler — the persisted daily job. Don't touch.
 
 ## Cost
 
-A digest is **2 Groq calls**. On the free tier the real cost is **$0**; the figures below are notional paid-tier estimates (from the editable `GROQ_PRICING` table in `app/pipeline.py`) so you can see what the workload *would* cost.
+A digest is **~4–6 Groq calls** (one scoring call per ~40-item batch + one duplicate-detection call + one summarize call). On the free tier the real cost is **$0**; the figures below are notional paid-tier estimates (from the editable `GROQ_PRICING` table in `app/pipeline.py`) so you can see what the workload *would* cost.
 
-| Call | ~tokens | ~cost |
+| Phase | ~tokens | ~cost |
 |---|---|---|
-| `rank` | 13k (scales with #recent items) | $0.0072 |
-| `summarize` | 1.5k | $0.0010 |
-| **per digest** | | **≈ $0.008** |
+| `rank` (batched scoring, scales with #recent items) | ~14k across batches | ~$0.009 |
+| `dedup` (top candidates only) | ~6k | ~$0.003 |
+| `summarize` | ~1.5k | ~$0.001 |
+| **per digest** | | **≈ $0.012–0.018** |
 
-≈ **$0.25/month** for a daily digest. The `rank` call dominates (it scores every recent item); `/summarise*` and `/ask` add a little when used. Live numbers: `/cost` or `GET /usage?days=30`.
+≈ **$0.40/month** for a daily digest. Batching costs a little more than a single call but fixed the score-saturation problem (worth it). `/summarise*` and `/ask` (reasoning model) add a little when used. Live numbers: `/cost` or `GET /usage?days=30`.
 
 ---
 
@@ -325,7 +333,9 @@ Add an HTTP(s) monitor on `https://<your-app>.onrender.com/health`, 5-minute int
 ## Design notes & gotchas
 
 - **Dedup is delivery-based, not storage-based.** Items are stored before scoring (so a crash never causes re-processing), but `dedupe_against_db` only skips items already **delivered** (`sent: true`). Inserted-but-unsent items stay eligible until sent or aged out — otherwise good items that missed a cut would be lost forever.
-- **Recency for date-less sources.** Scraped lab pages expose no publish date, so those items fall back to `fetched_at` (first-seen) as the recency anchor. New posts flow through; old ones age out of `lookback_hours`.
+- **Scoring is batched at temp 0.** A single rank call over 150+ items caused the model to saturate at 100 (everything "strong"). Scoring in ~40-item batches at temperature 0 restores discrimination and stable, reproducible scores; duplicate detection is a separate focused pass over only the top candidates.
+- **Two-tier selection beats a single bar.** A single threshold either over-pads quiet days with mediocre filler or starves them. Splitting into strong (always) vs weak (pads only when strong is scarce) keeps quiet days sharp and busy days full.
+- **Recency is per-source.** Scraped lab pages expose no publish date, so those items fall back to `fetched_at` (first-seen) as the recency anchor. Low-cadence quality sources get a wider window (`lookback_overrides`) so a weekly post isn't filtered out before scoring; the daily firehose stays tight.
 - **Timezone.** The cron fires in UTC, but digests are dated/looked-up in `timezone` (Asia/Singapore), so the 7am delivery is labelled with the correct local date and `/today` matches it.
 - **Telegram uses HTML parse mode.** Markdown v1 was too fragile around brackets and links. Long digests are split at paragraph boundaries with `(1/2)`-style part markers (Telegram caps messages at 4096 chars).
 - **Empty runs are quiet.** If nothing clears the bar, the pipeline neither broadcasts nor overwrites an existing digest.

@@ -5,11 +5,12 @@ arxiv:
   - cs.LG
   - cs.CL
 
+# Kept lean for the deep-tech edition: the two most technical tags only.
+# (artificial-intelligence / generative-ai are broad/consumer — save for a
+# future "AI for professionals" edition.) Medium is also penalized in config.yaml.
 medium_tags:
-  - artificial-intelligence
   - llm
   - machine-learning
-  - generative-ai
 
 scrape:
   # Sites without working RSS feeds — scraped from listing HTML
@@ -25,13 +26,27 @@ scrape:
     limit: 12
 
 rss:
-  # Lab blogs
+  # Lab / research-org blogs
   - name: "OpenAI"
     url: "https://openai.com/news/rss.xml"
   - name: "Google DeepMind"
     url: "https://deepmind.google/blog/rss.xml"
   - name: "Hugging Face"
     url: "https://huggingface.co/blog/feed.xml"
+  - name: "Google Research"
+    url: "https://research.google/blog/rss/"
+  - name: "Microsoft Research"
+    url: "https://www.microsoft.com/en-us/research/feed/"
+
+  # Applied AI engineering (inference, serving, agents, tooling)
+  - name: "Latent Space"
+    url: "https://www.latent.space/feed"
+  - name: "Together AI"
+    url: "https://www.together.ai/blog/rss.xml"
+
+  # AI safety / alignment
+  - name: "AI Alignment Forum"
+    url: "https://www.alignmentforum.org/feed.xml"
 
   # Curators / newsletters
   - name: "Simon Willison"
@@ -48,3 +63,6 @@ rss:
     url: "https://www.reddit.com/r/MachineLearning/top/.rss?t=day"
   - name: "/r/LocalLLaMA"
     url: "https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day"
+
+  # TODO (no clean feed — would need scraping like Anthropic/Meta):
+  #   Mistral (mistral.ai/news), Transformer Circuits (Cloudflare-blocked), vLLM

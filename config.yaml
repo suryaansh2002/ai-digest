@@ -20,10 +20,28 @@ cron_minute: 0
 timezone: Asia/Singapore
 
 # --- Pipeline tuning ---
-lookback_hours: 72   # recency window for new items
+lookback_hours: 72   # default recency window for new items
+# Per-source recency overrides. Low-cadence, high-quality sources (labs, safety,
+# weekly curators) get a wider window so a weekly post still surfaces; the daily
+# firehose (arXiv, Reddit, HN, Medium, Simon Willison) stays at lookback_hours.
+# First matching tier wins; unmatched sources use lookback_hours.
+lookback_overrides:
+  - match: ["Anthropic", "OpenAI", "DeepMind", "Meta AI", "Google Research",
+            "Microsoft Research", "Hugging Face", "Mistral", "xAI", "DeepSeek"]
+    hours: 168   # 7 days — labs / research orgs publish a few times a week
+  - match: ["AI Alignment Forum", "Latent Space", "Together", "Import AI",
+            "The Sequence", "Sebastian"]
+    hours: 168   # 7 days — weekly-ish safety / applied / curators
 top_n: 10            # max items per digest
-min_score: 7         # quality threshold (0-10) for inclusion
+min_score: 7         # floor quality threshold (0-10); items below this never appear
 max_per_source: 30   # per-feed fetch cap
+
+# Two-tier selection. "Strong" items (score >= strong_score) always make the
+# digest. Weaker-but-acceptable items (min_score..strong_score) only pad toward
+# top_n when there are fewer than min_strong strong ones — so quiet days ship
+# fewer-but-great rather than padding with mediocre fillers.
+strong_score: 8      # 0-10; items at/above this are "strong" and always included
+min_strong: 5        # if at least this many strong items exist, don't pad with weak ones
 
 # --- Scoring / prioritization ---
 # The LLM scores each item 0-100 for relevance (quality bar = min_score x 10).
@@ -31,8 +49,9 @@ max_per_source: 30   # per-feed fetch cap
 # the bar, so more authoritative / fresher sources sort to the top. First
 # matching tier wins; anything unmatched ("the rest") gets 0.
 source_weights:
-  - match: ["Anthropic", "OpenAI", "DeepMind", "Meta AI", "Mistral", "xAI", "DeepSeek", "Hugging Face"]
-    weight: 12   # frontier labs
+  - match: ["Anthropic", "OpenAI", "DeepMind", "Google Research", "Microsoft Research",
+            "Meta AI", "Mistral", "xAI", "DeepSeek", "Hugging Face"]
+    weight: 12   # frontier labs & research orgs
   - match: ["arXiv"]
     weight: 6    # papers
   - match: ["Medium"]
@@ -54,4 +73,4 @@ max_per_source_digest: 3
 # more Medium through.
 source_quality_penalties:
   - match: ["Medium"]
-    penalty: 20
+    penalty: 30   # the model over-scores Medium; this demotes it to weak/padding only

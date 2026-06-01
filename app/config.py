@@ -40,15 +40,19 @@ class Settings(BaseSettings):
     cron_hour: int = 23
     cron_minute: int = 0
     lookback_hours: int = 30
+    lookback_overrides: list[dict] = []
     top_n: int = 10
     min_score: int = 8
+    strong_score: int = 8
+    min_strong: int = 5
     max_per_source: int = 30
     timezone: str = "Asia/Singapore"
     source_weights: list[dict] = [
         {
             "match": [
-                "Anthropic", "OpenAI", "DeepMind", "Meta AI",
-                "Mistral", "xAI", "DeepSeek", "Hugging Face",
+                "Anthropic", "OpenAI", "DeepMind", "Google Research",
+                "Microsoft Research", "Meta AI", "Mistral", "xAI",
+                "DeepSeek", "Hugging Face",
             ],
             "weight": 12,
         },
