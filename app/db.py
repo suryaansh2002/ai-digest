@@ -10,6 +10,11 @@ digests = db["digests"]
 users = db["users"]
 llm_usage = db["llm_usage"]
 
+# "AI for Professionals" edition — separate collections so its dedup/state is
+# fully independent of the deep-tech pipeline.
+articles_business = db["articles_business"]
+digests_business = db["digests_business"]
+
 
 async def init_indexes() -> None:
     await articles.create_index("fetched_at")
@@ -19,3 +24,6 @@ async def init_indexes() -> None:
     await users.create_index("active")
     await llm_usage.create_index("ts")
     await llm_usage.create_index("task")
+    await articles_business.create_index("fetched_at")
+    await articles_business.create_index([("score", -1), ("fetched_at", -1)])
+    await digests_business.create_index("date")

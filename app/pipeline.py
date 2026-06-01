@@ -400,25 +400,44 @@ async def rank(items: list[dict]) -> list[list[int]]:
     return await _detect_duplicates(items, top_idx[:DEDUP_CANDIDATES])
 
 
+async def _fetch_article_bodies(items: list[dict]) -> dict[int, str]:
+    """Fetch full article text per item, concurrently and bounded. Returns
+    {index: body} only for usable bodies (>= 400 chars)."""
+    async def one(i: int, url: str) -> tuple[int, str]:
+        if not url:
+            return i, ""
+        try:
+            body = await asyncio.wait_for(fetch_article_text(url), timeout=15)
+        except Exception:
+            body = ""
+        return i, (body or "")
+
+    res = await asyncio.gather(*[one(i, it.get("url", "")) for i, it in enumerate(items)])
+    return {i: b for i, b in res if len(b) >= 400}
+
+
 async def summarize(items: list[dict]) -> list[dict]:
     if not items:
         return []
 
+    bodies = await _fetch_article_bodies(items)
     listing_lines = []
     for i, it in enumerate(items):
         title = (it.get("title") or "").strip()
-        excerpt = (it.get("summary") or "").strip()
-        listing_lines.append(f"[{i}] ({it['source']}) {title}\n    excerpt: {excerpt[:400]}")
+        # Prefer the full article body; fall back to the RSS excerpt.
+        src = (bodies.get(i) or it.get("summary") or "").replace("\n", " ").strip()
+        listing_lines.append(f"[{i}] ({it['source']}) {title}\n    text: {src[:1800]}")
     listing = "\n".join(listing_lines)
 
     prompt = (
-        "Write a 3-sentence brief (<=65 words) for each AI/ML item, for a technical reader "
-        "who is skimming.\n"
+        "Write a 4-sentence brief (70-95 words) for each AI/ML item, for a technical reader. "
+        "Be substantive and specific — you have the full article text, so use it.\n"
         "Sentence 1: the concrete substance — lead with the specific result, number, method, "
         "model, or claim (e.g. '34% fewer KV-cache reads', 'a 4B MoE that runs on 16GB').\n"
-        "Sentence 2: a key supporting detail — how it works, the scale/benchmark, or what's "
-        "genuinely new.\n"
-        "Sentence 3: the so-what — the concrete implication or why it's notable.\n"
+        "Sentence 2: how it works or what's genuinely new — the mechanism, approach, or design.\n"
+        "Sentence 3: the scale, benchmark, or concrete result that backs it up.\n"
+        "Sentence 4: the so-what — the concrete implication or why it's notable to a researcher/engineer.\n"
+        "Write all four sentences fully; a 2-sentence brief is too thin and fails.\n"
         "Also classify each item into exactly ONE category:\n"
         "  Research  — papers, studies, empirical findings\n"
         "  Release   — model / dataset / product / tool releases\n"

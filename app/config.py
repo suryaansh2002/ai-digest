@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     mongo_db: str = "ai_digest"
     cron_hour: int = 23
     cron_minute: int = 0
+    business_cron_hour: int = 23
+    business_cron_minute: int = 30
     lookback_hours: int = 30
     lookback_overrides: list[dict] = []
     top_n: int = 10

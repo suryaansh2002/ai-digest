@@ -14,6 +14,11 @@ mongo_db: ai_digest
 cron_hour: 23
 cron_minute: 0
 
+# "AI for Professionals" (business) edition — runs 30 min after the tech digest.
+# 23:30 UTC = 7:30 AM Singapore. Delivers to admins only (built into that pipeline).
+business_cron_hour: 23
+business_cron_minute: 30
+
 # Timezone used to LABEL and look up digests by date (the cron above stays in
 # UTC). 23:00 UTC fires at 07:00 the next day in Asia/Singapore, so that digest
 # is correctly dated as the Singapore "today".

@@ -19,8 +19,8 @@ log = logging.getLogger(__name__)
 scheduler = make_scheduler()
 
 
-def _next_run_iso() -> str | None:
-    job = scheduler.get_job("daily_digest")
+def _next_run_iso(job_id: str = "daily_digest") -> str | None:
+    job = scheduler.get_job(job_id)
     if job and job.next_run_time:
         return job.next_run_time.isoformat()
     return None
@@ -56,7 +56,8 @@ async def lifespan(app: FastAPI):
     await _bootstrap_admin()
     await set_my_commands()
     scheduler.start()
-    log.info("[startup] scheduler running; next run at %s", _next_run_iso())
+    log.info("[startup] scheduler running; tech next run %s; business (admin-only) next run %s",
+             _next_run_iso("daily_digest"), _next_run_iso("daily_digest_business"))
     try:
         yield
     finally:
