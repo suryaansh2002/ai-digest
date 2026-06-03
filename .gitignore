@@ -11,3 +11,7 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+
+# Throwaway local PDF samples (Phase 3 review)
+weekly_sample*.pdf
+send_weekly_pdfs_test.py

@@ -57,6 +57,47 @@ async def send(
         return False
 
 
+async def send_document(
+    content: bytes,
+    filename: str,
+    caption: str | None = None,
+    chat_id: int | str | None = None,
+    parse_mode: str = "HTML",
+) -> bool:
+    """Upload a file (e.g. the weekly PDF) via sendDocument. Returns True only on a
+    confirmed 2xx, matching send()/send_long() so callers can tell real delivery from
+    failure. `content` is the raw file bytes; `caption` is optional (Telegram caps it
+    at 1024 chars)."""
+    if not settings.telegram_bot_token:
+        log.info("Telegram not configured; skipping send_document")
+        return False
+    target = chat_id if chat_id is not None else _default_chat_id()
+    if target is None:
+        log.info("No chat_id to send to; skipping")
+        return False
+    url = f"{TG_BASE}/bot{settings.telegram_bot_token}/sendDocument"
+    data = {"chat_id": str(target)}
+    if caption:
+        data["caption"] = caption[:1024]
+        data["parse_mode"] = parse_mode
+    files = {"document": (filename, content, "application/pdf")}
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as http:
+            r = await http.post(url, data=data, files=files)
+            if r.status_code >= 400:
+                log.warning(
+                    "Telegram sendDocument to %s failed (%s): %s",
+                    target,
+                    r.status_code,
+                    r.text,
+                )
+                return False
+            return True
+    except Exception as e:
+        log.warning("Telegram sendDocument to %s error: %s", target, e)
+        return False
+
+
 def _split_chunks(text: str) -> list[str]:
     """Split text into <=SOFT_LIMIT chunks, preferring paragraph boundaries."""
     chunks: list[str] = []

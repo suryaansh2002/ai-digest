@@ -21,6 +21,11 @@ digests_business = db["digests_business"]
 runs = db["runs"]
 source_health = db["source_health"]
 
+# Weekly personalized reports (Phase 3). _id = "<edition>:<recipient>:<week_end>", so
+# re-generating a recipient's week upserts in place. The rendered PDF is stored inline as
+# BSON binary — reports are tens of KB, far under the 16MB document cap at this scale.
+reports = db["reports"]
+
 
 async def init_indexes() -> None:
     await articles.create_index("fetched_at")
@@ -33,3 +38,5 @@ async def init_indexes() -> None:
     await articles_business.create_index("fetched_at")
     await articles_business.create_index([("score", -1), ("fetched_at", -1)])
     await digests_business.create_index("date")
+    await reports.create_index([("recipient", 1), ("week_end", -1)])
+    await reports.create_index("generated_at")
