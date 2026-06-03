@@ -23,12 +23,19 @@ from app.config import local_now, local_today, settings
 from app.db import articles_business, digests_business, users
 from app.pipeline import (
     DEDUP_CANDIDATES,
+    MIN_SCORE_COVERAGE,
     RANK_BATCH,
+    PipelineAbort,
+    _acquire_run_lock,
+    _alert_admin,
     _chat,
+    _check_source_health,
     _detect_duplicates,
+    _fetch_with_timeout,
     _freshness,
     _html_escape,
     _reasoning_model,
+    _release_run_lock,
     _source_group,
 )
 from app.sources import fetch_article_text, fetch_rss, fetch_scrape  # noqa: F401
@@ -191,17 +198,24 @@ def _select(strong: list[dict], weak: list[dict]) -> list[dict]:
 
 
 # --- gather (reads sources_business.yaml) ------------------------------------
+def _business_source_names(cfg: dict) -> list[str]:
+    """Source names gather_all is expected to produce (for dead-feed detection)."""
+    return [e["name"] for e in cfg.get("rss") or []] + \
+           [e["name"] for e in cfg.get("scrape") or []]
+
+
 async def gather_all() -> list[dict]:
     with open(SOURCES_FILE) as f:
         cfg = yaml.safe_load(f) or {}
     tasks = []
     for entry in cfg.get("rss") or []:
-        tasks.append(fetch_rss(entry["url"], entry["name"], MAX_PER_SOURCE_FETCH))
+        tasks.append(_fetch_with_timeout(
+            fetch_rss(entry["url"], entry["name"], MAX_PER_SOURCE_FETCH), entry["name"]))
     for entry in cfg.get("scrape") or []:
-        tasks.append(fetch_scrape(
+        tasks.append(_fetch_with_timeout(fetch_scrape(
             name=entry["name"], listing_url=entry["url"], link_pattern=entry["pattern"],
             base_url=entry["base"], limit=entry.get("limit", 10),
-        ))
+        ), entry["name"]))
     results = await asyncio.gather(*tasks, return_exceptions=True)
     seen: dict[str, dict] = {}
     for batch in results:
@@ -303,10 +317,24 @@ async def rank(items: list[dict]) -> list[list[int]]:
         return []
     batches = [items[s : s + RANK_BATCH] for s in range(0, len(items), RANK_BATCH)]
     results = await asyncio.gather(*[_score_batch(b) for b in batches])
+    empty = [i for i, r in enumerate(results) if not r]
+    if empty:
+        log.warning("[business] rank: %d/%d batches empty; retrying once", len(empty), len(batches))
+        retried = await asyncio.gather(*[_score_batch(batches[i]) for i in empty])
+        for j, i in enumerate(empty):
+            results[i] = retried[j]
     scored: dict[int, dict] = {}
     for bi, res in enumerate(results):
         for local, v in res.items():
             scored[bi * RANK_BATCH + local] = v
+    # Abort on broad scoring failure (API outage) rather than ship a digest where
+    # everything defaulted to 50; a genuinely quiet day still has high coverage.
+    coverage = len(scored) / len(items)
+    if coverage < MIN_SCORE_COVERAGE:
+        raise PipelineAbort(
+            f"business scoring failed: only {len(scored)}/{len(items)} scored "
+            f"({coverage:.0%} < {MIN_SCORE_COVERAGE:.0%})"
+        )
     for i, it in enumerate(items):
         v = scored.get(i)
         it["llm_score"] = max(0, min(100, v["score"])) if v else 50
@@ -604,17 +632,33 @@ async def _send_admins(md: str) -> int:
             admin_ids = [int(settings.telegram_chat_id)]
         except (TypeError, ValueError):
             admin_ids = []
+    delivered = 0
     for cid in admin_ids:
-        await telegram.send_long(md, chat_id=cid)
-    return len(admin_ids)
+        if await telegram.send_long(md, chat_id=cid):
+            delivered += 1
+    return delivered
 
 
-async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
+async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     """Run the business edition. preview=True is the safe admin-only mode: NO DB
     writes (no insert/bulk_write/upsert), recency anchored in-memory, and the
-    digest is sent ONLY to the admin chat with a TEST header."""
+    digest is sent ONLY to the admin chat with a TEST header. Wrapped by
+    run_pipeline(), which adds the run lock + abort handling."""
     raw_items = await gather_all()
     log.info("[business] gathered %d items (preview=%s)", len(raw_items), preview)
+
+    if not preview:
+        with open(SOURCES_FILE) as f:
+            _cfg = yaml.safe_load(f) or {}
+        present = {it.get("source") for it in raw_items}
+        alerts: list[str] = []
+        if not raw_items:
+            alerts.append("0 items gathered (all sources failed?)")
+        dead = await _check_source_health("business", _business_source_names(_cfg), present)
+        if dead:
+            alerts.append("dead feeds: " + ", ".join(dead))
+        if alerts:
+            await _alert_admin("⚠️ <b>AI-for-Professionals digest</b>\n" + "\n".join(alerts))
 
     new_items = await dedupe_against_db(raw_items)
     if not new_items:
@@ -689,12 +733,26 @@ async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
 
     top = await summarize(top)
     top = await _validate_and_fix(top)
+    if all(not (it.get("brief") or "").strip() for it in top):
+        raise PipelineAbort("business summarize returned no briefs for any item")
     md = render_md(top, title_suffix)
 
     if preview:  # admin-only, no writes
         await telegram.send_long("🧪 TEST (admin only)\n\n" + md,
                                  chat_id=settings.telegram_chat_id)
         return {"status": "sent", "count": len(top), "preview": True,
+                "delivered_to_admins": 0, "edition": "business", "stats": stats}
+
+    # Deliver FIRST, then persist. If we marked sent before delivery and the send
+    # failed, sent-based dedup would never resurface these items — they'd be lost.
+    # The accepted tradeoff is a small re-send risk over a silent-loss risk.
+    delivered = await _send_admins(md)   # ADMIN-ONLY for now
+    if delivered == 0:
+        log.error("[business] delivery reached 0 admins; NOT marking sent "
+                  "(items stay eligible for the next run)")
+        await _alert_admin("⚠️ AI-for-Professionals digest: delivery reached 0 admins; "
+                           "items kept eligible.")
+        return {"status": "delivery_failed", "count": len(top),
                 "delivered_to_admins": 0, "edition": "business", "stats": stats}
 
     await articles_business.bulk_write([
@@ -709,6 +767,31 @@ async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
         {"$set": {"date": today_iso, "article_ids": [it["_id"] for it in top],
                   "markdown": md, "created_at": now, "stats": stats}}, upsert=True)
 
-    delivered = await _send_admins(md)   # ADMIN-ONLY for now
     return {"status": "sent", "count": len(top), "delivered_to_admins": delivered,
             "edition": "business", "stats": stats}
+
+
+async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
+    """Public entry point for the business edition. Adds a per-(edition, date) run
+    lock (no double-broadcast) and turns a PipelineAbort into an admin alert +
+    'aborted' status. Preview runs skip the lock (they never broadcast/write)."""
+    if preview:
+        try:
+            return await _run_pipeline(title_suffix, preview=True)
+        except PipelineAbort as e:
+            log.error("[business] preview aborted: %s", e)
+            await _alert_admin(f"⚠️ AI-for-Professionals PREVIEW aborted: {e}")
+            return {"status": "aborted", "reason": str(e), "edition": "business", "preview": True}
+
+    key = f"business:{local_today().isoformat()}"
+    if not await _acquire_run_lock(key):
+        log.warning("[business] lock held for %s; skipping to avoid double-broadcast", key)
+        return {"status": "locked", "edition": "business", "key": key}
+    try:
+        return await _run_pipeline(title_suffix, preview=False)
+    except PipelineAbort as e:
+        log.error("[business] digest aborted: %s", e)
+        await _alert_admin(f"⚠️ AI-for-Professionals digest ABORTED (not broadcast): {e}")
+        return {"status": "aborted", "reason": str(e), "edition": "business"}
+    finally:
+        await _release_run_lock(key)
