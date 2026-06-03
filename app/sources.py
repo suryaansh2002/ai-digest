@@ -233,6 +233,33 @@ _OG_DESC_RE = re.compile(
 )
 _TITLE_SUFFIX_RE = re.compile(r"\s+[|\\—]\s+[^|\\—]+$")
 
+# Best-effort publish-date extraction for scraped (feed-less) sources. Many such
+# sites (e.g. mistral.ai/news) are JS SPAs with NO meta/JSON-LD/sitemap dates — but
+# the rendered article page carries a human date like "December 2, 2025". Parsing it
+# lets the per-source recency filter actually gate these items; without it, every
+# scraped item is date-less and anchors recency on first-seen (fetched_at), so a
+# source's entire back-catalogue floods the digest the first time it's scraped.
+_MONTHS = {m: i for i, m in enumerate(
+    ["January", "February", "March", "April", "May", "June", "July", "August",
+     "September", "October", "November", "December"], start=1)}
+_DATE_TEXT_RE = re.compile(
+    r"\b(" + "|".join(_MONTHS) + r")\s+(\d{1,2}),\s+(20\d{2})\b")
+
+
+def _extract_published(html: str) -> datetime | None:
+    """Parse the first 'Month D, YYYY' date in the page (the article's publish date
+    on the sites we scrape). Returns a tz-aware UTC datetime, or None if absent/bad —
+    in which case the caller leaves published=None and recency falls back to
+    fetched_at, the prior behavior."""
+    m = _DATE_TEXT_RE.search(html or "")
+    if not m:
+        return None
+    try:
+        return datetime(int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2)),
+                        tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
 
 def _strip_title_suffix(title: str) -> str:
     while True:
@@ -242,13 +269,15 @@ def _strip_title_suffix(title: str) -> str:
         title = new
 
 
-async def _fetch_article_meta(http: httpx.AsyncClient, url: str) -> tuple[str, str]:
+async def _fetch_article_meta(
+    http: httpx.AsyncClient, url: str
+) -> tuple[str, str, datetime | None]:
     try:
         r = await http.get(url, timeout=15.0)
         r.raise_for_status()
     except Exception as e:
         log.debug("article meta fetch failed for %s: %s", url, e)
-        return "", ""
+        return "", "", None
     text = r.text
     title = ""
     m = _TITLE_RE.search(text)
@@ -258,7 +287,7 @@ async def _fetch_article_meta(http: httpx.AsyncClient, url: str) -> tuple[str, s
     m = _OG_DESC_RE.search(text)
     if m:
         desc = _truncate(_clean(m.group(1)))
-    return title, desc
+    return title, desc, _extract_published(text)
 
 
 async def fetch_scrape(
@@ -285,7 +314,7 @@ async def fetch_scrape(
             items: list[dict] = []
             for path in paths:
                 full_url = base_url.rstrip("/") + path
-                title, desc = await _fetch_article_meta(http, full_url)
+                title, desc, published = await _fetch_article_meta(http, full_url)
                 if not title:
                     slug = path.rstrip("/").rsplit("/", 1)[-1]
                     title = slug.replace("-", " ").replace("_", " ").title()
@@ -295,7 +324,7 @@ async def fetch_scrape(
                         "url": full_url,
                         "title": title,
                         "summary": desc,
-                        "published": None,
+                        "published": published,
                         "source": name,
                     }
                 )

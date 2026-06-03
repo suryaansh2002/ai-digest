@@ -65,10 +65,14 @@ MAX_PER_SOURCE_DIGEST = 3
 RECENCY_BOOST_MAX = 5.0
 LOOKBACK_DEFAULT = 48  # hours — journalism is daily
 
-# Wider window for weekly-cadence analysts/newsletters.
+# Wider window for sources that publish a few times a week, not daily: weekly-cadence
+# analysts/newsletters AND the labs (their news pages are scraped, now date-gated, so a
+# 7-day window surfaces a recent launch without re-flooding the back-catalogue).
 LOOKBACK_OVERRIDES = [
     {"match": ["One Useful Thing", "Exponential View", "Stratechery", "Lenny", "MIT Tech",
                "Big Technology", "AI Snake Oil", "Interconnects", "ChinAI"], "hours": 168},
+    {"match": ["Mistral", "OpenAI", "Anthropic", "Google Keyword", "DeepMind", "Meta AI"],
+     "hours": 168},
 ]
 
 # Ordering weight (added to relevance for sort only, like the tech edition).
