@@ -52,6 +52,12 @@ async def _bootstrap_admin() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    log.info(
+        "[startup] APP_ENV=%s -> MongoDB=%r%s",
+        settings.app_env,
+        settings.effective_mongo_db,
+        "" if settings.is_prod else "  (dev DB; prod is isolated)",
+    )
     await init_indexes()
     await _bootstrap_admin()
     await set_my_commands()

@@ -3,7 +3,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from app.config import settings
 
 client = AsyncIOMotorClient(settings.mongo_url)
-db = client[settings.mongo_db]
+db = client[settings.effective_mongo_db]
 
 articles = db["articles"]
 digests = db["digests"]
@@ -14,6 +14,12 @@ llm_usage = db["llm_usage"]
 # fully independent of the deep-tech pipeline.
 articles_business = db["articles_business"]
 digests_business = db["digests_business"]
+
+# Per-(edition, date) run locks (idempotency: stop overlapping scheduled + manual
+# runs from double-broadcasting) and per-source zero-streak tracking (dead-feed
+# alerting). Keyed by _id, so no extra indexes are needed.
+runs = db["runs"]
+source_health = db["source_health"]
 
 
 async def init_indexes() -> None:

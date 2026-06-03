@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 def make_scheduler() -> AsyncIOScheduler:
     jobstores = {
         "default": MongoDBJobStore(
-            database=settings.mongo_db,
+            database=settings.effective_mongo_db,
             collection="apscheduler_jobs",
             host=settings.mongo_url,
         )

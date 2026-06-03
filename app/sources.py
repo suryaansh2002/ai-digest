@@ -138,8 +138,8 @@ def _truncate(text: str, n: int = 800) -> str:
     return text if len(text) <= n else text[:n]
 
 
-def _parse_rss_blocking(url: str, name: str, limit: int | None) -> list[dict]:
-    parsed = feedparser.parse(url)
+def _parse_rss_blocking(content: bytes | str, name: str, limit: int | None) -> list[dict]:
+    parsed = feedparser.parse(content)
     items: list[dict] = []
     entries = parsed.entries[:limit] if limit else parsed.entries
     for entry in entries:
@@ -162,8 +162,18 @@ def _parse_rss_blocking(url: str, name: str, limit: int | None) -> list[dict]:
 
 
 async def fetch_rss(url: str, name: str, limit: int | None = None) -> list[dict]:
+    # Fetch bytes ourselves (httpx has a real timeout + a browser UA some feeds
+    # require, e.g. Reddit's .rss) then hand the content to feedparser. Calling
+    # feedparser.parse(url) directly would do its own urllib fetch with NO
+    # timeout, so one hung host could stall the whole morning run.
+    headers = {"User-Agent": _BROWSER_UA}
     try:
-        return await asyncio.to_thread(_parse_rss_blocking, url, name, limit)
+        async with httpx.AsyncClient(
+            timeout=20.0, follow_redirects=True, headers=headers
+        ) as http:
+            r = await http.get(url)
+            r.raise_for_status()
+        return await asyncio.to_thread(_parse_rss_blocking, r.content, name, limit)
     except Exception as e:
         log.warning("RSS fetch failed for %s (%s): %s", name, url, e)
         return []

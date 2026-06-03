@@ -5,6 +5,10 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
+      # Production targets the live DB (ai_digest). Anywhere APP_ENV is unset
+      # defaults to "dev" (ai_digest_dev) so local runs can't touch prod.
+      - key: APP_ENV
+        value: prod
       - key: GROQ_API_KEY
         sync: false
       - key: MONGO_URL

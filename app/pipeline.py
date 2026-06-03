@@ -1,17 +1,23 @@
 import asyncio
 import json
 import logging
+import random
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
-from groq import AsyncGroq
+from groq import (
+    APIConnectionError,
+    APITimeoutError,
+    AsyncGroq,
+)
 from pymongo import UpdateOne
+from pymongo.errors import DuplicateKeyError
 
 from app import telegram
 from app.config import local_now, local_today, settings
-from app.db import articles, digests, llm_usage
+from app.db import articles, digests, llm_usage, runs, source_health
 from app.sources import (
     fetch_article_text,
     fetch_arxiv,
@@ -24,6 +30,22 @@ from app.sources import (
 )
 
 log = logging.getLogger(__name__)
+
+
+class PipelineAbort(Exception):
+    """Raised to ABORT a run rather than ship a broken digest — e.g. scoring or
+    summarization broadly failed (an API outage), as opposed to the model
+    legitimately judging items as low-quality. The run wrapper catches it,
+    alerts the admin, and does NOT broadcast or write an empty digest."""
+
+
+# --- resilience tuning -------------------------------------------------------
+SOURCE_FETCH_TIMEOUT = 25       # seconds; one hung feed can't stall the run
+GROQ_MAX_RETRIES = 3            # bounded retries on transient Groq errors
+_RETRYABLE_STATUS = {408, 409, 429, 500, 502, 503, 504}
+MIN_SCORE_COVERAGE = 0.5        # below this fraction of items scored -> abort (API failure)
+RUN_LOCK_LEASE_SECONDS = 1800   # a run holds its (edition, date) lock this long
+DEAD_FEED_DAYS = 3              # alert when a source returns 0 items this many runs running
 
 INTERESTS = """- LLM research: model releases, training methods, scaling laws, RLHF/DPO/GRPO, evaluation, mechanistic interpretability
 - Applied AI engineering: agent frameworks, RAG, inference optimization, serving infrastructure, tooling
@@ -89,6 +111,30 @@ async def _record_usage(task: str, model: str, usage) -> None:
         log.warning("usage log failed for %s: %s", task, e)
 
 
+async def _completion_with_retry(client: AsyncGroq, kwargs: dict, *, task: str):
+    """Call Groq with bounded exponential backoff + jitter on TRANSIENT errors
+    (timeouts, connection drops, 429/5xx). Non-transient errors (e.g. 400) raise
+    immediately. The SDK's own retries are disabled (max_retries=0) so this is the
+    single, predictable retry path."""
+    for attempt in range(GROQ_MAX_RETRIES + 1):
+        try:
+            return await client.chat.completions.create(**kwargs)
+        except Exception as e:
+            status = getattr(e, "status_code", None)
+            transient = (
+                isinstance(e, (APIConnectionError, APITimeoutError))
+                or status in _RETRYABLE_STATUS
+            )
+            if not transient or attempt >= GROQ_MAX_RETRIES:
+                raise
+            sleep_s = (2 ** attempt) + random.uniform(0, 0.5)
+            log.warning(
+                "groq %s call failed (%s); retry %d/%d in %.1fs",
+                task, e, attempt + 1, GROQ_MAX_RETRIES, sleep_s,
+            )
+            await asyncio.sleep(sleep_s)
+
+
 async def _chat(
     messages: list[dict],
     *,
@@ -98,16 +144,17 @@ async def _chat(
     temperature: float = 0.3,
 ) -> str:
     """Single entry point for all Groq chat calls. Records token usage/cost,
-    strips <think> blocks from reasoning models, and falls back to the default
-    model if a non-default (e.g. reasoning) model errors."""
+    strips <think> blocks from reasoning models, retries transient failures with
+    backoff, and falls back to the default model if a non-default (e.g. reasoning)
+    model errors."""
     primary = model or settings.groq_model
-    client = AsyncGroq(api_key=settings.groq_api_key)
+    client = AsyncGroq(api_key=settings.groq_api_key, max_retries=0)
     kwargs: dict = {"model": primary, "messages": messages, "temperature": temperature}
     if response_format:
         kwargs["response_format"] = response_format
 
     try:
-        resp = await client.chat.completions.create(**kwargs)
+        resp = await _completion_with_retry(client, kwargs, task=task)
     except Exception as e:
         if primary != settings.groq_model:
             log.warning(
@@ -116,7 +163,7 @@ async def _chat(
             )
             primary = settings.groq_model
             kwargs["model"] = primary
-            resp = await client.chat.completions.create(**kwargs)
+            resp = await _completion_with_retry(client, kwargs, task=task)
         else:
             raise
 
@@ -125,31 +172,58 @@ async def _chat(
     return _THINK_RE.sub("", content).strip()
 
 
+async def _fetch_with_timeout(coro, label: str) -> list[dict]:
+    """Run one source fetch under a hard timeout so a single slow/hung feed can't
+    stall the whole run. Returns [] on timeout or error (logged)."""
+    try:
+        return await asyncio.wait_for(coro, timeout=SOURCE_FETCH_TIMEOUT)
+    except asyncio.TimeoutError:
+        log.warning("source fetch timed out after %ss: %s", SOURCE_FETCH_TIMEOUT, label)
+        return []
+    except Exception as e:
+        log.warning("source fetch failed: %s: %s", label, e)
+        return []
+
+
+def _tech_source_names(cfg: dict) -> list[str]:
+    """The source names gather_all is expected to produce — used for dead-feed
+    detection (a configured source that returns 0 items won't appear in results)."""
+    names = [e["name"] for e in cfg.get("rss") or []]
+    names += [e["name"] for e in cfg.get("scrape") or []]
+    names += [f"arXiv {c}" for c in cfg.get("arxiv") or []]
+    names += [f"Medium #{t}" for t in cfg.get("medium_tags") or []]
+    if cfg.get("hn"):
+        names.append("Hacker News")
+    return names
+
+
 async def gather_all() -> list[dict]:
     cfg = _load_sources()
     limit = settings.max_per_source
     tasks: list[asyncio.Task] = []
 
     for entry in cfg.get("rss") or []:
-        tasks.append(asyncio.create_task(fetch_rss(entry["url"], entry["name"], limit)))
+        tasks.append(asyncio.create_task(
+            _fetch_with_timeout(fetch_rss(entry["url"], entry["name"], limit), entry["name"])))
     for entry in cfg.get("scrape") or []:
-        tasks.append(
-            asyncio.create_task(
-                fetch_scrape(
-                    name=entry["name"],
-                    listing_url=entry["url"],
-                    link_pattern=entry["pattern"],
-                    base_url=entry["base"],
-                    limit=entry.get("limit", 10),
-                )
-            )
-        )
+        tasks.append(asyncio.create_task(_fetch_with_timeout(
+            fetch_scrape(
+                name=entry["name"],
+                listing_url=entry["url"],
+                link_pattern=entry["pattern"],
+                base_url=entry["base"],
+                limit=entry.get("limit", 10),
+            ),
+            entry["name"],
+        )))
     for category in cfg.get("arxiv") or []:
-        tasks.append(asyncio.create_task(fetch_arxiv(category, limit)))
+        tasks.append(asyncio.create_task(
+            _fetch_with_timeout(fetch_arxiv(category, limit), f"arXiv {category}")))
     for tag in cfg.get("medium_tags") or []:
-        tasks.append(asyncio.create_task(fetch_medium_tag(tag, limit)))
+        tasks.append(asyncio.create_task(
+            _fetch_with_timeout(fetch_medium_tag(tag, limit), f"Medium #{tag}")))
     if cfg.get("hn"):
-        tasks.append(asyncio.create_task(fetch_hn(50)))
+        tasks.append(asyncio.create_task(_fetch_with_timeout(fetch_hn(50), "Hacker News")))
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -175,6 +249,71 @@ async def dedupe_against_db(items: list[dict]) -> list[dict]:
     cursor = articles.find({"_id": {"$in": ids}, "sent": True}, {"_id": 1})
     sent = {doc["_id"] async for doc in cursor}
     return [it for it in items if it["_id"] not in sent]
+
+
+# --- run lock / alerting / dead-feed tracking (shared by both editions) -------
+async def _acquire_run_lock(key: str) -> bool:
+    """Atomically take a per-(edition, date) lease so overlapping scheduled +
+    manual runs can't double-broadcast. Returns False if another run holds it.
+    The lease auto-expires (RUN_LOCK_LEASE_SECONDS) so a crashed run self-heals."""
+    now = datetime.now(timezone.utc)
+    lease_until = now + timedelta(seconds=RUN_LOCK_LEASE_SECONDS)
+    try:
+        await runs.find_one_and_update(
+            {"_id": key, "locked_until": {"$lte": now}},  # matches only if free/expired
+            {"$set": {"locked_until": lease_until, "started_at": now}},
+            upsert=True,
+        )
+        return True
+    except DuplicateKeyError:
+        # Doc exists and is still locked: the conditional query didn't match, so the
+        # upsert tried to insert and collided on _id -> another run holds the lease.
+        return False
+
+
+async def _release_run_lock(key: str) -> None:
+    now = datetime.now(timezone.utc)
+    try:
+        await runs.update_one(
+            {"_id": key}, {"$set": {"locked_until": now, "finished_at": now}}
+        )
+    except Exception as e:
+        log.warning("release run lock %s failed: %s", key, e)
+
+
+async def _alert_admin(text: str) -> None:
+    """Best-effort anomaly alert to the admin chat. Never raises."""
+    try:
+        await telegram.send(text, chat_id=settings.telegram_chat_id)
+    except Exception as e:
+        log.warning("admin alert failed: %s", e)
+
+
+async def _check_source_health(
+    edition: str, configured: list[str], present: set[str]
+) -> list[str]:
+    """Track per-source zero-streaks across runs; return sources that have returned
+    0 items for >= DEAD_FEED_DAYS consecutive runs (a likely dead/moved feed)."""
+    dead: list[str] = []
+    ops: list[UpdateOne] = []
+    for name in configured:
+        key = f"{edition}:{name}"
+        if name in present:
+            ops.append(UpdateOne({"_id": key},
+                                 {"$set": {"zero_streak": 0, "source": name}}, upsert=True))
+        else:
+            doc = await source_health.find_one({"_id": key}, {"zero_streak": 1})
+            streak = (doc.get("zero_streak", 0) if doc else 0) + 1
+            ops.append(UpdateOne({"_id": key},
+                                 {"$set": {"zero_streak": streak, "source": name}}, upsert=True))
+            if streak >= DEAD_FEED_DAYS:
+                dead.append(f"{name} ({streak}x)")
+    if ops:
+        try:
+            await source_health.bulk_write(ops, ordered=False)
+        except Exception as e:
+            log.warning("source_health update failed: %s", e)
+    return dead
 
 
 def _source_weight(source: str) -> float:
@@ -383,11 +522,30 @@ async def rank(items: list[dict]) -> list[list[int]]:
     # Score in parallel batches (local indices per batch, mapped back to global).
     batches = [items[s : s + RANK_BATCH] for s in range(0, len(items), RANK_BATCH)]
     results = await asyncio.gather(*[_score_batch(b) for b in batches])
+    # Retry batches that came back completely empty — a sign of a transient API/
+    # parse failure rather than genuinely low-scoring content.
+    empty = [i for i, r in enumerate(results) if not r]
+    if empty:
+        log.warning("rank(): %d/%d batches empty; retrying once", len(empty), len(batches))
+        retried = await asyncio.gather(*[_score_batch(batches[i]) for i in empty])
+        for j, i in enumerate(empty):
+            results[i] = retried[j]
+
     scores: dict[int, int] = {}
     for bi, res in enumerate(results):
         base = bi * RANK_BATCH
         for local, sc in res.items():
             scores[base + local] = sc
+
+    # Distinguish "API failed" (abort) from "model says low" (proceed): if too few
+    # items received a real score, scoring broadly failed — abort rather than ship
+    # a digest where everything defaulted to 50 and silently fell below the bar.
+    coverage = len(scores) / len(items)
+    if coverage < MIN_SCORE_COVERAGE:
+        raise PipelineAbort(
+            f"scoring failed: only {len(scores)}/{len(items)} items scored "
+            f"({coverage:.0%} < {MIN_SCORE_COVERAGE:.0%})"
+        )
 
     missing = len(items) - len(scores)
     if missing > 0:
@@ -527,55 +685,73 @@ def render_md(items: list[dict], title_suffix: str = "") -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-async def run_pipeline(title_suffix: str = "") -> dict:
+async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
+    """preview=True is the safe admin-only mode: NO DB writes, recency anchored
+    in-memory, and the digest is sent ONLY to the admin chat with a TEST header
+    (mirrors the business edition's preview). Used to test without broadcasting.
+    Wrapped by run_pipeline(), which adds the run lock + abort handling."""
     raw_items = await gather_all()
-    log.info("gathered %d items", len(raw_items))
+    log.info("gathered %d items (preview=%s)", len(raw_items), preview)
+
+    if not preview:
+        present = {it.get("source") for it in raw_items}
+        alerts: list[str] = []
+        if not raw_items:
+            alerts.append("0 items gathered (all sources failed?)")
+        dead = await _check_source_health("tech", _tech_source_names(_load_sources()), present)
+        if dead:
+            alerts.append("dead feeds: " + ", ".join(dead))
+        if alerts:
+            await _alert_admin("⚠️ <b>Tech digest</b>\n" + "\n".join(alerts))
 
     new_items = await dedupe_against_db(raw_items)
     log.info("%d new after dedupe", len(new_items))
     if not new_items:
-        return {"status": "no_new"}
+        return {"status": "no_new", "preview": preview}
 
     now = datetime.now(timezone.utc)
-    # new_items may include already-stored-but-unsent items; only insert the
-    # genuinely new ones so we don't reset their fetched_at or error on dup _id.
-    existing_cursor = articles.find(
-        {"_id": {"$in": [it["_id"] for it in new_items]}}, {"_id": 1}
-    )
-    already_stored = {doc["_id"] async for doc in existing_cursor}
-    docs = [
-        {
-            "_id": it["_id"],
-            "url": it["url"],
-            "title": it["title"],
-            "summary": it["summary"],
-            "published": it.get("published"),
-            "source": it["source"],
-            "fetched_at": now,
-            "score": None,
-            "brief": None,
-            "sent": False,
-        }
-        for it in new_items
-        if it["_id"] not in already_stored
-    ]
-    if docs:
-        try:
-            await articles.insert_many(docs, ordered=False)
-        except Exception as e:
-            log.warning("insert_many partial failure (likely dupes): %s", e)
+    if not preview:
+        # new_items may include already-stored-but-unsent items; only insert the
+        # genuinely new ones so we don't reset their fetched_at or error on dup _id.
+        existing_cursor = articles.find(
+            {"_id": {"$in": [it["_id"] for it in new_items]}}, {"_id": 1}
+        )
+        already_stored = {doc["_id"] async for doc in existing_cursor}
+        docs = [
+            {
+                "_id": it["_id"],
+                "url": it["url"],
+                "title": it["title"],
+                "summary": it["summary"],
+                "published": it.get("published"),
+                "source": it["source"],
+                "fetched_at": now,
+                "score": None,
+                "brief": None,
+                "sent": False,
+            }
+            for it in new_items
+            if it["_id"] not in already_stored
+        ]
+        if docs:
+            try:
+                await articles.insert_many(docs, ordered=False)
+            except Exception as e:
+                log.warning("insert_many partial failure (likely dupes): %s", e)
 
-    # Date-less items (scraped lab pages expose no publish date) fall back to
-    # fetched_at — when we FIRST saw them — as the recency anchor. Pull stored
-    # fetched_at for every candidate so previously-seen items age out properly.
-    fetched_map: dict[str, datetime] = {}
-    async for doc in articles.find(
-        {"_id": {"$in": [it["_id"] for it in new_items]}}, {"fetched_at": 1}
-    ):
-        fetched_map[doc["_id"]] = doc.get("fetched_at")
+        # Date-less items (scraped lab pages expose no publish date) fall back to
+        # fetched_at — when we FIRST saw them — as the recency anchor. Pull stored
+        # fetched_at for every candidate so previously-seen items age out properly.
+        fetched_map: dict[str, datetime] = {}
+        async for doc in articles.find(
+            {"_id": {"$in": [it["_id"] for it in new_items]}}, {"fetched_at": 1}
+        ):
+            fetched_map[doc["_id"]] = doc.get("fetched_at")
+    else:
+        fetched_map = {}  # no DB writes/reads in preview; anchor recency in-memory
 
     def _recent(it: dict) -> bool:
-        eff = it.get("published") or fetched_map.get(it["_id"])
+        eff = it.get("published") or fetched_map.get(it["_id"]) or (now if preview else None)
         if eff is None:
             return False
         if eff.tzinfo is None:
@@ -647,6 +823,12 @@ async def run_pipeline(title_suffix: str = "") -> dict:
     # Nothing cleared the bar: don't spam users and don't clobber an existing
     # digest. Only record an empty "Quiet morning" digest if today has none yet.
     if not top:
+        if preview:
+            await telegram.send_long(
+                "🧪 TEST (admin only)\n\n" + render_md([], title_suffix),
+                chat_id=settings.telegram_chat_id,
+            )
+            return {"status": "no_qualifying", "count": 0, "preview": True, "stats": stats}
         existing = await digests.find_one({"_id": today_iso})
         if not existing:
             await digests.update_one(
@@ -664,6 +846,29 @@ async def run_pipeline(title_suffix: str = "") -> dict:
         return {"status": "no_qualifying", "count": 0, "stats": stats}
 
     top = await summarize(top)
+    # If summarization produced no briefs at all, the LLM call broadly failed —
+    # don't ship a brief-less digest; abort so the admin is alerted and items stay
+    # eligible for the next run.
+    if all(not (it.get("brief") or "").strip() for it in top):
+        raise PipelineAbort("summarize returned no briefs for any item")
+    md = render_md(top, title_suffix)
+
+    if preview:  # admin-only, no DB writes
+        await telegram.send_long("🧪 TEST (admin only)\n\n" + md,
+                                 chat_id=settings.telegram_chat_id)
+        return {"status": "sent", "count": len(top), "preview": True,
+                "delivered_to": 0, "stats": stats}
+
+    # Deliver FIRST, then persist + mark sent. Marking sent before a failed send
+    # would lose these items forever (sent-based dedup never resurfaces them);
+    # the accepted tradeoff is a small re-send risk over a silent-loss risk.
+    delivered = await telegram.broadcast_long(md)
+    if delivered == 0:
+        log.error("delivery reached 0 users; NOT marking sent "
+                  "(items stay eligible for the next run)")
+        await _alert_admin("⚠️ Tech digest: delivery reached 0 users; items kept eligible.")
+        return {"status": "delivery_failed", "count": len(top),
+                "delivered_to": 0, "stats": stats}
 
     ops = [
         UpdateOne(
@@ -680,7 +885,6 @@ async def run_pipeline(title_suffix: str = "") -> dict:
     ]
     await articles.bulk_write(ops, ordered=False)
 
-    md = render_md(top, title_suffix)
     await digests.update_one(
         {"_id": today_iso},
         {
@@ -695,14 +899,39 @@ async def run_pipeline(title_suffix: str = "") -> dict:
         upsert=True,
     )
 
-    delivered = await telegram.broadcast_long(md)
-
     return {
         "status": "sent",
         "count": len(top),
         "delivered_to": delivered,
         "stats": stats,
     }
+
+
+async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
+    """Public entry point. Wraps _run_pipeline with a per-(edition, date) run lock
+    (so overlapping scheduled + manual runs can't double-broadcast) and turns a
+    PipelineAbort into an admin alert + 'aborted' status instead of a broadcast.
+    Preview runs skip the lock (they never broadcast or write)."""
+    if preview:
+        try:
+            return await _run_pipeline(title_suffix, preview=True)
+        except PipelineAbort as e:
+            log.error("tech preview aborted: %s", e)
+            await _alert_admin(f"⚠️ Tech PREVIEW aborted: {e}")
+            return {"status": "aborted", "reason": str(e), "preview": True}
+
+    key = f"tech:{local_today().isoformat()}"
+    if not await _acquire_run_lock(key):
+        log.warning("run_pipeline: lock held for %s; skipping to avoid double-broadcast", key)
+        return {"status": "locked", "key": key}
+    try:
+        return await _run_pipeline(title_suffix, preview=False)
+    except PipelineAbort as e:
+        log.error("tech digest aborted: %s", e)
+        await _alert_admin(f"⚠️ Tech digest ABORTED (not broadcast): {e}")
+        return {"status": "aborted", "reason": str(e)}
+    finally:
+        await _release_run_lock(key)
 
 
 async def _latest_digest() -> dict | None:

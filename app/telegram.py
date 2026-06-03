@@ -22,14 +22,17 @@ async def send(
     text: str,
     chat_id: int | str | None = None,
     parse_mode: str = "HTML",
-) -> None:
+) -> bool:
+    """Send one message. Returns True only on a confirmed 2xx from Telegram so
+    callers can tell real delivery from failure — the pipeline marks a digest's
+    items `sent` only after delivery actually succeeds (see run_pipeline)."""
     if not settings.telegram_bot_token:
         log.info("Telegram not configured; skipping send")
-        return
+        return False
     target = chat_id if chat_id is not None else _default_chat_id()
     if target is None:
         log.info("No chat_id to send to; skipping")
-        return
+        return False
     url = f"{TG_BASE}/bot{settings.telegram_bot_token}/sendMessage"
     payload = {
         "chat_id": target,
@@ -47,8 +50,11 @@ async def send(
                     r.status_code,
                     r.text,
                 )
+                return False
+            return True
     except Exception as e:
         log.warning("Telegram send to %s error: %s", target, e)
+        return False
 
 
 def _split_chunks(text: str) -> list[str]:
@@ -67,31 +73,37 @@ def _split_chunks(text: str) -> list[str]:
     return chunks
 
 
-async def send_long(text: str, chat_id: int | str | None = None) -> None:
+async def send_long(text: str, chat_id: int | str | None = None) -> bool:
+    """Send a (possibly chunked) message. Returns True only if every chunk was
+    delivered, so a partial failure is reported as a failure."""
     chunks = _split_chunks(text)
     if len(chunks) <= 1:
-        await send(text, chat_id=chat_id)
-        return
+        return await send(text, chat_id=chat_id)
     total = len(chunks)
+    ok = True
     for i, chunk in enumerate(chunks, 1):
-        await send(f"<b>({i}/{total})</b>\n{chunk}", chat_id=chat_id)
+        sent_ok = await send(f"<b>({i}/{total})</b>\n{chunk}", chat_id=chat_id)
+        ok = ok and sent_ok
+    return ok
 
 
 async def broadcast_long(text: str) -> int:
+    """Broadcast to all active subscribers. Returns the count of users to whom
+    delivery actually SUCCEEDED (not merely attempted), so the caller can decide
+    whether the digest counts as delivered."""
     from app.db import users
 
     cursor = users.find({"active": True}, {"_id": 1})
     chat_ids = [doc["_id"] async for doc in cursor]
     if not chat_ids:
         log.info("No active users; falling back to env TELEGRAM_CHAT_ID")
-        await send_long(text)
-        return 1 if _default_chat_id() else 0
+        return 1 if await send_long(text) else 0
 
     delivered = 0
     for cid in chat_ids:
         try:
-            await send_long(text, chat_id=cid)
-            delivered += 1
+            if await send_long(text, chat_id=cid):
+                delivered += 1
         except Exception as e:
             log.warning("broadcast to %s failed: %s", cid, e)
     log.info("broadcast delivered to %d/%d users", delivered, len(chat_ids))

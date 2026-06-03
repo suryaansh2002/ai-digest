@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str | None = None
     api_key: str | None = None
 
+    # --- environment selector: ENV ONLY (deliberately NOT in config.yaml, which
+    #     would override env and defeat the switch). Defaults to "dev" so any local
+    #     run is isolated from prod; the Render deploy MUST set APP_ENV=prod. ---
+    app_env: str = "dev"
+    # Database used when app_env != "prod". Same Atlas cluster, separate namespace
+    # (verified writable), so local development can never mutate the live DB.
+    mongo_db_dev: str = "ai_digest_dev"
+
     # --- tuning: config.yaml (defaults here are the fallback if the file omits a key) ---
     groq_model: str = "llama-3.3-70b-versatile"
     groq_model_reasoning: str | None = None
@@ -65,9 +73,26 @@ class Settings(BaseSettings):
     max_per_source_digest: int = 3
     source_quality_penalties: list[dict] = [{"match": ["Medium"], "penalty": 20}]
 
+    @property
+    def is_prod(self) -> bool:
+        return self.app_env == "prod"
+
+    @property
+    def effective_mongo_db(self) -> str:
+        """The database to actually use: the prod DB only when APP_ENV=prod,
+        otherwise the isolated dev DB. Everything (collections + the APScheduler
+        jobstore) keys off this, so a dev run cannot read or write prod state."""
+        return self.mongo_db if self.is_prod else self.mongo_db_dev
+
 
 _cfg = _load_config()
 settings = Settings(**{k: v for k, v in _cfg.items() if k in Settings.model_fields})
+
+if settings.app_env not in ("dev", "prod"):
+    raise ValueError(
+        f"APP_ENV must be 'dev' or 'prod', got {settings.app_env!r}. "
+        "Refusing to start to avoid an ambiguous database target."
+    )
 
 
 def local_now() -> datetime:
