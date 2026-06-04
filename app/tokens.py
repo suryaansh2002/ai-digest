@@ -22,8 +22,10 @@ from app.config import settings
 
 LOGIN = "login"
 TG_BIND = "tg_bind"
+SESSION = "session"
 LOGIN_TTL = 30 * 60          # 30 min — magic link
 TG_BIND_TTL = 24 * 60 * 60   # 24 h — connect-Telegram link
+SESSION_TTL = 30 * 24 * 60 * 60  # 30 days — web session (issued after magic-link verify)
 
 
 class TokenError(ValueError):
@@ -79,10 +81,14 @@ def verify_token(token: str, purpose: str, *,
     return payload["sub"]
 
 
-# Convenience wrappers for the two flows.
+# Convenience wrappers for the three flows.
 def make_login_token(email: str, **kw) -> str:
     return make_token(LOGIN, email, LOGIN_TTL, **kw)
 
 
 def make_bind_token(email: str, **kw) -> str:
     return make_token(TG_BIND, email, TG_BIND_TTL, **kw)
+
+
+def make_session_token(email: str, **kw) -> str:
+    return make_token(SESSION, email, SESSION_TTL, **kw)

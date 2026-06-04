@@ -265,22 +265,27 @@ def test_render_telegram_html_bolds_escapes_and_appends_real_sources():
 # --- PDF/HTML report rendering -----------------------------------------------
 def test_render_weekly_html_structures_sections_and_sources():
     body = (
-        "**The week in one line** — Agents went mainstream [1].\n\n"
-        "**What connected**\n\nTwo labs shipped agent platforms [1][2].\n\n"
-        "**The one thing to watch**\n\nPricing pressure builds [2].\n\n"
-        "**Your talking point** Lead with the agent shift."
+        "Agents went mainstream for builders this week [1].\n\n"     # headerless one-line intro
+        "**Your Highlights This Week**\n\n"
+        "- Two labs shipped agent platforms [1][2].\n"
+        "- Pricing pressure is building [2].\n\n"
+        "**Put It to Work**\n\nWire item [1] into your eval harness this week.\n\n"
+        "**Worth a Closer Look**\n\n- Read [2] in full for the pricing detail.\n\n"
+        "**Your Talking Point** Lead with the agent shift [1]."
     )
     html = render_weekly_html(_report(body, 2))
     assert "<!doctype html>" in html and "</html>" in html
-    assert 'class="lede"' in html                  # first section is the lede
-    assert "<h2>What connected</h2>" in html        # bold header -> styled h2
-    assert 'class="watch"' in html                  # "...to watch" gets the callout box
-    assert '<sup><a href="#s1">1</a></sup>' in html  # [1] -> superscript source link
-    assert 'id="s1"' in html and "https://e/1" in html  # anchored, real link from item
+    assert 'class="lede"' in html                        # headerless intro -> lede
+    assert "<h2>Your Highlights This Week</h2>" in html   # bold header -> styled h2
+    assert "<ul><li>" in html                             # highlights render as bullets
+    assert 'class="callout work"' in html                 # Put It to Work -> light callout
+    assert 'class="callout talking"' in html              # Your Talking Point -> dark callout
+    assert '<sup><a href="#s1">1</a></sup>' in html       # [1] -> superscript source link
+    assert 'id="s1"' in html and "https://e/1" in html    # anchored, real link from item
 
 
 def test_render_weekly_html_escapes_content():
-    html = render_weekly_html(_report("**The week in one line** A < B & C [1]", 1))
+    html = render_weekly_html(_report("A < B & C [1]", 1))  # headerless intro
     assert "A &lt; B &amp; C" in html  # no raw < or & leaks into the HTML
 
 

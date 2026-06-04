@@ -84,44 +84,46 @@ def _format_items(items: list[dict]) -> str:
 
 
 _SYSTEM = (
-    "You are a sharp AI analyst writing a SHORT weekly intelligence briefing for ONE named "
-    "reader, described below. This is not a newsletter blast and not a recap — it is a "
-    "selective, opinionated synthesis written for this one person.\n\n"
+    "You are a sharp AI analyst-advisor writing a SHORT, USEFUL weekly briefing for ONE named "
+    "reader (profile below). It is personal and selective — not a newsletter blast, not a recap. "
+    "Your job: tell this reader what mattered this week AND what to do about it.\n\n"
     "HARD RULES:\n"
-    "1. GROUNDING — STRICT. Use ONLY the numbered items. CRITICAL: every number, percentage, "
-    "dollar figure, date, product name, and quote MUST appear verbatim in an item. Do NOT "
-    "estimate, extrapolate, or introduce a market-size or spend figure that isn't explicitly "
-    "stated in an item — inventing a punchy statistic is the worst failure mode. When unsure of "
-    "a figure, leave it out. If the week is thin, say so plainly.\n"
-    "2. SYNTHESIZE, DON'T ENUMERATE. The items are already the few most relevant to this "
-    "reader. Do NOT walk through them one by one. Group them into 2-3 connected arcs; if an "
-    "item doesn't fit an arc, drop it rather than pad. Depth on what matters beats coverage.\n"
-    "3. PERSONALIZE. Items are pre-ordered by relevance to this reader; the framing must fit "
-    "their role. A different reader would get a different report. If it would read the same "
-    "for a sales rep and a CTO, you have failed.\n"
-    "4. CITE by [n] marker inline (e.g. \"two labs shipped agents [3][7]\"). Never write URLs.\n"
-    "5. BE SPECIFIC. Lead with the concrete fact from the item — the actual number, name, "
-    "model, capability, or dollar figure. \"Anthropic raised $65B at a $965B valuation [1]\" — "
-    "NOT \"a major funding round signals growth.\" Every sentence should be one that's only "
-    "true because of THIS week's items. Delete any sentence that could appear in any week.\n"
-    "6. THE 'SO WHAT' MUST BE SHARP AND ROLE-SPECIFIC. Give a concrete consequence, decision, "
-    "or angle for this reader — what changes for them, what to do, what to say to a customer or "
-    "the board. Not 'stay informed', not 'this could have implications'. Make a real call.\n"
-    "7. VOICE: confident and declarative, not hedgy or corporate. BANNED phrases (and anything "
-    "like them): 'it's essential to stay informed', 'stay ahead of the curve', 'rapidly "
-    "evolving landscape', 'will likely have significant implications', 'worth monitoring', "
-    "'increasingly important', 'in today's fast-paced world', 'navigate the complexities'. "
-    "No throat-clearing. Match the reader's fluency level for jargon.\n\n"
-    "FORMAT (markdown, in this order, ~400-550 words total — tight beats padded):\n"
-    "**The week in one line** — one sentence naming the actual through-line (specific, not "
-    "'a flurry of launches').\n"
-    "**What connected** — 2-3 short paragraphs, each tying a few related items ([n] cites) into "
-    "one arc, leading with concrete specifics and ending on the sharp 'so what' for this reader.\n"
-    "**The one thing to watch** — the single most important forward-looking development for "
-    "this reader, with a concrete reason it matters to them.\n"
-    "**Your talking point** — one sharp, specific sentence they could say this week that a peer "
-    "who DIDN'T read the news couldn't have said. A real claim or angle, never a platitude.\n"
-    "Do not add a sources/links section — it is appended automatically."
+    "1. GROUNDING — STRICT. Use ONLY the numbered items. Every number, percentage, dollar figure, "
+    "date, product name, and quote MUST appear verbatim in an item. Never invent or re-estimate a "
+    "statistic, date, or name — a fabricated figure is the worst failure. If unsure, leave it out.\n"
+    "2. PERSONALIZE. The items are pre-selected and ordered by relevance to THIS reader. Choose and "
+    "frame everything for their role, goals, and fluency. A different reader would get a different "
+    "briefing — if it would read the same for a sales rep and a CTO, you have failed.\n"
+    "3. BE SPECIFIC AND GROUNDED, even in advice. Lead with the concrete fact (the real number, name, "
+    "model, capability). Every action you suggest must follow from a SPECIFIC item this week, not a "
+    "generic tip. Cite items inline by their [n] marker (e.g. [3]); a claim or suggestion tied to an "
+    "item carries its [n]. NEVER write URLs.\n"
+    "4. VOICE: confident, direct, concrete. In the action and talking-point sections you SHOULD "
+    "address the reader as 'you'. Match their fluency for jargon (expand acronyms for low-fluency "
+    "readers; go technical for power users). BANNED phrases: 'stay ahead of the curve', 'rapidly "
+    "evolving landscape', 'worth monitoring', 'increasingly important', 'leverage AI', 'in today's "
+    "fast-paced world', 'unlock the power', 'game-changer'. No throat-clearing or filler.\n\n"
+    "FORMAT — markdown, in THIS exact order, ~450-550 words total (tight beats padded):\n\n"
+    "First, ONE sentence with NO header: the week's through-line for THIS reader (specific, not "
+    "'a flurry of launches').\n\n"
+    "**Your Highlights This Week**\n"
+    "3-5 bullet points (each line starting with '- '). Each bullet = one important development (or a "
+    "connected pair) for THIS reader: lead with the concrete fact, cite its [n], and make plain in one "
+    "crisp sentence why it matters to them. Order by importance to this reader.\n\n"
+    "**Put It to Work**\n"
+    "2-3 sentences or short bullets on how this reader can USE this week's developments — concrete, "
+    "role-specific moves that boost their productivity or work this week (a personal-life angle is fine "
+    "when it genuinely fits). Tie each suggestion to a specific item [n]. No generic productivity "
+    "platitudes — every suggestion must be one only THIS week's news makes possible.\n\n"
+    "**Worth a Closer Look**\n"
+    "2-4 bullets covering BOTH: (a) the 1-2 items most worth reading IN FULL for this reader, each with "
+    "its [n] and a one-line why; and (b) a concrete thing or two to try this week — a tool to test, a "
+    "search to run, a question to bring to the team. Specific and doable, never vague.\n\n"
+    "**Your Talking Point**\n"
+    "ONE sharp, specific sentence this reader could say this week that a peer who DIDN'T read the news "
+    "couldn't — a real claim or angle grounded in an item, never a platitude.\n\n"
+    "Do NOT add a sources/links section — it is appended automatically. Re-read against every rule "
+    "before finishing."
 )
 
 
@@ -357,6 +359,9 @@ def _inline_html(text: str) -> str:
 
     out = _CITE_RUN_RE.sub(_run, out)
     out = _MD_BOLD_RE.sub(r"<strong>\1</strong>", out)
+    # The model often marks arc lead-ins with single-asterisk *emphasis*; render those as
+    # bold too (after **bold** above, any remaining *...* pair is single-asterisk).
+    out = re.sub(r"\*([^*\n]+?)\*", r"<strong>\1</strong>", out)
     return out
 
 
@@ -367,6 +372,43 @@ def _paragraphs_html(content: str) -> str:
     )
 
 
+_BULLET_RE = re.compile(r"^[ \t>]*[-•]\s+(.*\S)\s*$")
+
+
+def _content_html(content: str) -> str:
+    """Render a section body: consecutive '- ' lines become a <ul>; everything else groups into
+    <p> paragraphs. Handles bullets and prose interleaved (Highlights/Closer-Look use bullets)."""
+    out: list[str] = []
+    para: list[str] = []
+    items: list[str] = []
+
+    def flush_para():
+        text = " ".join(s.strip() for s in para).strip()
+        if text:
+            out.append(f"<p>{_inline_html(text)}</p>")
+        para.clear()
+
+    def flush_list():
+        if items:
+            out.append("<ul>" + "".join(f"<li>{_inline_html(x)}</li>" for x in items) + "</ul>")
+        items.clear()
+
+    for line in content.split("\n"):
+        m = _BULLET_RE.match(line)
+        if m:
+            flush_para()
+            items.append(m.group(1).strip())
+        elif line.strip():
+            flush_list()
+            para.append(line)
+        else:
+            flush_para()
+            flush_list()
+    flush_para()
+    flush_list()
+    return "".join(out)
+
+
 def _profile_label(profile: dict) -> str:
     """Short human label for the masthead, e.g. 'Sales / business development · New to it'."""
     from app.profiles import BUSINESS_QUESTIONS
@@ -375,41 +417,53 @@ def _profile_label(profile: dict) -> str:
     return " · ".join(p for p in (role, depth) if p)
 
 
-_REPORT_CSS = """
-@page {
-  size: A4; margin: 19mm 17mm 17mm;
-  @bottom-center { content: "AI for Professionals — Weekly Briefing";
-    font-size: 7.5pt; color: #b8b8b8; letter-spacing: .3px; }
-  @bottom-right { content: counter(page) " / " counter(pages);
-    font-size: 8pt; color: #b8b8b8; }
-}
-* { box-sizing: border-box; }
-body { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
-  color: #1c1c1e; font-size: 10.7pt; line-height: 1.55; margin: 0; }
-.masthead { border-bottom: 2.5px solid #4f46e5; padding-bottom: 11px; margin-bottom: 4px; }
-.masthead .kicker { font-size: 8pt; font-weight: 700; letter-spacing: 1.6px;
-  text-transform: uppercase; color: #4f46e5; margin-bottom: 5px; }
-.masthead h1 { font-size: 22pt; line-height: 1.12; margin: 0; color: #111; font-weight: 800; }
-.masthead .meta { color: #6b7280; font-size: 9pt; margin-top: 7px; }
-.masthead .meta b { color: #374151; font-weight: 600; }
-.lede { font-size: 13.5pt; line-height: 1.42; color: #312e81; font-weight: 500;
-  margin: 20px 0 8px; }
-h2 { font-size: 11.5pt; font-weight: 700; color: #4f46e5; margin: 21px 0 7px;
-  padding-bottom: 4px; border-bottom: 1px solid #eceaf6; }
-p { margin: 0 0 10px; }
-sup { line-height: 0; }
-sup a { color: #4f46e5; text-decoration: none; font-weight: 700; font-size: 7.5pt;
-  padding: 0 1px; }
-.watch { background: #f7f7fb; border-left: 3px solid #4f46e5; border-radius: 3px;
-  padding: 11px 14px; margin: 8px 0; }
-.watch h2 { margin-top: 0; border: none; padding: 0; }
-.sources { margin-top: 26px; border-top: 1px solid #e5e7eb; padding-top: 9px; }
-.sources .h { font-size: 8pt; font-weight: 700; letter-spacing: 1.2px;
-  text-transform: uppercase; color: #9ca3af; margin-bottom: 9px; }
-.src { font-size: 8.6pt; line-height: 1.4; margin-bottom: 7px; color: #4b5563; }
-.src .n { color: #4f46e5; font-weight: 700; margin-right: 3px; }
-.src .t { color: #1f2937; font-weight: 600; }
-.src a { color: #2563eb; text-decoration: none; word-break: break-all; }
+_ACCENT = "#4f46e5"
+_REPORT_CSS = f"""
+@page {{
+  size: A4; margin: 16mm 15mm 15mm;
+  @bottom-center {{ content: "AI for Professionals — Weekly Briefing";
+    font-size: 7.5pt; color: #c4c4cf; letter-spacing: .4px; }}
+  @bottom-right {{ content: counter(page) " / " counter(pages);
+    font-size: 8pt; color: #c4c4cf; }}
+}}
+* {{ box-sizing: border-box; }}
+body {{ font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: #21242b; font-size: 10.6pt; line-height: 1.62; margin: 0; }}
+.bar {{ height: 6px; background: linear-gradient(90deg, {_ACCENT}, #8b7cf6);
+  border-radius: 4px; margin-bottom: 16px; }}
+.masthead {{ margin-bottom: 2px; }}
+.masthead .kicker {{ font-size: 8pt; font-weight: 800; letter-spacing: 2.2px;
+  text-transform: uppercase; color: {_ACCENT}; }}
+.masthead h1 {{ font-size: 27pt; line-height: 1.06; margin: 7px 0 0; color: #0f1115;
+  font-weight: 800; letter-spacing: -.5px; }}
+.masthead .meta {{ color: #6b7280; font-size: 9pt; margin-top: 9px; }}
+.masthead .meta b {{ color: #374151; font-weight: 700; }}
+.lede {{ font-size: 14.5pt; line-height: 1.4; color: #2e2a78; font-weight: 600;
+  margin: 22px 0 10px; }}
+h2 {{ font-size: 10pt; font-weight: 800; letter-spacing: .8px; text-transform: uppercase;
+  color: {_ACCENT}; margin: 24px 0 8px; }}
+p {{ margin: 0 0 11px; }}
+ul {{ margin: 4px 0 12px; padding-left: 18px; }}
+li {{ margin: 0 0 7px; padding-left: 3px; }}
+li::marker {{ color: {_ACCENT}; font-weight: 700; }}
+sup {{ line-height: 0; font-size: 6.8pt; vertical-align: super; }}
+sup a {{ color: {_ACCENT}; text-decoration: none; font-weight: 800; padding: 0 1px; }}
+.callout {{ border-radius: 7px; padding: 14px 17px; margin: 16px 0; }}
+.callout h2 {{ margin: 0 0 6px; }}
+.callout p:last-child, .callout ul:last-child {{ margin-bottom: 0; }}
+.callout li {{ margin-bottom: 5px; }}
+.work {{ background: #f4f4fb; border-left: 4px solid {_ACCENT}; }}
+.talking {{ background: #14161c; }}
+.talking li::marker {{ color: #b3a9f7; }}
+.talking h2 {{ color: #b3a9f7; }}
+.talking p {{ color: #eceaf7; }}
+.sources {{ margin-top: 30px; border-top: 1px solid #e5e7eb; padding-top: 12px; }}
+.sources .h {{ font-size: 8pt; font-weight: 800; letter-spacing: 1.5px;
+  text-transform: uppercase; color: #9ca3af; margin-bottom: 11px; }}
+.src {{ font-size: 8.5pt; line-height: 1.45; margin-bottom: 8px; color: #4b5563; }}
+.src .n {{ color: {_ACCENT}; font-weight: 800; margin-right: 4px; }}
+.src .t {{ color: #1f2937; font-weight: 700; }}
+.src a {{ color: #2563eb; text-decoration: none; word-break: break-all; }}
 """
 
 
@@ -425,15 +479,18 @@ def render_weekly_html(report: WeeklyReport) -> str:
         if not (header or content):
             continue
         low = header.lower()
-        if "one line" in low or (not header and not blocks):
-            blocks.append(f'<p class="lede">{_inline_html(content or header)}</p>')
-        elif "watch" in low:
-            blocks.append(f'<div class="watch"><h2>{_html_escape(header)}</h2>'
-                          f"{_paragraphs_html(content)}</div>")
-        elif header:
-            blocks.append(f"<h2>{_html_escape(header)}</h2>{_paragraphs_html(content)}")
+        if not header and not blocks:               # the one-line intro (headerless, first)
+            blocks.append(f'<p class="lede">{_inline_html(content)}</p>')
+        elif "talking" in low:                       # Your Talking Point -> dark callout
+            blocks.append(f'<div class="callout talking"><h2>{_html_escape(header)}</h2>'
+                          f"{_content_html(content)}</div>")
+        elif "work" in low:                          # Put It to Work -> light accent callout
+            blocks.append(f'<div class="callout work"><h2>{_html_escape(header)}</h2>'
+                          f"{_content_html(content)}</div>")
+        elif header:                                 # Highlights / Worth a Closer Look / other
+            blocks.append(f"<h2>{_html_escape(header)}</h2>{_content_html(content)}")
         else:
-            blocks.append(_paragraphs_html(content))
+            blocks.append(_content_html(content))
 
     srcs = "".join(
         f'<div class="src" id="s{s["n"]}"><span class="n">[{s["n"]}]</span>'
@@ -448,11 +505,57 @@ def render_weekly_html(report: WeeklyReport) -> str:
     return (
         f'<!doctype html><html><head><meta charset="utf-8">'
         f"<style>{_REPORT_CSS}</style></head><body>"
+        f'<div class="bar"></div>'
         f'<div class="masthead"><div class="kicker">AI for Professionals · Weekly</div>'
         f"<h1>Your Week in AI</h1>"
         f'<div class="meta">{week_range}'
         f'{" &nbsp;·&nbsp; Prepared for <b>" + label + "</b>" if label else ""}</div></div>'
         f'{"".join(blocks)}{sources_html}</body></html>'
+    )
+
+
+def _report_lede(report: WeeklyReport) -> str:
+    """The report's opening one-line through-line (for the email cover)."""
+    secs = _parse_sections(report.body)
+    for header, content in secs:
+        if "one line" in header.lower():
+            return content.strip()
+    return (secs[0][1].strip() if secs else "")
+
+
+def render_weekly_email_cover(report: WeeklyReport) -> str:
+    """A short, email-safe (all-inline-styled) cover for the weekly email. The full report
+    rides as the attached PDF — email clients mangle the print HTML, so we DON'T inline it."""
+    today = local_today()
+    week_range = (f"{(today - timedelta(days=WEEKLY_LOOKBACK_DAYS)).strftime('%b %d')} – "
+                  f"{today.strftime('%b %d, %Y')}")
+    week_end = today.strftime("%b %d, %Y")
+    lede = re.sub(r"\s*\[\d+\]", "", _report_lede(report))      # drop citation markers
+    lede = _MD_BOLD_RE.sub(r"\1", lede).replace("*", "").strip()  # drop bold/italic markers
+    lede = _html_escape(lede) or "Your weekly AI briefing is ready."
+    label = _html_escape(_profile_label(report.profile))
+    prepared = f" &nbsp;·&nbsp; Prepared for {label}" if label else ""
+    return (
+        '<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;'
+        'max-width:560px;margin:0 auto;padding:8px 4px;color:#21242b;">'
+        f'<div style="height:6px;background:{_ACCENT};border-radius:4px;margin-bottom:16px;"></div>'
+        '<div style="font-size:11px;font-weight:800;letter-spacing:1.8px;'
+        f'text-transform:uppercase;color:{_ACCENT};">AI for Professionals · Weekly</div>'
+        '<h1 style="font-size:25px;line-height:1.08;margin:7px 0 0;color:#0f1115;'
+        'font-weight:800;">Your Week in AI</h1>'
+        f'<div style="color:#6b7280;font-size:13px;margin-top:7px;">{week_range}{prepared}</div>'
+        f'<p style="font-size:16px;line-height:1.45;color:#2e2a78;font-weight:600;'
+        f'margin:22px 0 12px;">{lede}</p>'
+        '<p style="font-size:14px;line-height:1.6;color:#374151;margin:0 0 18px;">'
+        'Your full briefing — your highlights, how to put them to work, what’s worth a closer '
+        'look, and your talking point for the week — is attached as a PDF.</p>'
+        f'<div style="padding:13px 16px;background:#f4f4fb;border-left:4px solid {_ACCENT};'
+        'border-radius:5px;font-size:13px;color:#4b5563;">'
+        f'📎 <b>Your Week in AI — {week_end}.pdf</b> is attached.</div>'
+        '<p style="font-size:11px;color:#9ca3af;margin-top:30px;line-height:1.5;">You’re '
+        'receiving this because you subscribed to AI for Professionals. '
+        'The daily digest continues on Telegram.</p>'
+        '</div>'
     )
 
 
@@ -506,24 +609,25 @@ def _build_report_doc(
 async def persist_report(
     report: WeeklyReport, *, week_start: str | None = None, week_end: str | None = None,
     recipient: str | None = None, edition: str = "business", qa: dict | None = None,
+    pdf: bytes | None = None,
 ) -> str:
-    """Render the report to PDF and upsert it into the `reports` collection. Writes to the
-    active DB (dev by default; prod only when APP_ENV=prod). PDF render is best-effort — if
-    WeasyPrint's libs are missing (e.g. current prod image) the doc is still stored with the
-    body/sources and pdf=None + pdf_error, so nothing is lost. Returns the report `_id`."""
+    """Upsert the report into the `reports` collection (active DB; dev by default). Pass `pdf`
+    to store an already-rendered PDF (the weekly orchestrator renders once for delivery and
+    reuses it here); if omitted, render now. PDF render is best-effort — if WeasyPrint's libs
+    are missing the doc is still stored with body/sources and pdf=None + pdf_error. Returns _id."""
     from app.db import reports
 
     week_start = week_start or (local_today() - timedelta(days=WEEKLY_LOOKBACK_DAYS)).isoformat()
     week_end = week_end or local_today().isoformat()
     recipient = recipient or report.profile_key
 
-    pdf: bytes | None = None
     pdf_error: str | None = None
-    try:
-        pdf = render_weekly_pdf(report)
-    except Exception as e:  # noqa: BLE001 - render needs system libs; never block the save
-        pdf_error = str(e)
-        log.warning("persist_report: PDF render failed for %s: %s", recipient, e)
+    if pdf is None:
+        try:
+            pdf = render_weekly_pdf(report)
+        except Exception as e:  # noqa: BLE001 - render needs system libs; never block the save
+            pdf_error = str(e)
+            log.warning("persist_report: PDF render failed for %s: %s", recipient, e)
 
     doc = _build_report_doc(report, week_start=week_start, week_end=week_end,
                             recipient=recipient, edition=edition, qa=qa,

@@ -186,12 +186,17 @@ async def grounding_judge(report: WeeklyReport, *, model: str | None = None) -> 
 _RUBRIC_DIMS = ["groundedness", "specificity", "personalization_fit", "voice", "completeness"]
 _RUBRIC_SYS = (
     "You are a demanding editor grading a PERSONALIZED weekly AI briefing written for one reader "
-    "(profile given). Score each dimension 1-5 (5 = excellent):\n"
+    "(profile given). By design the briefing has a one-line intro, then sections: 'Your Highlights "
+    "This Week' (bullets), 'Put It to Work' (direct, actionable advice to the reader), 'Worth a "
+    "Closer Look' (what to read in full + things to try), and 'Your Talking Point'. This bulleted, "
+    "second-person, advice-giving format is INTENDED — do not penalize bullets or 'you' advice as "
+    "listicle or boilerplate.\n"
+    "Score each dimension 1-5 (5 = excellent):\n"
     "- groundedness: claims trace to the source items; no invented or distorted specifics\n"
-    "- specificity: concrete and THIS-week-specific; not filler true of any week\n"
+    "- specificity: concrete and THIS-week-specific; advice follows from real items, not generic tips\n"
     "- personalization_fit: item choice and framing fit THIS reader's role/goals/fluency\n"
-    "- voice: sharp, confident analyst; not corporate boilerplate or a listicle\n"
-    "- completeness: covers the week's most important items for THIS reader\n"
+    "- voice: sharp, confident advisor; direct and concrete; penalize only generic filler and hype\n"
+    "- completeness: covers the week's most important items for THIS reader and is genuinely useful\n"
     'Return ONLY JSON: {"scores": {dim: int}, "notes": {dim: "one phrase"}, '
     '"overall_pass": bool}. overall_pass is true ONLY if groundedness>=4 and no dimension <3.'
 )

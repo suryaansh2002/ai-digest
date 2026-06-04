@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     telegram_chat_id: str | None = None
     telegram_webhook_secret: str | None = None
     api_key: str | None = None
+    # Admin API + dashboard (operator tooling). Falls back to api_key if unset.
+    admin_key: str | None = None
     # Phase 2 web/auth: HMAC secret for magic-link + telegram-bind tokens, in-house SMTP for
     # transactional email (no third-party email API), and the public base URL baked into links.
     # Env/.env only.
@@ -54,6 +56,9 @@ class Settings(BaseSettings):
     # Database used when app_env != "prod". Same Atlas cluster, separate namespace
     # (verified writable), so local development can never mutate the live DB.
     mongo_db_dev: str = "ai_digest_dev"
+    # Billing gate (Telegram-first). OFF for now: completing onboarding is enough to be
+    # entitled (no payment). Flip ON with Stripe (T4) so entitlement also requires paid.active.
+    billing_enabled: bool = False
 
     # --- tuning: config.yaml (defaults here are the fallback if the file omits a key) ---
     groq_model: str = "llama-3.3-70b-versatile"
@@ -63,6 +68,10 @@ class Settings(BaseSettings):
     cron_minute: int = 0
     business_cron_hour: int = 23
     business_cron_minute: int = 30
+    # Weekly personalized report cadence (UTC). Default Mon 00:30 UTC = 08:30 SGT Monday.
+    weekly_cron_day_of_week: str = "mon"
+    weekly_cron_hour: int = 0
+    weekly_cron_minute: int = 30
     lookback_hours: int = 30
     lookback_overrides: list[dict] = []
     top_n: int = 10

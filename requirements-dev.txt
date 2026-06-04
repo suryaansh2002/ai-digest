@@ -3,8 +3,8 @@
 pytest>=8.0
 pytest-asyncio>=0.23
 
-# Weekly-PDF generation (Phase 3). Kept dev-only for now: WeasyPrint needs system
-# libs (pango/cairo/glib). On macOS: `brew install pango` and run with
-# DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib. Before the PDF ships in prod, add
-# weasyprint to requirements.txt AND install the libs in the Render Dockerfile.
-weasyprint>=66
+# Note: weasyprint now ships in requirements.txt and the Dockerfile installs its system libs
+# (pango/cairo/gdk-pixbuf) for prod PDF rendering. For LOCAL rendering you still need the libs:
+#   macOS:   brew install pango  (run with DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib)
+#   Windows: install the GTK3 runtime, or rely on the Dockerized/prod render.
+# Code degrades gracefully when the libs are absent (pdf=None; HTML/email still send).

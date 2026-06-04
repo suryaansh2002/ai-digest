@@ -7,6 +7,7 @@ from apscheduler.triggers.cron import CronTrigger
 from app.config import settings
 from app.pipeline import run_pipeline
 from app.pipeline_business import run_pipeline as run_business_pipeline
+from app.weekly_run import run_weekly_business
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +41,22 @@ def make_scheduler() -> AsyncIOScheduler:
             timezone="UTC",
         ),
         id="daily_digest_business",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
+        replace_existing=True,
+    )
+    # Weekly personalized report — generates per entitled business account (+ admin during the
+    # trial), QA-gates, and delivers PDF by email + Telegram. Admin-only until real paid accounts.
+    scheduler.add_job(
+        run_weekly_business,
+        CronTrigger(
+            day_of_week=settings.weekly_cron_day_of_week,
+            hour=settings.weekly_cron_hour,
+            minute=settings.weekly_cron_minute,
+            timezone="UTC",
+        ),
+        id="weekly_business",
         max_instances=1,
         coalesce=True,
         misfire_grace_time=3600,

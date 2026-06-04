@@ -862,7 +862,9 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     # Deliver FIRST, then persist + mark sent. Marking sent before a failed send
     # would lose these items forever (sent-based dedup never resurfaces them);
     # the accepted tradeoff is a small re-send risk over a silent-loss risk.
-    delivered = await telegram.broadcast_long(md)
+    # Account-based routing (entitled accounts ∪ legacy subscribers during grace) + deep-read buttons.
+    from app.delivery import deliver_daily
+    delivered = await deliver_daily("tech", md, date=today_iso, n_items=len(top))
     if delivered == 0:
         log.error("delivery reached 0 users; NOT marking sent "
                   "(items stay eligible for the next run)")
@@ -1087,6 +1089,48 @@ async def summarise_digest_item(n: int = 1) -> str:
     return await _groq_breakdown(title, source, url, prompt, task="summarise")
 
 
+async def deepread_digest_item(edition: str, date: str, n: int) -> str:
+    """Edition-aware deep-read (the 🔎 button callback): item `n` of the `edition` digest dated
+    `date`. Reads the correct collection pair, then returns a cached breakdown if one exists for
+    that article, otherwise fetches the full article + one LLM call and caches the result so
+    repeat taps (by anyone) are instant and free. The breakdown is NOT personalized."""
+    from app.db import articles_business, deepreads, digests_business
+    digs = digests_business if edition == "business" else digests
+    arts = articles_business if edition == "business" else articles
+    d = await digs.find_one({"_id": date})
+    ids = (d or {}).get("article_ids") or []
+    if not ids:
+        return "<i>That digest is no longer available.</i>"
+    if n < 1 or n > len(ids):
+        return f"<i>Item {n} is out of range — that digest has {len(ids)} items.</i>"
+    aid = ids[n - 1]
+    art = await arts.find_one({"_id": aid})
+    if not art:
+        return "<i>That article is no longer in the database.</i>"
+
+    cached = await deepreads.find_one({"_id": aid})
+    if cached and cached.get("html"):
+        return cached["html"]
+
+    title = art.get("title") or art["url"]
+    source, url = art.get("source", ""), art["url"]
+    body = await _read_body(url, fallback_art=art)
+    if not body:
+        return f"{_header(title, source, url)}\n\n<i>Couldn't read the full article.</i>"
+    prompt = f"{_SUMMARY_PROMPT}TITLE: {title}\nSOURCE: {source}\nARTICLE TEXT:\n{body}"
+    result = await _groq_breakdown(title, source, url, prompt, task="summarise")
+    if "Failed — try again" not in result:   # don't cache a transient LLM failure
+        try:
+            await deepreads.update_one(
+                {"_id": aid},
+                {"$set": {"url": url, "html": result, "created_at": datetime.now(timezone.utc)}},
+                upsert=True,
+            )
+        except Exception as e:
+            log.warning("deepread cache store failed for %s: %s", aid, e)
+    return result
+
+
 _BLOCKED_HINT_DOMAINS = ("medium.com", "towardsdatascience.com", "x.com", "twitter.com")
 
 
@@ -1174,8 +1218,24 @@ async def search_articles(query: str, limit: int = 10) -> str:
     return "\n".join(out).rstrip()
 
 
+async def _ask_retrieve(query: dict, sort: list) -> list[dict]:
+    """Search BOTH editions' archives (tech `articles` + `articles_business`), merge, dedupe by
+    _id, and return the top items by score — so /ask answers across whichever editions exist."""
+    from app.db import articles_business
+    rows: list[dict] = []
+    for coll in (articles, articles_business):
+        rows += [d async for d in coll.find(query).sort(sort).limit(12)]
+    seen: set[str] = set()
+    uniq: list[dict] = []
+    for d in sorted(rows, key=lambda x: (x.get("score") or 0), reverse=True):
+        if d["_id"] not in seen:
+            seen.add(d["_id"])
+            uniq.append(d)
+    return uniq[:15]
+
+
 async def answer_question(question: str) -> str:
-    """RAG over stored articles: retrieve relevant ones, answer with citations."""
+    """RAG over stored articles (both editions): retrieve relevant ones, answer with citations."""
     question = (question or "").strip()
     if not question:
         return "<i>Usage: /ask &lt;your question&gt;</i>"
@@ -1185,18 +1245,10 @@ async def answer_question(question: str) -> str:
     if kws:
         regexes = [{"title": {"$regex": re.escape(k), "$options": "i"}} for k in kws]
         regexes += [{"summary": {"$regex": re.escape(k), "$options": "i"}} for k in kws]
-        cursor = (
-            articles.find({"$or": regexes})
-            .sort([("score", -1), ("fetched_at", -1)])
-            .limit(15)
-        )
-        rows = [d async for d in cursor]
+        rows = await _ask_retrieve({"$or": regexes}, [("score", -1), ("fetched_at", -1)])
     if not rows:
         # Fall back to recent high-scoring items so /ask still has context.
-        cursor = articles.find({"score": {"$ne": None}}).sort(
-            [("fetched_at", -1)]
-        ).limit(15)
-        rows = [d async for d in cursor]
+        rows = await _ask_retrieve({"score": {"$ne": None}}, [("fetched_at", -1)])
     if not rows:
         return "<i>No articles in the database yet to answer from.</i>"
 

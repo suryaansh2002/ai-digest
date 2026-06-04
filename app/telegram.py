@@ -18,14 +18,41 @@ def _default_chat_id() -> str | None:
     return settings.telegram_chat_id
 
 
+async def log_message(
+    chat_id: int | str | None,
+    direction: str,
+    text: str,
+    *,
+    kind: str = "text",
+    message_id: int | None = None,
+) -> None:
+    """Best-effort append to the per-chat transcript (`messages` collection). Never raises —
+    transcript logging must not break a reply or a send."""
+    if chat_id is None:
+        return
+    from app.db import messages
+    try:
+        await messages.insert_one({
+            "chat_id": chat_id,
+            "direction": direction,          # "in" | "out"
+            "kind": kind,                    # "text" | "command" | "callback" | "document"
+            "text": (text or "")[:8000],
+            "message_id": message_id,
+            "ts": datetime.now(timezone.utc),
+        })
+    except Exception as e:
+        log.debug("log_message failed (%s): %s", chat_id, e)
+
+
 async def send(
     text: str,
     chat_id: int | str | None = None,
     parse_mode: str = "HTML",
+    reply_markup: dict | None = None,
 ) -> bool:
-    """Send one message. Returns True only on a confirmed 2xx from Telegram so
-    callers can tell real delivery from failure — the pipeline marks a digest's
-    items `sent` only after delivery actually succeeds (see run_pipeline)."""
+    """Send one message (optionally with an inline keyboard via `reply_markup`). Returns True only
+    on a confirmed 2xx from Telegram so callers can tell real delivery from failure — the pipeline
+    marks a digest's items `sent` only after delivery actually succeeds (see run_pipeline)."""
     if not settings.telegram_bot_token:
         log.info("Telegram not configured; skipping send")
         return False
@@ -34,12 +61,14 @@ async def send(
         log.info("No chat_id to send to; skipping")
         return False
     url = f"{TG_BASE}/bot{settings.telegram_bot_token}/sendMessage"
-    payload = {
+    payload: dict = {
         "chat_id": target,
         "text": text,
         "parse_mode": parse_mode,
         "disable_web_page_preview": True,
     }
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
     try:
         async with httpx.AsyncClient(timeout=20.0) as http:
             r = await http.post(url, json=payload)
@@ -51,6 +80,7 @@ async def send(
                     r.text,
                 )
                 return False
+            await log_message(target, "out", text, kind="text")
             return True
     except Exception as e:
         log.warning("Telegram send to %s error: %s", target, e)
@@ -92,10 +122,41 @@ async def send_document(
                     r.text,
                 )
                 return False
+            await log_message(target, "out", f"[document: {filename}]", kind="document")
             return True
     except Exception as e:
         log.warning("Telegram sendDocument to %s error: %s", target, e)
         return False
+
+
+async def edit_reply_markup(chat_id: int | str, message_id: int, reply_markup: dict) -> None:
+    """Update just the inline keyboard on an existing message (e.g. to show ✓ on a multi-select
+    toggle during onboarding). Best-effort; never raises."""
+    if not settings.telegram_bot_token:
+        return
+    url = f"{TG_BASE}/bot{settings.telegram_bot_token}/editMessageReplyMarkup"
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as http:
+            await http.post(url, json={"chat_id": chat_id, "message_id": message_id,
+                                       "reply_markup": reply_markup})
+    except Exception as e:
+        log.debug("editMessageReplyMarkup failed: %s", e)
+
+
+async def answer_callback_query(callback_query_id: str | None, text: str | None = None) -> None:
+    """Acknowledge an inline-button tap so Telegram clears the button's loading spinner.
+    Best-effort; never raises."""
+    if not settings.telegram_bot_token or not callback_query_id:
+        return
+    url = f"{TG_BASE}/bot{settings.telegram_bot_token}/answerCallbackQuery"
+    payload: dict = {"callback_query_id": callback_query_id}
+    if text:
+        payload["text"] = text
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as http:
+            await http.post(url, json=payload)
+    except Exception as e:
+        log.debug("answerCallbackQuery failed: %s", e)
 
 
 def _split_chunks(text: str) -> list[str]:
@@ -114,16 +175,18 @@ def _split_chunks(text: str) -> list[str]:
     return chunks
 
 
-async def send_long(text: str, chat_id: int | str | None = None) -> bool:
-    """Send a (possibly chunked) message. Returns True only if every chunk was
-    delivered, so a partial failure is reported as a failure."""
+async def send_long(text: str, chat_id: int | str | None = None,
+                    reply_markup: dict | None = None) -> bool:
+    """Send a (possibly chunked) message. Returns True only if every chunk was delivered.
+    An optional inline keyboard is attached to the final chunk (e.g. the daily's deep-read row)."""
     chunks = _split_chunks(text)
     if len(chunks) <= 1:
-        return await send(text, chat_id=chat_id)
+        return await send(text, chat_id=chat_id, reply_markup=reply_markup)
     total = len(chunks)
     ok = True
     for i, chunk in enumerate(chunks, 1):
-        sent_ok = await send(f"<b>({i}/{total})</b>\n{chunk}", chat_id=chat_id)
+        rm = reply_markup if i == total else None   # keyboard on the last chunk only
+        sent_ok = await send(f"<b>({i}/{total})</b>\n{chunk}", chat_id=chat_id, reply_markup=rm)
         ok = ok and sent_ok
     return ok
 
@@ -160,76 +223,48 @@ def _strip_command(text: str) -> str:
 
 HELP_TEXT = (
     "<b>AI Digest Bot</b>\n\n"
-    "Commands:\n"
-    "/start — subscribe to the daily digest\n"
-    "/stop — unsubscribe\n"
+    "/start — get started / your account\n"
     "/today — today's digest\n"
     "/yesterday — yesterday's digest\n"
-    "/summarise [N] — deep-read item N of the latest digest (default 1)\n"
+    "/weekly — your latest weekly report\n"
+    "/ask &lt;question&gt; — ask about recent AI news\n"
+    "/summarise [N] — deep-read item N of the latest digest\n"
     "/summariseurl &lt;url&gt; — deep-read any link\n"
     "/summarisemath [N|url] — explain the maths in a paper/article\n"
-    "/search &lt;keywords&gt; — search past articles\n"
-    "/ask &lt;question&gt; — ask about recent AI news\n"
+    "/preferences — editions &amp; topics\n"
+    "/account — subscription &amp; settings\n"
     "/help — this message"
 )
 
-_ADMIN_HELP_EXTRA = (
-    "\n/run — trigger a fresh pipeline run (admin)"
-    "\n/cost — LLM usage and estimated cost (admin)"
-)
+
+def help_text() -> str:
+    return HELP_TEXT
 
 
-def help_text(is_admin: bool = False) -> str:
-    return HELP_TEXT + _ADMIN_HELP_EXTRA if is_admin else HELP_TEXT
-
-
-# Public command menu shown in Telegram's "/" autocomplete (no admin commands).
+# The "/" autocomplete menu — user commands only (no admin commands; admin lives in the T5
+# dashboard). Deep-read is via inline buttons, so /summarise is intentionally NOT listed.
 PUBLIC_COMMANDS = [
-    ("start", "Subscribe to the daily digest"),
-    ("stop", "Unsubscribe"),
+    ("start", "Get started / your account"),
     ("today", "Today's digest"),
-    ("yesterday", "Yesterday's digest"),
-    ("summarise", "Deep-read item N of the latest digest"),
-    ("summariseurl", "Deep-read any link you paste"),
-    ("summarisemath", "Explain the maths in a paper/article"),
-    ("search", "Search past articles by keyword"),
-    ("ask", "Ask a question about recent AI news"),
-    ("help", "Show available commands"),
-]
-ADMIN_COMMANDS = PUBLIC_COMMANDS + [
-    ("run", "Run the pipeline now (admin)"),
-    ("cost", "LLM usage and estimated cost (admin)"),
+    ("weekly", "Your latest weekly report"),
+    ("ask", "Ask about recent AI news"),
+    ("preferences", "Editions & topics"),
+    ("account", "Subscription & settings"),
+    ("help", "Show commands"),
 ]
 
 
 async def set_my_commands() -> None:
-    """Register the / autocomplete menu. Public list for everyone; the admin
-    chat also sees /run via a chat-scoped override."""
+    """Register the / autocomplete menu (user commands only)."""
     if not settings.telegram_bot_token:
         return
     base = f"{TG_BASE}/bot{settings.telegram_bot_token}/setMyCommands"
-
-    def _payload(pairs):
-        return [{"command": c, "description": d} for c, d in pairs]
-
+    payload = [{"command": c, "description": d} for c, d in PUBLIC_COMMANDS]
     try:
         async with httpx.AsyncClient(timeout=20.0) as http:
-            r = await http.post(base, json={"commands": _payload(PUBLIC_COMMANDS)})
+            r = await http.post(base, json={"commands": payload})
             if r.status_code >= 400:
-                log.warning("setMyCommands (public) failed (%s): %s", r.status_code, r.text)
-            if settings.telegram_chat_id:
-                try:
-                    admin_id = int(settings.telegram_chat_id)
-                except (TypeError, ValueError):
-                    admin_id = None
-                if admin_id is not None:
-                    await http.post(
-                        base,
-                        json={
-                            "commands": _payload(ADMIN_COMMANDS),
-                            "scope": {"type": "chat", "chat_id": admin_id},
-                        },
-                    )
+                log.warning("setMyCommands failed (%s): %s", r.status_code, r.text)
     except Exception as e:
         log.warning("set_my_commands error: %s", e)
 
@@ -263,26 +298,208 @@ def _parse_n_or_url(text: str, default: int = 1) -> str | int:
         return default
 
 
+# --- self-serve management (T3): /account, /preferences, /weekly, /status -----
+_ED = {"tech": "Deep Tech", "business": "AI for Professionals"}
+
+
+def _account_kb(status: str) -> dict:
+    rows = [[{"text": "✏️ Preferences", "callback_data": "acct:prefs"}]]
+    if status == "active":
+        rows.append([{"text": "⏸ Pause", "callback_data": "acct:pause"},
+                     {"text": "❌ Cancel", "callback_data": "acct:cancel"}])
+    else:
+        rows.append([{"text": "▶ Resume", "callback_data": "acct:resume"}])
+    rows.append([{"text": "💳 Billing", "callback_data": "acct:billing"}])
+    return {"inline_keyboard": rows}
+
+
+def _prefs_kb(acct: dict) -> dict:
+    rows = [[{"text": "🗂 Change editions", "callback_data": "pref:editions"}]]
+    for ed in acct.get("editions", []):
+        rows.append([{"text": f"✏️ {_ED.get(ed, ed)} topics", "callback_data": f"pref:retake:{ed}"}])
+    return {"inline_keyboard": rows}
+
+
+async def _need_account(chat_id: int):
+    from app import accounts
+    a = await accounts.get_account(chat_id)
+    if not a:
+        await send("You're not set up yet — send /start to begin.", chat_id=chat_id)
+    return a
+
+
+async def _cmd_account(chat_id: int) -> None:
+    a = await _need_account(chat_id)
+    if not a:
+        return
+    eds = ", ".join(_ED.get(e, e) for e in a.get("editions", [])) or "none"
+    if settings.billing_enabled:
+        bill = "active" if a.get("paid", {}).get("active") else "not active"
+    else:
+        bill = "free (billing not enabled yet)"
+    await send(
+        "<b>Your account</b>\n"
+        f"Status: {a.get('status', '?')}\n"
+        f"Editions: {eds}\n"
+        f"Email: {html.escape(a.get('email') or '—')}\n"
+        f"Billing: {bill}",
+        chat_id=chat_id, reply_markup=_account_kb(a.get("status", "")))
+
+
+async def _cmd_preferences(chat_id: int) -> None:
+    a = await _need_account(chat_id)
+    if not a:
+        return
+    eds = ", ".join(_ED.get(e, e) for e in a.get("editions", [])) or "none"
+    await send(f"<b>Preferences</b>\nEditions: {eds}\n\nWhat would you like to change?",
+               chat_id=chat_id, reply_markup=_prefs_kb(a))
+
+
+async def _cmd_status(chat_id: int) -> None:
+    a = await _need_account(chat_id)
+    if not a:
+        return
+    eds = ", ".join(_ED.get(e, e) for e in a.get("editions", [])) or "none"
+    await send(f"Status: <b>{a.get('status', '?')}</b> · Editions: {eds}", chat_id=chat_id)
+
+
+async def _cmd_weekly(chat_id: int) -> None:
+    from app.db import reports
+    a = await _need_account(chat_id)
+    if not a:
+        return
+    keys = [k for k in (a.get("email"), str(chat_id)) if k]
+    doc = await reports.find_one({"recipient": {"$in": keys}}, sort=[("week_end", -1)])
+    if not doc:
+        await send("No weekly report yet — your first one arrives Monday.", chat_id=chat_id)
+        return
+    pdf = doc.get("pdf")
+    if pdf:
+        await send_document(bytes(pdf), f"ai-weekly-{doc.get('week_end', '')}.pdf",
+                            caption=f"Your weekly briefing — {doc.get('week_end', '')}",
+                            chat_id=chat_id)
+    else:
+        await send("Your latest weekly is being prepared — try again after the next run.",
+                   chat_id=chat_id)
+
+
+async def _handle_account_cb(chat_id: int, data: str) -> None:
+    from app import accounts
+    if data == "acct:prefs":
+        await _cmd_preferences(chat_id)
+    elif data == "acct:pause":
+        await accounts.set_status(chat_id, "paused")
+        await send("⏸ Paused — deliveries stopped. Use /account to resume anytime.", chat_id=chat_id)
+    elif data == "acct:cancel":
+        await accounts.set_status(chat_id, "canceled")
+        await send("❌ Canceled. Re-subscribe anytime with /start.", chat_id=chat_id)
+    elif data == "acct:resume":
+        await accounts.set_status(chat_id, "active")
+        await send("▶ Resumed — deliveries are back on.", chat_id=chat_id)
+    elif data == "acct:billing":
+        await send("Billing isn't enabled yet — you're on the free validation phase.", chat_id=chat_id)
+
+
+async def _handle_pref_cb(chat_id: int, data: str) -> None:
+    from app import onboarding
+    if data == "pref:editions":
+        await onboarding.edit_editions(chat_id)
+    elif data.startswith("pref:retake:"):
+        await onboarding.edit_profile(chat_id, data.split(":", 2)[2])
+
+
+async def _handle_deepread(chat_id: int, data: str) -> None:
+    """🔎 Deep-read button: `read:<edition>:<date>:<idx>` → edition-aware deep-read of that item."""
+    from app.pipeline import deepread_digest_item
+    parts = data.split(":")
+    if len(parts) != 4:
+        return
+    _, edition, date, idx = parts
+    try:
+        n = int(idx)
+    except ValueError:
+        return
+    await send("<i>Reading the article…</i>", chat_id=chat_id)
+    await send_long(await deepread_digest_item(edition, date, n), chat_id=chat_id)
+
+
+async def _latest_digest_ref(chat_id: int):
+    """(edition, date) of the most-recent digest among the chat's editions (default tech for
+    non-account/legacy users); business wins same-day ties. Used by typed /summarise N."""
+    from app import accounts
+    from app.db import digests, digests_business
+    a = await accounts.get_account(chat_id)
+    editions = a.get("editions") if a else None
+    cands = []
+    if not editions or "tech" in editions:
+        d = await digests.find_one({}, sort=[("date", -1)])
+        if d:
+            cands.append(("tech", d))
+    if editions and "business" in editions:
+        d = await digests_business.find_one({}, sort=[("date", -1)])
+        if d:
+            cands.append(("business", d))
+    if not cands:
+        return None
+    edition, d = max(cands, key=lambda x: (x[1]["_id"], 1 if x[0] == "business" else 0))
+    return edition, d["_id"]
+
+
+async def _handle_callback(cq: dict) -> dict:
+    """Handle an inline-button tap (callback_query). T1: log it to the transcript and ACK so the
+    button's spinner clears. The real button semantics (onboarding steps, deep-read) are added in
+    T2/T3, dispatched on the callback `data` prefix (e.g. 'onb:…', 'read:…')."""
+    data = cq.get("data") or ""
+    msg = cq.get("message") or {}
+    chat_id = (msg.get("chat") or {}).get("id")
+    message_id = msg.get("message_id")
+    await log_message(chat_id, "in", data, kind="callback")
+    await answer_callback_query(cq.get("id"))
+    if data.startswith("onb:"):
+        from app import onboarding
+        await onboarding.handle_callback(chat_id, message_id, data)
+    elif data.startswith("acct:"):
+        await _handle_account_cb(chat_id, data)
+    elif data.startswith("pref:"):
+        await _handle_pref_cb(chat_id, data)
+    elif data.startswith("read:"):
+        await _handle_deepread(chat_id, data)
+    return {"ok": True}
+
+
 async def handle_update(update: dict) -> dict:
     from app.db import digests, users
     from app.pipeline import (
         answer_question,
-        run_pipeline,
-        search_articles,
-        summarise_digest_item,
+        deepread_digest_item,
         summarise_math,
         summarise_url,
-        usage_summary,
     )
 
-    msg = update.get("message") or update.get("channel_post") or {}
-    text = (msg.get("text") or "").strip()
-    if not text or not text.startswith("/"):
-        return {"ok": True}
+    # Inline-button taps arrive as callback_query, not message.
+    cq = update.get("callback_query")
+    if cq:
+        return await _handle_callback(cq)
 
+    msg = update.get("message") or update.get("channel_post") or {}
     chat = msg.get("chat") or {}
     sender_id = chat.get("id")
     if sender_id is None:
+        return {"ok": True}
+
+    text = (msg.get("text") or "").strip()
+    # Log ALL inbound messages to the transcript (even non-commands), before the command filter.
+    if text:
+        await log_message(sender_id, "in", text,
+                          kind="command" if text.startswith("/") else "text",
+                          message_id=msg.get("message_id"))
+
+    if not text:
+        return {"ok": True}
+    if not text.startswith("/"):
+        # Mid-onboarding text input (email / code) is consumed by the FSM; otherwise a no-op.
+        from app import onboarding
+        await onboarding.handle_text(sender_id, text)
         return {"ok": True}
 
     from_user = msg.get("from") or {}
@@ -292,28 +509,8 @@ async def handle_update(update: dict) -> dict:
     cmd = _strip_command(text)
 
     if cmd == "/start":
-        await users.update_one(
-            {"_id": sender_id},
-            {
-                "$set": {
-                    "username": username,
-                    "first_name": first_name,
-                    "active": True,
-                },
-                "$setOnInsert": {
-                    "registered_at": datetime.now(timezone.utc),
-                    "admin": False,
-                },
-            },
-            upsert=True,
-        )
-        user = await users.find_one({"_id": sender_id})
-        await send(
-            "You're subscribed. The daily digest arrives at "
-            f"{settings.cron_hour:02d}:{settings.cron_minute:02d} UTC.\n\n"
-            + help_text(bool(user and user.get("admin"))),
-            chat_id=sender_id,
-        )
+        from app import onboarding
+        await onboarding.start(sender_id, username)
     elif cmd == "/stop":
         await users.update_one(
             {"_id": sender_id},
@@ -339,9 +536,13 @@ async def handle_update(update: dict) -> dict:
             await send("<i>No digest for yesterday.</i>", chat_id=sender_id)
     elif cmd in ("/summarise", "/summarize"):
         n = _parse_int_arg(text, default=1)
-        await send("<i>Reading the article…</i>", chat_id=sender_id)
-        result = await summarise_digest_item(n)
-        await send_long(result, chat_id=sender_id)
+        ref = await _latest_digest_ref(sender_id)
+        if not ref:
+            await send("<i>No digest available yet.</i>", chat_id=sender_id)
+        else:
+            await send("<i>Reading the article…</i>", chat_id=sender_id)
+            result = await deepread_digest_item(ref[0], ref[1], n)
+            await send_long(result, chat_id=sender_id)
     elif cmd in ("/summariseurl", "/summarizeurl"):
         url = _command_args(text)
         await send("<i>Reading the article…</i>", chat_id=sender_id)
@@ -352,55 +553,25 @@ async def handle_update(update: dict) -> dict:
         await send("<i>Working through the maths…</i>", chat_id=sender_id)
         result = await summarise_math(target)
         await send_long(result, chat_id=sender_id)
-    elif cmd == "/search":
-        query = _command_args(text)
-        result = await search_articles(query)
-        await send_long(result, chat_id=sender_id)
     elif cmd == "/ask":
         question = _command_args(text)
         await send("<i>Thinking…</i>", chat_id=sender_id)
         result = await answer_question(question)
         await send_long(result, chat_id=sender_id)
-    elif cmd == "/run":
-        user = await users.find_one({"_id": sender_id})
-        if not user or not user.get("admin"):
-            await send("/run is admin-only.", chat_id=sender_id)
-            return {"ok": True}
-        await send("<i>Running pipeline...</i>", chat_id=sender_id)
-        result = await run_pipeline()
-        await send(
-            f"<code>{html.escape(str(result))}</code>",
-            chat_id=sender_id,
-        )
-    elif cmd == "/cost":
-        user = await users.find_one({"_id": sender_id})
-        if not user or not user.get("admin"):
-            await send("/cost is admin-only.", chat_id=sender_id)
-            return {"ok": True}
-        s = await usage_summary(7)
-        lines = [
-            f"<b>LLM usage — last {s['days']}d</b>",
-            f"{s['total_calls']} calls · {s['total_tokens']:,} tokens · "
-            f"est <b>${s['total_cost_usd']:.4f}</b>",
-        ]
-        if s["by_task"]:
-            lines.append("\n<b>By command</b>")
-            for d in s["by_task"]:
-                lines.append(
-                    f"{html.escape(d['_id'])}: {d['calls']} · "
-                    f"{d['tokens']:,} tok · ${d['cost']:.4f}"
-                )
-        if s["by_model"]:
-            lines.append("\n<b>By model</b>")
-            for d in s["by_model"]:
-                lines.append(
-                    f"{html.escape(d['_id'])}: {d['calls']} · "
-                    f"{d['tokens']:,} tok · ${d['cost']:.4f}"
-                )
-        await send("\n".join(lines), chat_id=sender_id)
+    elif cmd == "/account":
+        await _cmd_account(sender_id)
+    elif cmd in ("/preferences", "/settings"):
+        await _cmd_preferences(sender_id)
+    elif cmd == "/weekly":
+        await _cmd_weekly(sender_id)
+    elif cmd == "/status":
+        await _cmd_status(sender_id)
+    elif cmd == "/pause":
+        await _handle_account_cb(sender_id, "acct:pause")
+    elif cmd == "/cancel":
+        await _handle_account_cb(sender_id, "acct:cancel")
     elif cmd == "/help":
-        user = await users.find_one({"_id": sender_id})
-        await send(help_text(bool(user and user.get("admin"))), chat_id=sender_id)
+        await send(help_text(), chat_id=sender_id)
     else:
         await send("Unknown command. Try /help.", chat_id=sender_id)
 
