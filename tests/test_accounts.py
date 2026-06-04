@@ -1,9 +1,11 @@
-"""Hermetic tests for the account model (Phase 2). Pure builders/predicates only — the
-async functions are thin Mongo wrappers tested via integration, not here."""
+"""Hermetic tests for the Telegram-first account model (Phase 2). Pure builders/predicates only —
+the async Mongo wrappers are covered by integration, not here. Accounts are keyed by chat_id;
+entitlement requires `paid` only when `billing_enabled`."""
 from datetime import datetime, timezone
 
 import pytest
 
+from app import accounts as A
 from app.accounts import (
     AccountError,
     editions_to_deliver,
@@ -31,76 +33,73 @@ def test_normalize_email_rejects_garbage(bad):
         normalize_email(bad)
 
 
-# --- new_account_doc ----------------------------------------------------------
-def test_new_account_doc_single_edition():
-    doc = new_account_doc("A@x.com", ["business"], {"business": BIZ}, now=NOW)
-    assert doc["_id"] == "a@x.com" and doc["email"] == "a@x.com"
+# --- new_account_doc (chat_id-keyed) -----------------------------------------
+def test_new_account_doc_keyed_by_chat_id():
+    doc = new_account_doc(12345, now=NOW, editions=["business"],
+                          profiles={"business": BIZ}, email="A@x.com")
+    assert doc["_id"] == 12345 and doc["email"] == "a@x.com"
     assert doc["editions"] == ["business"]
-    assert doc["status"] == "pending_telegram"
-    assert doc["paid"]["active"] is False and doc["telegram_chat_id"] is None
+    assert doc["status"] == "onboarding"
+    assert doc["paid"]["active"] is False and doc["email_verified"] is False
     assert set(doc["profile"]) == {"business"}
     assert doc["created_at"] == NOW
 
 
+def test_new_account_doc_blank_start():
+    # Telegram-first: an account can begin empty and the onboarding FSM fills it in.
+    doc = new_account_doc(9, now=NOW)
+    assert doc["_id"] == 9 and doc["editions"] == [] and doc["profile"] == {}
+    assert doc["email"] is None and doc["status"] == "onboarding"
+
+
 def test_new_account_doc_both_editions_validates_each_profile():
-    doc = new_account_doc("b@x.com", ["tech", "business"],
-                          {"tech": TECH, "business": BIZ}, now=NOW)
+    doc = new_account_doc(7, now=NOW, editions=["tech", "business"],
+                          profiles={"tech": TECH, "business": BIZ})
     assert doc["editions"] == ["tech", "business"]
     assert set(doc["profile"]) == {"tech", "business"}
 
 
-def test_new_account_requires_profile_for_each_edition():
-    with pytest.raises(AccountError):
-        new_account_doc("c@x.com", ["tech", "business"], {"tech": TECH}, now=NOW)  # business missing
-
-
 def test_new_account_rejects_unknown_edition():
     with pytest.raises(AccountError):
-        new_account_doc("d@x.com", ["crypto"], {"crypto": {}}, now=NOW)
-
-
-def test_new_account_requires_at_least_one_edition():
-    with pytest.raises(AccountError):
-        new_account_doc("e@x.com", [], {}, now=NOW)
-
-
-def test_new_account_propagates_invalid_profile():
-    bad_biz = {**BIZ, "role": "wizard"}
-    with pytest.raises(Exception):  # ProfileError subclasses ValueError
-        new_account_doc("f@x.com", ["business"], {"business": bad_biz}, now=NOW)
+        new_account_doc(1, now=NOW, editions=["crypto"], profiles={"crypto": {}})
 
 
 def test_new_account_dedupes_editions():
-    doc = new_account_doc("g@x.com", ["business", "business"], {"business": BIZ}, now=NOW)
+    doc = new_account_doc(1, now=NOW, editions=["business", "business"],
+                          profiles={"business": BIZ})
     assert doc["editions"] == ["business"]
 
 
-# --- entitlement --------------------------------------------------------------
+def test_new_account_propagates_invalid_profile():
+    with pytest.raises(Exception):  # ProfileError subclasses ValueError
+        new_account_doc(1, now=NOW, editions=["business"],
+                        profiles={"business": {**BIZ, "role": "wizard"}})
+
+
+# --- entitlement (billing-aware) ---------------------------------------------
 def _acct(**over):
-    base = {"editions": ["business"], "status": "active",
-            "paid": {"active": True}, "telegram_chat_id": 123}
+    base = {"editions": ["business"], "status": "active", "paid": {"active": True}}
     base.update(over)
     return base
 
 
-def test_is_entitled_true_when_paid_active_and_bound():
+def test_is_entitled_no_billing_ignores_paid(monkeypatch):
+    monkeypatch.setattr(A.settings, "billing_enabled", False)
     assert is_entitled(_acct()) is True
+    assert is_entitled(_acct(paid={"active": False})) is True   # paid not required when billing off
+    assert is_entitled(_acct(status="onboarding")) is False     # but must be active
+    assert is_entitled(None) is False
 
 
-@pytest.mark.parametrize("over", [
-    {"paid": {"active": False}},        # unpaid
-    {"status": "pending_telegram"},     # not active
-    {"telegram_chat_id": None},         # not bound
-    {},                                  # (sanity: base is entitled)
-])
-def test_is_entitled_requires_all_three(over):
-    acct = _acct(**over)
-    expected = bool(acct["paid"]["active"] and acct["status"] == "active"
-                    and acct["telegram_chat_id"])
-    assert is_entitled(acct) is expected
+def test_is_entitled_requires_paid_when_billing_on(monkeypatch):
+    monkeypatch.setattr(A.settings, "billing_enabled", True)
+    assert is_entitled(_acct()) is True
+    assert is_entitled(_acct(paid={"active": False})) is False
+    assert is_entitled(_acct(status="paused")) is False
 
 
-def test_editions_to_deliver_empty_unless_entitled():
+def test_editions_to_deliver(monkeypatch):
+    monkeypatch.setattr(A.settings, "billing_enabled", False)
     assert editions_to_deliver(_acct(editions=["tech", "business"])) == ["tech", "business"]
-    assert editions_to_deliver(_acct(paid={"active": False})) == []
+    assert editions_to_deliver(_acct(status="canceled")) == []
     assert editions_to_deliver(None) == []

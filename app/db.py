@@ -26,10 +26,25 @@ source_health = db["source_health"]
 # BSON binary — reports are tens of KB, far under the 16MB document cap at this scale.
 reports = db["reports"]
 
-# Phase 2 signup accounts (§8). Email-identified (_id = email), separate from the legacy
-# chat_id-keyed `users` collection (bot subscribers, which have no email to migrate).
-# telegram_chat_id is the real delivery key, set via the /start <token> bind.
+# Phase 2 signup accounts (§8). Telegram-first: _id = telegram chat_id (the user is known the
+# moment they open the bot); email is a verified delivery attribute, not the identity. Separate
+# from the legacy chat_id-keyed `users` collection (free bot subscribers).
 accounts = db["accounts"]
+
+# Per-chat onboarding/conversation state (the bot FSM): _id = chat_id, holds the current step +
+# any in-progress draft (chosen editions, partial questionnaire, pending email + code). Keyed by
+# _id, no extra index needed.
+bot_state = db["bot_state"]
+
+# Full per-chat message transcript (inbound + outbound), for the admin dashboard. One doc per
+# message; indexed by (chat_id, ts) for chronological per-chat reads.
+messages = db["messages"]
+
+# Deep-read cache, keyed by article _id: the first tap generates the breakdown (live fetch + one
+# LLM call) and stores it here; everyone after gets the identical cached HTML for free. Shared
+# across editions (article _id derives from the URL). TTL-expired so stale pages refresh.
+deepreads = db["deepreads"]
+DEEPREAD_TTL_DAYS = 14
 
 
 async def init_indexes() -> None:
@@ -47,5 +62,7 @@ async def init_indexes() -> None:
     await reports.create_index("generated_at")
     # accounts: _id is the email (unique by default). Index the Telegram delivery key
     # (sparse — null until bound) for the bot's chat_id -> account lookup.
-    await accounts.create_index("telegram_chat_id", sparse=True)
+    await accounts.create_index("email", sparse=True)
     await accounts.create_index("status")
+    await messages.create_index([("chat_id", 1), ("ts", 1)])
+    await deepreads.create_index("created_at", expireAfterSeconds=DEEPREAD_TTL_DAYS * 86400)

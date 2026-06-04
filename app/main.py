@@ -7,6 +7,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from app.config import settings
 from app.db import articles, digests, init_indexes, users
 from app.pipeline import run_pipeline, usage_summary
+from app.admin_api import router as admin_router
 from app.scheduler import make_scheduler
 from app.telegram import handle_update, set_my_commands
 
@@ -62,8 +63,9 @@ async def lifespan(app: FastAPI):
     await _bootstrap_admin()
     await set_my_commands()
     scheduler.start()
-    log.info("[startup] scheduler running; tech next run %s; business (admin-only) next run %s",
-             _next_run_iso("daily_digest"), _next_run_iso("daily_digest_business"))
+    log.info("[startup] scheduler running; tech %s; business %s; weekly %s",
+             _next_run_iso("daily_digest"), _next_run_iso("daily_digest_business"),
+             _next_run_iso("weekly_business"))
     try:
         yield
     finally:
@@ -71,6 +73,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="AI News Digest", lifespan=lifespan)
+# Admin API + dashboard (operator tooling; ADMIN_KEY-gated). Dashboard at /admin/ui.
+app.include_router(admin_router)
 
 
 def _require_api_key(x_api_key: str | None) -> None:

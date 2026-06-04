@@ -137,27 +137,45 @@ before any Phase 2 work.
 
 ---
 
-## Phase 2 — Productionize signup, web app & billing (AFTER validation)
+## Phase 2 — Telegram-first onboarding & billing (PIVOTED 2026-06-04)
 
-Thinnest real self-serve flow on managed pieces; timebox it.
-- **Auth:** passwordless magic-link (managed provider). No passwords.
-- **Web signup:** email + track + questionnaire (§9) + one optional free-text → store profile (§8).
-- **Telegram bind via `/start <token>`** — the most fragile seam. A bot can't message by `@username` /
-  initiate; it gets `chat_id` only after the user messages it. Order: signup → pay (trial) → questionnaire →
-  connect Telegram → `active`.
-- **Billing (Stripe):** Checkout subscription mode + `trial_period_days` (card required) · Customer Portal ·
-  signature-verified, idempotent webhooks → set `paid`/`status` in Mongo. Never store card data.
-- **Per-user delivery routing:** replace `_send_admins`/broadcast-all; iterate `user.editions` (array, never
-  singular). Daily per edition to `active && paid` users; weekly PDF to email.
-- **Email infra:** in-house SMTP (`app/mailer.py`, stdlib smtplib — no third-party email API).
-- **Admin tooling:** interim Telegram commands now (`/users`, `/user`, `/grant`, `/pending`, `/stats`;
-  `/pending` = paid-but-never-bound = highest value); proper admin area inside the web app later. No standalone
-  dashboard. `setMyCommands` + scopes: curated user subset default; admin chat (`8627097278`) gets the fuller
-  scoped list (a more specific scope replaces, not merges).
-- **Stack:** extend FastAPI (fewest moving parts) unless you want the JS ecosystem.
+**No web app.** The entire user-facing flow runs in the bot (inline keyboards). Identity = Telegram
+`chat_id`; email is a verified delivery attribute. This deletes the web-identity↔Telegram bind seam (the
+riskiest part of the old plan). A small **static marketing landing page** comes later (acquisition only).
+Reuses what's built (accounts/entitlement, mailer, profiles, PR-B delivery+weekly, admin console);
+retires PR-A's web auth/bind (`web_api.py` magic-link/session/signup, `/start <token>`) — never committed.
 
-**Exit:** self-serve signup→pay→questionnaire→bind→correct editions, no manual steps; webhooks auto
-grant/revoke.
+Build order:
+- **T1 — Telegram-first foundation.** Re-key `accounts._id` → `chat_id` (email = field). Add a
+  conversation-state store (`bot_state` collection) and **`callback_query` handling** (inline-button taps)
+  in `telegram.py`/the webhook. **Log the full chat transcript** (inbound at the top of `handle_update`
+  before the command filter; outbound in `send`/`send_long`/`send_document`) to a `messages` collection
+  `{chat_id, direction, kind, text, ts, message_id}` indexed `(chat_id, ts)` — best-effort, never raises.
+  Retire `web_api.py` auth/bind routes.
+- **T2 — In-bot onboarding flow.** `/start` → welcome → pick edition(s) (buttons) → questionnaire per
+  edition (§9 inline keyboards; multi-select + "Done") → capture email → **6-digit code verify** (SMTP via
+  `mailer`; code stored with expiry, e.g. via `tokens.py`) → create account (`pending_telegram` until paid).
+- **T3 — Self-serve management (bot).** `/profile`, `/preferences` (edit editions / re-take a questionnaire),
+  `/pause`, `/cancel`, `/status`.
+- **PR-B — Per-user delivery + weekly** (already built): reconcile to chat_id keying; free tech-subscriber
+  cutover = **3-day grace nudge, manual flip** (footer off until launch). Dockerfile already has WeasyPrint libs.
+- **T4 (last) — Stripe billing via hosted links.** Gated by a `billing_enabled` flag (OFF now → onboarding
+  auto-activates; `is_entitled` skips the `paid` check). When ON: `/subscribe` → Stripe-hosted **Checkout**
+  (`mode=subscription`, `trial_period_days=7`, `client_reference_id=chat_id`, `success_url=t.me/<bot>`) URL;
+  `/billing` → **Customer Portal** URL; `POST /stripe/webhook` (signature-verified, idempotent) mirrors Stripe
+  → `set_paid`/status by chat_id and **the bot pushes the status message** (we own the chat_id). Mirror
+  `checkout.session.completed` / `customer.subscription.updated|deleted` / `invoice.payment_failed`. NOT
+  Telegram-native Payments (recurring only via Stars). Stripe = source of truth; our DB mirrors via webhook.
+- **Admin tooling:** **no admin commands in the bot** — all admin monitoring *and* actions (grant, cancel,
+  trigger a run, usage) live in the **T5 admin API + dashboard** (`ADMIN_KEY`). PR-A's admin Telegram console
+  is retired (`POST /run` + `GET /usage` already exist as HTTP endpoints).
+- **T5 — Admin API + light dashboard (operator tooling, NOT user-facing; after T1).** Read-only JSON gated by
+  `ADMIN_KEY`: `/admin/stats|users|users/{chat_id}|users/{chat_id}/messages|usage|reports`. Optional thin
+  dashboard = one FastAPI-served HTML page on top (no separate stack). Mutations stay in Telegram. Reads the
+  `accounts`/`messages`/`llm_usage`/`reports` collections. Build API first; keep minimal (don't balloon, §11).
+
+**Exit:** a user completes signup → questionnaire → email-verify → pay entirely in Telegram, and starts
+receiving the correct edition(s); subscription changes via Stripe webhooks auto grant/revoke.
 
 ---
 
@@ -174,7 +192,7 @@ instrument the funnel · **measure month-2 retention — the win/lose signal.**
 | Trial | 7 days, card required |
 | Tech weekly at launch? | Business-first |
 | Collapse fork now? | Defer (ship fork) |
-| Web stack | Extend FastAPI |
+| Web stack | **Telegram-first — no web app** (pivot 2026-06-04); static marketing landing later |
 | Both-edition weekly | Two PDFs (MVP), combined later |
 | Pricing | $10 = whole product; `editions` = preference |
 | Cross-edition daily dedup | Accept duplicates now |

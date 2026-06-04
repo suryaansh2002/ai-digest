@@ -1,24 +1,28 @@
-"""Canonical signup account model (Phase 2 / NEXT_STEPS §8).
+"""Canonical signup account model — Telegram-first (Phase 2 / NEXT_STEPS §8).
 
-One account = one paying user, identified by EMAIL (magic-link auth). Distinct from the
-legacy chat_id-keyed `users` collection (bot subscribers with no email). The real delivery
-key, `telegram_chat_id`, is set later via the /start <token> bind — so a fresh account
-starts in `pending_telegram` and only becomes `active` once it's paid AND Telegram-bound.
+One account = one Telegram user, identified by **`chat_id`** (`_id`). The user is known the moment
+they open the bot, so there's no web-identity↔Telegram bind step. Email is a *verified delivery
+attribute* (for the weekly PDF), not the identity. Separate from the legacy chat_id-keyed `users`
+collection (free daily subscribers).
 
-A user may take one OR both editions (`editions` is always an array). Each subscribed
-edition has its own questionnaire answers under `profile[edition]` (§9), validated here so
-the stored profile can never drift from the questionnaire contract.
+A user may take one OR both editions (`editions` is always an array); each subscribed edition has
+its own questionnaire answers under `profile[edition]` (§9), validated here so the stored profile
+can't drift from the questionnaire contract.
 
-Pure builders/predicates (new_account_doc, normalize_email, is_entitled, editions_to_deliver)
+Entitlement (`is_entitled`) gates delivery: status `active`, plus `paid.active` **only when
+`settings.billing_enabled`** (OFF for now → completing onboarding is enough).
+
+Pure builders/predicates (`new_account_doc`, `normalize_email`, `is_entitled`, `editions_to_deliver`)
 are unit-tested; the async functions are thin Mongo wrappers around them.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from app.config import settings
 from app.profiles import EDITIONS, validate_profile
 
-VALID_STATUSES = ("pending_telegram", "active", "paused", "canceled")
+VALID_STATUSES = ("onboarding", "active", "paused", "canceled")
 
 
 class AccountError(ValueError):
@@ -34,8 +38,6 @@ def normalize_email(email: str) -> str:
 
 def _clean_editions(editions) -> list[str]:
     eds = list(editions or [])
-    if not eds:
-        raise AccountError("pick at least one edition")
     bad = [e for e in eds if e not in EDITIONS]
     if bad:
         raise AccountError(f"unknown editions: {bad} (expected {EDITIONS})")
@@ -48,26 +50,25 @@ def _empty_paid() -> dict:
             "stripe_customer_id": None, "stripe_subscription_id": None}
 
 
-def new_account_doc(email: str, editions, profiles: dict, *, now: datetime,
+def new_account_doc(chat_id: int, *, now: datetime, editions=None, profiles: dict | None = None,
+                    email: str | None = None, username: str | None = None,
                     admin: bool = False) -> dict:
-    """Build a new account document (pure; pass `now`). Validates the email, that every
-    selected edition is real and has a questionnaire profile, and each profile against its
-    edition's schema. New accounts start unpaid and `pending_telegram`."""
-    email = normalize_email(email)
+    """Build a fresh account document (pure; pass `now`). New accounts start `onboarding` and
+    unpaid; the onboarding FSM fills in editions, per-edition profiles, and the verified email.
+    Validates editions and any provided per-edition profile against its schema."""
     editions = _clean_editions(editions)
     profiles = profiles or {}
     validated: dict[str, dict] = {}
     for ed in editions:
-        if ed not in profiles or profiles[ed] is None:
-            raise AccountError(f"missing questionnaire answers for edition {ed!r}")
-        validated[ed] = validate_profile(profiles[ed], edition=ed)
+        if ed in profiles and profiles[ed] is not None:
+            validated[ed] = validate_profile(profiles[ed], edition=ed)
     return {
-        "_id": email,
-        "email": email,
-        "telegram_username": None,
-        "telegram_chat_id": None,
+        "_id": int(chat_id),
+        "email": normalize_email(email) if email else None,
+        "email_verified": False,
+        "telegram_username": username,
         "editions": editions,
-        "status": "pending_telegram",
+        "status": "onboarding",
         "paid": _empty_paid(),
         "profile": validated,
         "profile_updated_at": now,
@@ -77,12 +78,13 @@ def new_account_doc(email: str, editions, profiles: dict, *, now: datetime,
 
 
 def is_entitled(account: dict) -> bool:
-    """True if this account should receive paid deliveries: paid, active, and Telegram-bound."""
-    if not account:
+    """True if this account should receive paid deliveries. Requires status `active`; also requires
+    `paid.active` ONLY when billing is enabled (so the no-billing phase delivers to active accounts)."""
+    if not account or account.get("status") != "active":
         return False
-    return bool(account.get("paid", {}).get("active")
-                and account.get("status") == "active"
-                and account.get("telegram_chat_id"))
+    if settings.billing_enabled and not (account.get("paid") or {}).get("active"):
+        return False
+    return True
 
 
 def editions_to_deliver(account: dict) -> list[str]:
@@ -91,86 +93,95 @@ def editions_to_deliver(account: dict) -> list[str]:
 
 
 # --- async Mongo wrappers ----------------------------------------------------
-async def create_or_update_signup(email: str, editions, profiles: dict) -> dict:
-    """Upsert a signup. New email -> create (pending_telegram, unpaid). Existing -> update
-    its editions + profiles (and re-validate), preserving paid/telegram/status. Returns the
-    stored account doc."""
+async def get_account(chat_id: int) -> dict | None:
+    from app.db import accounts
+    return await accounts.find_one({"_id": int(chat_id)})
+
+
+async def get_account_by_email(email: str) -> dict | None:
+    from app.db import accounts
+    return await accounts.find_one({"email": normalize_email(email)})
+
+
+async def ensure_account(chat_id: int, username: str | None = None) -> dict:
+    """Get the account, creating a blank `onboarding` one if absent (called when a user begins the
+    bot flow). Refreshes the username if provided."""
     from app.db import accounts
 
-    now = datetime.now(timezone.utc)
-    fresh = new_account_doc(email, editions, profiles, now=now)
-    existing = await accounts.find_one({"_id": fresh["_id"]})
-    if existing is None:
-        await accounts.insert_one(fresh)
-        return fresh
-    await accounts.update_one(
-        {"_id": fresh["_id"]},
-        {"$set": {"editions": fresh["editions"], "profile": fresh["profile"],
-                  "profile_updated_at": now}},
-    )
-    return await accounts.find_one({"_id": fresh["_id"]})
-
-
-async def get_account(email: str) -> dict | None:
-    from app.db import accounts
-    return await accounts.find_one({"_id": normalize_email(email)})
-
-
-async def get_account_by_chat_id(chat_id: int) -> dict | None:
-    from app.db import accounts
-    return await accounts.find_one({"telegram_chat_id": chat_id})
-
-
-async def bind_telegram(email: str, chat_id: int, username: str | None = None) -> dict | None:
-    """Attach a Telegram chat to an account (the /start <token> handshake). Activates the
-    account if it's paid and was only waiting on the Telegram bind."""
-    from app.db import accounts
-
-    email = normalize_email(email)
-    acct = await accounts.find_one({"_id": email})
+    acct = await accounts.find_one({"_id": int(chat_id)})
     if acct is None:
-        return None
-    updates = {"telegram_chat_id": chat_id, "telegram_username": username}
-    if acct.get("status") == "pending_telegram" and acct.get("paid", {}).get("active"):
-        updates["status"] = "active"
-    await accounts.update_one({"_id": email}, {"$set": updates})
-    return await accounts.find_one({"_id": email})
+        acct = new_account_doc(chat_id, now=datetime.now(timezone.utc), username=username)
+        await accounts.insert_one(acct)
+        return acct
+    if username and acct.get("telegram_username") != username:
+        await accounts.update_one({"_id": int(chat_id)}, {"$set": {"telegram_username": username}})
+    return acct
 
 
-async def set_profile(email: str, edition: str, profile: dict) -> dict | None:
-    """Overwrite one edition's questionnaire answers (preferences page save)."""
+async def set_editions(chat_id: int, editions) -> dict | None:
     from app.db import accounts
+    await accounts.update_one({"_id": int(chat_id)},
+                              {"$set": {"editions": _clean_editions(editions)}})
+    return await get_account(chat_id)
 
+
+async def set_profile(chat_id: int, edition: str, profile: dict) -> dict | None:
+    """Overwrite one edition's questionnaire answers (onboarding step or /preferences edit)."""
+    from app.db import accounts
     validated = validate_profile(profile, edition=edition)
     await accounts.update_one(
-        {"_id": normalize_email(email)},
+        {"_id": int(chat_id)},
         {"$set": {f"profile.{edition}": validated,
                   "profile_updated_at": datetime.now(timezone.utc)}},
     )
-    return await accounts.find_one({"_id": normalize_email(email)})
+    return await get_account(chat_id)
 
 
-async def set_editions(email: str, editions) -> dict | None:
+async def set_email(chat_id: int, email: str) -> dict | None:
+    """Record a (not-yet-verified) delivery email."""
     from app.db import accounts
     await accounts.update_one(
-        {"_id": normalize_email(email)}, {"$set": {"editions": _clean_editions(editions)}})
-    return await accounts.find_one({"_id": normalize_email(email)})
+        {"_id": int(chat_id)},
+        {"$set": {"email": normalize_email(email), "email_verified": False}},
+    )
+    return await get_account(chat_id)
 
 
-async def set_paid(email: str, active: bool, **fields) -> dict | None:
-    """Manual entitlement now; Stripe webhooks will call this later. Flipping to paid+active
-    on a Telegram-bound account moves it to `active`; losing paid moves it to `paused`."""
+async def mark_email_verified(chat_id: int) -> dict | None:
+    from app.db import accounts
+    await accounts.update_one({"_id": int(chat_id)}, {"$set": {"email_verified": True}})
+    return await get_account(chat_id)
+
+
+async def activate(chat_id: int) -> dict | None:
+    """Move an onboarded account to `active` (deliveries begin). While billing is OFF this is the
+    end of onboarding; with billing ON the Stripe webhook calls set_paid which activates."""
+    from app.db import accounts
+    await accounts.update_one({"_id": int(chat_id)}, {"$set": {"status": "active"}})
+    return await get_account(chat_id)
+
+
+async def set_status(chat_id: int, status: str) -> dict | None:
+    from app.db import accounts
+    if status not in VALID_STATUSES:
+        raise AccountError(f"invalid status {status!r}")
+    await accounts.update_one({"_id": int(chat_id)}, {"$set": {"status": status}})
+    return await get_account(chat_id)
+
+
+async def set_paid(chat_id: int, active: bool, **fields) -> dict | None:
+    """Manual entitlement / Stripe-webhook entry point. Flipping to paid on an onboarded account
+    activates it; losing paid pauses an active one."""
     from app.db import accounts
 
-    email = normalize_email(email)
-    acct = await accounts.find_one({"_id": email})
+    acct = await accounts.find_one({"_id": int(chat_id)})
     if acct is None:
         return None
     paid = {**acct.get("paid", _empty_paid()), "active": active, **fields}
     updates = {"paid": paid}
-    if active and acct.get("telegram_chat_id"):
+    if active and acct.get("status") in ("onboarding", "paused"):
         updates["status"] = "active"
     elif not active and acct.get("status") == "active":
         updates["status"] = "paused"
-    await accounts.update_one({"_id": email}, {"$set": updates})
-    return await accounts.find_one({"_id": email})
+    await accounts.update_one({"_id": int(chat_id)}, {"$set": updates})
+    return await get_account(chat_id)
