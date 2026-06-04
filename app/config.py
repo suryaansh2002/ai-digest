@@ -32,6 +32,20 @@ class Settings(BaseSettings):
     telegram_chat_id: str | None = None
     telegram_webhook_secret: str | None = None
     api_key: str | None = None
+    # Phase 2 web/auth: HMAC secret for magic-link + telegram-bind tokens, in-house SMTP for
+    # transactional email (no third-party email API), and the public base URL baked into links.
+    # Env/.env only.
+    auth_secret: str | None = None
+    # In-house email via SMTP (e.g. a mailbox + app password). No custom domain yet — until one
+    # is added, send from whatever the SMTP account allows and set web_base_url to the Vercel URL.
+    smtp_host: str | None = None
+    smtp_port: int = 587                      # 587 STARTTLS (default) or 465 implicit SSL
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_starttls: bool = True
+    email_from: str | None = None             # e.g. "Thout <you@gmail.com>"
+    web_base_url: str | None = None           # the Next.js site (Vercel URL for now)
+    telegram_bot_username: str | None = None  # for the /start deep-link (no leading @)
 
     # --- environment selector: ENV ONLY (deliberately NOT in config.yaml, which
     #     would override env and defeat the switch). Defaults to "dev" so any local

@@ -67,7 +67,65 @@ BUSINESS_QUESTIONS: dict[str, tuple[str, dict[str, str]]] = {
     }),
 }
 
-MAX_GOALS = 2  # Q2 is "pick ≤2"
+# --- Tech / "Deep Tech" questionnaire (NEXT_STEPS §9) -------------------------
+# Captured at signup for the tech edition. (The tech WEEKLY generator is deferred —
+# business-first per §12 — but signup must capture the profile now.)
+TECH_QUESTIONS: dict[str, tuple[str, dict[str, str]]] = {
+    "role": ("single", {
+        "researcher": "Researcher / scientist",
+        "ml_engineer": "ML engineer",
+        "swe": "SWE building with AI",
+        "tech_founder": "Technical founder",
+        "student": "Student / learner",
+        "enthusiast": "Enthusiast",
+    }),
+    "subfields": ("multi", {  # the main lever
+        "llms_nlp": "LLMs / NLP",
+        "vision": "Vision",
+        "rl": "RL",
+        "multimodal": "Multimodal",
+        "agents": "Agents / tool-use",
+        "rag": "RAG / retrieval",
+        "training": "Training & optimization",
+        "interp_safety": "Interpretability / safety",
+        "inference_systems": "Inference / serving / systems",
+        "robotics": "Robotics",
+    }),
+    "depth": ("single", {
+        "high_level": "High-level current",
+        "deep": "Deep technical detail",
+    }),
+    "stack": ("multi", {
+        "pytorch": "PyTorch",
+        "jax": "JAX",
+        "hf": "HF Transformers",
+        "vllm": "vLLM / inference",
+        "langchain": "LangChain / LlamaIndex",
+        "local_models": "local models",
+        "api": "OpenAI / Anthropic APIs",
+    }),
+    "wants": ("multi", {
+        "model_releases": "Model releases",
+        "papers": "Papers / methods",
+        "oss": "OSS tools / repos",
+        "benchmarks": "Benchmarks / evals",
+        "safety": "Safety / alignment",
+        "applied": "Applied engineering",
+    }),
+}
+
+# Questionnaire per edition, and any "pick ≤N" caps on multi-selects (qid -> max).
+QUESTIONS_BY_EDITION: dict[str, dict[str, tuple[str, dict[str, str]]]] = {
+    "business": BUSINESS_QUESTIONS,
+    "tech": TECH_QUESTIONS,
+}
+EDITIONS = tuple(QUESTIONS_BY_EDITION)
+MAX_SELECT: dict[str, dict[str, int]] = {
+    "business": {"goals": 2},  # Q2 "pick ≤2"
+    "tech": {},
+}
+
+MAX_GOALS = 2  # back-compat alias; business Q2 cap (see MAX_SELECT)
 
 # Q4 interest option -> the business pipeline's category tag (pipeline_business.VALID_CATEGORIES).
 CATEGORY_FOR_INTEREST: dict[str, str] = {
@@ -102,13 +160,14 @@ class ProfileError(ValueError):
 
 
 def validate_profile(profile: dict, edition: str = "business") -> dict:
-    """Return a normalized copy of `profile` or raise ProfileError. Enforces option
-    sets, cardinality (single vs multi), the ≤2 goals cap, and that required
-    questions are answered (industry is optional). Unknown keys are rejected so a
-    typo'd field can't silently personalize nothing."""
-    if edition != "business":
-        raise ProfileError(f"only the business edition is supported so far, got {edition!r}")
-    spec = BUSINESS_QUESTIONS
+    """Return a normalized copy of `profile` or raise ProfileError. Enforces the
+    edition's option sets, cardinality (single vs multi), any "pick ≤N" caps
+    (MAX_SELECT), and that required questions are answered (optionals may be absent).
+    Unknown keys are rejected so a typo'd field can't silently personalize nothing."""
+    if edition not in QUESTIONS_BY_EDITION:
+        raise ProfileError(f"unknown edition {edition!r}; expected one of {EDITIONS}")
+    spec = QUESTIONS_BY_EDITION[edition]
+    caps = MAX_SELECT.get(edition, {})
     unknown = set(profile) - set(spec)
     if unknown:
         raise ProfileError(f"unknown profile keys: {sorted(unknown)}")
@@ -132,12 +191,26 @@ def validate_profile(profile: dict, edition: str = "business") -> dict:
             bad = [v for v in vals if v not in options]
             if bad:
                 raise ProfileError(f"{qid!r} has invalid options: {bad}")
-            if qid == "goals" and len(vals) > MAX_GOALS:
-                raise ProfileError(f"goals allows at most {MAX_GOALS}, got {len(vals)}")
+            cap = caps.get(qid)
+            if cap and len(vals) > cap:
+                raise ProfileError(f"{qid!r} allows at most {cap}, got {len(vals)}")
             # de-dupe, preserve order
             seen: set[str] = set()
             out[qid] = [v for v in vals if not (v in seen or seen.add(v))]
     return out
+
+
+def questionnaire(edition: str) -> list[dict]:
+    """Frontend-friendly description of an edition's questionnaire — the signup form
+    renders from this, so the form and validation can never drift apart."""
+    if edition not in QUESTIONS_BY_EDITION:
+        raise ProfileError(f"unknown edition {edition!r}; expected one of {EDITIONS}")
+    caps = MAX_SELECT.get(edition, {})
+    return [
+        {"id": qid, "type": card, "max_select": caps.get(qid),
+         "options": [{"key": k, "label": v} for k, v in options.items()]}
+        for qid, (card, options) in QUESTIONS_BY_EDITION[edition].items()
+    ]
 
 
 def category_weights(profile: dict) -> dict[str, float]:

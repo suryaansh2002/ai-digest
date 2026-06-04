@@ -195,8 +195,9 @@ is validated.** Build the *thinnest real* version using managed/hosted pieces. T
 phase that balloons into months if you build a polished SaaS dashboard.
 
 ### Tasks
-- [ ] **Auth: passwordless magic-link.** Email is already the identity; do not build password auth. Use a
-      managed provider (Supabase Auth / Clerk / framework email auth).
+- [ ] **Auth: passwordless magic-link.** Email is already the identity; do not build password auth.
+      **DECIDED: self-hosted** magic-link (signed tokens in `app/tokens.py`) rather than a managed
+      provider — fewer vendors at this scale.
 - [ ] **Web signup flow:** email + track selection + the structured questionnaire (§9) + the one optional
       free-text field → store the profile (§8).
 - [ ] **Telegram bind via `/start` deep-link token** (critical — see gotcha). Onboarding order:
@@ -212,7 +213,9 @@ phase that balloons into months if you build a polished SaaS dashboard.
       edition's daily to every `active && paid` user with that edition in `user.editions` (a both-user gets
       both dailies); send each subscribed edition's weekly PDF to their email. Iterate `user.editions` —
       never a singular field.
-- [ ] **Email delivery infrastructure** (transactional: Resend / Postmark / SES) for the weekly PDF.
+- [ ] **Email delivery infrastructure.** **DECIDED: in-house SMTP** (`app/mailer.py`, stdlib smtplib —
+      no third-party email API) for magic links + the weekly PDF. A mailbox + app password suffices at
+      validation scale; revisit a transactional provider only if deliverability/volume demands it.
 - [ ] **Profile management page** (authenticated): prefilled multi-selects, overwrite the `profile` doc on save.
 - [ ] **Stack:** minimize the number of stacks. Either extend the existing FastAPI service (Jinja pages +
       Stripe webhooks + managed auth) or run a separate Next.js app sharing the same Mongo. Solo dev →

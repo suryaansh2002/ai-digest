@@ -26,6 +26,11 @@ source_health = db["source_health"]
 # BSON binary — reports are tens of KB, far under the 16MB document cap at this scale.
 reports = db["reports"]
 
+# Phase 2 signup accounts (§8). Email-identified (_id = email), separate from the legacy
+# chat_id-keyed `users` collection (bot subscribers, which have no email to migrate).
+# telegram_chat_id is the real delivery key, set via the /start <token> bind.
+accounts = db["accounts"]
+
 
 async def init_indexes() -> None:
     await articles.create_index("fetched_at")
@@ -40,3 +45,7 @@ async def init_indexes() -> None:
     await digests_business.create_index("date")
     await reports.create_index([("recipient", 1), ("week_end", -1)])
     await reports.create_index("generated_at")
+    # accounts: _id is the email (unique by default). Index the Telegram delivery key
+    # (sparse — null until bound) for the bot's chat_id -> account lookup.
+    await accounts.create_index("telegram_chat_id", sparse=True)
+    await accounts.create_index("status")

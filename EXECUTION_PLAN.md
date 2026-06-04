@@ -149,7 +149,7 @@ Thinnest real self-serve flow on managed pieces; timebox it.
   signature-verified, idempotent webhooks → set `paid`/`status` in Mongo. Never store card data.
 - **Per-user delivery routing:** replace `_send_admins`/broadcast-all; iterate `user.editions` (array, never
   singular). Daily per edition to `active && paid` users; weekly PDF to email.
-- **Email infra:** Resend/Postmark/SES.
+- **Email infra:** in-house SMTP (`app/mailer.py`, stdlib smtplib — no third-party email API).
 - **Admin tooling:** interim Telegram commands now (`/users`, `/user`, `/grant`, `/pending`, `/stats`;
   `/pending` = paid-but-never-bound = highest value); proper admin area inside the web app later. No standalone
   dashboard. `setMyCommands` + scopes: curated user subset default; admin chat (`8627097278`) gets the fuller
@@ -194,9 +194,29 @@ instrument the funnel · **measure month-2 retention — the win/lose signal.**
   - **Files:** `app/config.py`, `app/db.py`, `app/main.py`, `app/scheduler.py`, `app/pipeline.py`,
     `app/pipeline_business.py`, `app/telegram.py`, `app/sources.py`, `render.yaml`, `.env.example`,
     `requirements-dev.txt`, `pytest.ini`, `tests/`, `CLAUDE.md`.
-- **Next:** Phase 3 — weekly personalized PDF (lock the profile schema → generator → QA harness →
-  concierge). Business-first. See §"Phase 3" above.
+- **2026-06-04 — Phase 3 BUILT (admin/self-only) + Mistral recency fix shipped** (commits `a27fefc`,
+  `d82a622` on `main`):
+  - Mistral recency: `fetch_scrape`/`_extract_published` parse the article's "Month D, YYYY" date so
+    scraped sources are recency-gated (fixed the back-catalogue flood); business lab lookback → 7 days.
+  - Phase 3 weekly: `app/profiles.py` (schema + 6 synthetic profiles + `category_weights`),
+    `app/weekly.py` (collect → select top-N per reader → `generate_weekly` (gpt-oss-120b + fallbacks)
+    → WeasyPrint PDF → persistence), `app/weekly_qa.py` (content checks, swap gate, grounding judge,
+    rubric judge, golden set), `reports` collection, `telegram.send_document`.
+  - **Verified:** swap overlap 0.06–0.33; grounding judge adversarially proven; ~$0.001/PDF (~$0.003
+    with QA); admin-only PDF delivery works; prod data untouched (read-only generation).
+- **2026-06-04 — Phase 2 foundation started** (uncommitted at time of writing):
+  - Decisions locked: Next.js (`web/`, hosted on **Vercel**) + FastAPI API · self-hosted magic-link +
+    **in-house SMTP** (no third-party email API) · **no custom domain yet** (`WEB_BASE_URL` = Vercel
+    URL) · billing last · $10/mo both editions, 7-day trial.
+  - Built (stack-independent): tech questionnaire schema + edition-aware `validate_profile` /
+    `questionnaire`; `app/accounts.py` + `accounts` collection (§8, email-keyed, entitlement gating);
+    `app/tokens.py` (magic-link/bind tokens); `app/mailer.py` (in-house SMTP, HTML + PDF attachments);
+    new config secrets. ~96 tests pass.
+  - **Next:** auth API (magic-link request/verify via SMTP + session) → signup/profile/bind API +
+    `/start <token>` → per-user delivery routing → weekly email → Next.js app → Stripe (last). See
+    [STATUS.md](STATUS.md).
 
 > ⚠️ **Deploy gate before any of this ships:** production must run with `APP_ENV=prod` (baked into
 > `render.yaml`). The scheduler/delivery changes here only take effect on the next Render redeploy, which
-> the user controls.
+> the user controls. **WeasyPrint** must also be added to `requirements.txt` + the Render Dockerfile
+> (pango/cairo/glib) before the weekly PDF can render in prod.

@@ -11,10 +11,12 @@ import pytest
 
 from app.sources import _extract_published
 from app.profiles import (
+    EDITIONS,
     SYNTHETIC_BUSINESS_PROFILES,
     ProfileError,
     category_weights,
     profile_brief,
+    questionnaire,
     validate_profile,
 )
 from app.weekly import (
@@ -100,6 +102,54 @@ def test_multi_select_dedupes_preserving_order():
          "interests": ["launches", "industry", "launches"]}
     out = validate_profile(p)
     assert out["interests"] == ["launches", "industry"]
+
+
+# --- tech edition questionnaire ----------------------------------------------
+def test_editions_include_tech_and_business():
+    assert set(EDITIONS) == {"tech", "business"}
+
+
+def test_valid_tech_profile_validates():
+    p = {"role": "ml_engineer", "subfields": ["llms_nlp", "training"],
+         "depth": "deep", "stack": ["pytorch", "vllm"], "wants": ["papers", "model_releases"]}
+    out = validate_profile(p, edition="tech")
+    assert out["role"] == "ml_engineer" and out["subfields"] == ["llms_nlp", "training"]
+
+
+def test_tech_role_required():
+    p = {"subfields": ["rl"], "depth": "deep", "stack": ["jax"], "wants": ["papers"]}
+    with pytest.raises(ProfileError):
+        validate_profile(p, edition="tech")
+
+
+def test_tech_rejects_invalid_option():
+    p = {"role": "ml_engineer", "subfields": ["quantum_ml"],  # not an option
+         "depth": "deep", "stack": ["pytorch"], "wants": ["papers"]}
+    with pytest.raises(ProfileError):
+        validate_profile(p, edition="tech")
+
+
+def test_tech_has_no_goals_cap_but_business_does():
+    # tech multi-selects are uncapped; business goals are capped at 2
+    tech = {"role": "researcher", "subfields": ["llms_nlp", "vision", "rl", "rag", "agents"],
+            "depth": "deep", "stack": ["pytorch"], "wants": ["papers"]}
+    assert len(validate_profile(tech, edition="tech")["subfields"]) == 5
+
+
+def test_unknown_edition_rejected():
+    with pytest.raises(ProfileError):
+        validate_profile({}, edition="crypto")
+
+
+def test_questionnaire_shape_for_frontend():
+    q = questionnaire("tech")
+    assert [item["id"] for item in q] == ["role", "subfields", "depth", "stack", "wants"]
+    role = q[0]
+    assert role["type"] == "single" and {"key": "researcher",
+                                         "label": "Researcher / scientist"} in role["options"]
+    # business goals carries its ≤2 cap through to the frontend description
+    bq = {item["id"]: item for item in questionnaire("business")}
+    assert bq["goals"]["max_select"] == 2
 
 
 # --- category weighting (the personalization lever) --------------------------
