@@ -170,6 +170,14 @@ async def _run_weekly_business(preview: bool) -> dict:
         try:
             report = await generate_weekly(t.profile, items, profile_key=t.key)
             qa = await judge_report(report)
+            if not qa["passed"]:
+                # QA holds are often a non-deterministic flap — regenerate ONCE and keep the
+                # better result before holding for human review.
+                log.info("[weekly] %s failed QA; regenerating once", t.key)
+                report2 = await generate_weekly(t.profile, items, profile_key=t.key)
+                qa2 = await judge_report(report2)
+                if qa2["passed"]:
+                    report, qa = report2, qa2
             try:
                 pdf = render_weekly_pdf(report)
             except Exception as e:  # noqa: BLE001 - render needs system libs
@@ -178,13 +186,19 @@ async def _run_weekly_business(preview: bool) -> dict:
             # Preview is read-only (safe against prod); real runs persist for audit.
             if not preview:
                 await persist_report(report, week_start=week_start, week_end=week_end,
-                                     recipient=t.key, qa=qa, pdf=pdf)
+                                     recipient=t.key, qa=qa, pdf=pdf,
+                                     recipient_chat_id=t.chat_id, recipient_email=t.email)
             if not qa["passed"]:
                 held += 1
-                await _alert_admin(f"⚠️ Weekly held for review — <b>{t.key}</b>: {_qa_summary(qa)}")
+                await _alert_admin(f"⚠️ Weekly held for review — <b>{t.key}</b>: {_qa_summary(qa)}. "
+                                   "Review/release it from /admin/ui.")
                 continue
             if await _deliver_weekly(t, report, pdf, preview, week_end):
                 sent += 1
+                if not preview:
+                    from app.db import reports
+                    await reports.update_one(
+                        {"_id": f"business:{t.key}:{week_end}"}, {"$set": {"delivered": True}})
             else:
                 failed += 1
         except Exception as e:  # noqa: BLE001 - one bad recipient must not kill the batch
