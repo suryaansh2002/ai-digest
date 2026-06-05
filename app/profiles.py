@@ -68,8 +68,12 @@ BUSINESS_QUESTIONS: dict[str, tuple[str, dict[str, str]]] = {
 }
 
 # --- Tech / "Deep Tech" questionnaire (NEXT_STEPS §9) -------------------------
-# Captured at signup for the tech edition. (The tech WEEKLY generator is deferred —
-# business-first per §12 — but signup must capture the profile now.)
+# Captured at signup for the tech edition. The tech WEEKLY generator is deferred
+# (business-first per §12) and the tech daily is shared/not personalized, so these
+# answers are NOT consumed yet — we collect a small, high-signal set now (role,
+# areas, depth) to seed personalization when the tech weekly ships. The granular
+# levers (stack, want-types) are intentionally deferred until something uses them,
+# to keep tech onboarding short.
 TECH_QUESTIONS: dict[str, tuple[str, dict[str, str]]] = {
     "role": ("single", {
         "researcher": "Researcher / scientist",
@@ -94,23 +98,6 @@ TECH_QUESTIONS: dict[str, tuple[str, dict[str, str]]] = {
     "depth": ("single", {
         "high_level": "High-level current",
         "deep": "Deep technical detail",
-    }),
-    "stack": ("multi", {
-        "pytorch": "PyTorch",
-        "jax": "JAX",
-        "hf": "HF Transformers",
-        "vllm": "vLLM / inference",
-        "langchain": "LangChain / LlamaIndex",
-        "local_models": "local models",
-        "api": "OpenAI / Anthropic APIs",
-    }),
-    "wants": ("multi", {
-        "model_releases": "Model releases",
-        "papers": "Papers / methods",
-        "oss": "OSS tools / repos",
-        "benchmarks": "Benchmarks / evals",
-        "safety": "Safety / alignment",
-        "applied": "Applied engineering",
     }),
 }
 

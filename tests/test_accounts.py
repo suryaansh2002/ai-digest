@@ -18,8 +18,7 @@ NOW = datetime(2026, 6, 4, tzinfo=timezone.utc)
 
 BIZ = {"role": "founder_exec", "goals": ["strategic_calls"], "depth": "comfortable",
        "interests": ["industry", "analysis"], "industry": "finance"}
-TECH = {"role": "ml_engineer", "subfields": ["llms_nlp"], "depth": "deep",
-        "stack": ["pytorch"], "wants": ["papers"]}
+TECH = {"role": "ml_engineer", "subfields": ["llms_nlp"], "depth": "deep"}
 
 
 # --- email --------------------------------------------------------------------

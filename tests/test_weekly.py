@@ -110,21 +110,27 @@ def test_editions_include_tech_and_business():
 
 
 def test_valid_tech_profile_validates():
-    p = {"role": "ml_engineer", "subfields": ["llms_nlp", "training"],
-         "depth": "deep", "stack": ["pytorch", "vllm"], "wants": ["papers", "model_releases"]}
+    p = {"role": "ml_engineer", "subfields": ["llms_nlp", "training"], "depth": "deep"}
     out = validate_profile(p, edition="tech")
     assert out["role"] == "ml_engineer" and out["subfields"] == ["llms_nlp", "training"]
 
 
 def test_tech_role_required():
-    p = {"subfields": ["rl"], "depth": "deep", "stack": ["jax"], "wants": ["papers"]}
+    p = {"subfields": ["rl"], "depth": "deep"}
     with pytest.raises(ProfileError):
         validate_profile(p, edition="tech")
 
 
 def test_tech_rejects_invalid_option():
-    p = {"role": "ml_engineer", "subfields": ["quantum_ml"],  # not an option
-         "depth": "deep", "stack": ["pytorch"], "wants": ["papers"]}
+    p = {"role": "ml_engineer", "subfields": ["quantum_ml"], "depth": "deep"}  # not an option
+    with pytest.raises(ProfileError):
+        validate_profile(p, edition="tech")
+
+
+def test_tech_rejects_deferred_keys():
+    # stack/wants were trimmed from the tech questionnaire — they must now be rejected
+    # as unknown keys, not silently accepted.
+    p = {"role": "researcher", "subfields": ["rl"], "depth": "deep", "stack": ["pytorch"]}
     with pytest.raises(ProfileError):
         validate_profile(p, edition="tech")
 
@@ -132,7 +138,7 @@ def test_tech_rejects_invalid_option():
 def test_tech_has_no_goals_cap_but_business_does():
     # tech multi-selects are uncapped; business goals are capped at 2
     tech = {"role": "researcher", "subfields": ["llms_nlp", "vision", "rl", "rag", "agents"],
-            "depth": "deep", "stack": ["pytorch"], "wants": ["papers"]}
+            "depth": "deep"}
     assert len(validate_profile(tech, edition="tech")["subfields"]) == 5
 
 
@@ -143,7 +149,7 @@ def test_unknown_edition_rejected():
 
 def test_questionnaire_shape_for_frontend():
     q = questionnaire("tech")
-    assert [item["id"] for item in q] == ["role", "subfields", "depth", "stack", "wants"]
+    assert [item["id"] for item in q] == ["role", "subfields", "depth"]
     role = q[0]
     assert role["type"] == "single" and {"key": "researcher",
                                          "label": "Researcher / scientist"} in role["options"]

@@ -37,8 +37,6 @@ _QUESTION_PROMPTS = {
     "interests": "What do you most want? (pick any)",
     "industry": "Your industry? (optional)",
     "subfields": "Which areas? (pick any)",
-    "stack": "Your stack? (pick any)",
-    "wants": "What do you most want? (pick any)",
 }
 
 _WELCOME = (

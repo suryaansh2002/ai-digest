@@ -14,7 +14,7 @@ def test_plan_both_concatenates_editions():
     eds = [ed for ed, _ in plan]
     assert eds[:5] == ["business"] * 5      # business questions first
     assert "tech" in eds
-    assert len(plan) == 10
+    assert len(plan) == 8                    # 5 business + 3 tech
 
 
 def test_question_kb_single_has_option_callbacks_no_done():
