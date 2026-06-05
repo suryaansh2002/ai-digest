@@ -86,18 +86,13 @@ def _editions_kb() -> dict:
 
 
 def _question_kb(q: dict, sel: list[str]) -> dict:
+    """One option per row (full-width) so long labels don't get truncated by Telegram."""
     multi = q["type"] == "multi"
     rows: list[list[dict]] = []
-    row: list[dict] = []
     for o in q["options"]:
         mark = "✅ " if (multi and o["key"] in sel) else ""
         cb = f"onb:tog:{o['key']}" if multi else f"onb:opt:{o['key']}"
-        row.append({"text": mark + o["label"], "callback_data": cb})
-        if len(row) == 2:
-            rows.append(row)
-            row = []
-    if row:
-        rows.append(row)
+        rows.append([{"text": mark + o["label"], "callback_data": cb}])
     footer: list[dict] = []
     if multi:
         footer.append({"text": "✅ Done", "callback_data": "onb:done"})
