@@ -42,8 +42,10 @@ _QUESTION_PROMPTS = {
 }
 
 _WELCOME = (
-    "👋 <b>Welcome to AI for Professionals</b> — a personalized weekly AI briefing built around "
-    "what <i>you</i> care about, plus a daily digest.\n\nLet's set up your profile."
+    "👋 <b>Welcome to AI Digest.</b>\n\n"
+    "AI is moving faster than anyone can keep up with, and most of what's out there is noise — "
+    "staying genuinely informed shouldn't take hours you don't have.\n\n"
+    "Let's set up your profile."
 )
 
 
