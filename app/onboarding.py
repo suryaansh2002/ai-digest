@@ -43,8 +43,10 @@ _QUESTION_PROMPTS = {
 
 _WELCOME = (
     "👋 <b>Welcome to AI Digest.</b>\n\n"
-    "AI is moving faster than anyone can keep up with, and most of what's out there is noise — "
-    "staying genuinely informed shouldn't take hours you don't have.\n\n"
+    "AI is moving faster than anyone can keep up with, and most of it is noise — staying genuinely "
+    "informed shouldn't take hours you don't have.\n\n"
+    "Whether you're <b>deep in the field</b> (an AI researcher, engineer, or practitioner) or a "
+    "<b>busy professional or executive</b> who just needs to stay ahead, we'll tune it to you.\n\n"
     "Let's set up your profile."
 )
 
