@@ -335,14 +335,23 @@ async def _send_code(chat_id: int, email: str) -> None:
     code = f"{random.randint(0, 999999):06d}"
     await _set(chat_id, step="code", email=email, code=code, code_exp=_now() + CODE_TTL)
     log.info("[onboarding] verification code for %s (%s): %s", chat_id, email, code)  # dev visibility
-    await send_email(
+    sent = await send_email(
         email, "Your AI Digest verification code",
         f"<p>Your verification code is <b style='font-size:20px'>{code}</b></p>"
         f"<p>It's valid for 10 minutes.</p>",
         text=f"Your AI Digest code is {code} (valid 10 minutes).",
     )
-    await telegram.send(f"📧 I've emailed a 6-digit code to <b>{html.escape(email)}</b>. "
-                        "Enter it here to verify.", chat_id=chat_id)
+    if sent:
+        await telegram.send(f"📧 I've emailed a 6-digit code to <b>{html.escape(email)}</b>. "
+                            "Enter it here to verify.", chat_id=chat_id)
+    else:
+        # Don't claim success when the mail never went out (e.g. SMTP unconfigured on the host).
+        log.warning("[onboarding] verification email to %s failed to send (SMTP)", email)
+        await telegram.send(
+            "⚠️ I couldn't send the verification email just now. Please double-check the address "
+            "and send /start to try again. If it keeps failing, the mail service may be down.",
+            chat_id=chat_id,
+        )
 
 
 async def _finalize(chat_id: int, st: dict) -> None:
