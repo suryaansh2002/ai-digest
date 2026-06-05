@@ -572,6 +572,7 @@ def _build_report_doc(
     report: WeeklyReport, *, week_start: str, week_end: str, recipient: str,
     edition: str = "business", qa: dict | None = None,
     pdf: bytes | None = None, pdf_error: str | None = None,
+    recipient_chat_id: int | None = None, recipient_email: str | None = None,
 ) -> dict:
     """Build the `reports` document for a generated weekly (pure — no DB, no clock, so it's
     unit-testable). `_id` is "<edition>:<recipient>:<week_end>" so re-generating upserts.
@@ -581,7 +582,10 @@ def _build_report_doc(
     doc = {
         "_id": f"{edition}:{recipient}:{week_end}",
         "edition": edition,
-        "recipient": recipient,        # synthetic profile_key now; real user id/chat later
+        "recipient": recipient,        # account email (or "admin"/profile_key for tests)
+        "recipient_chat_id": recipient_chat_id,   # for force-send from the dashboard
+        "recipient_email": recipient_email,
+        "delivered": False,
         "profile_key": report.profile_key,
         "profile": report.profile,     # the questionnaire answers used
         "week_start": week_start,
@@ -609,7 +613,8 @@ def _build_report_doc(
 async def persist_report(
     report: WeeklyReport, *, week_start: str | None = None, week_end: str | None = None,
     recipient: str | None = None, edition: str = "business", qa: dict | None = None,
-    pdf: bytes | None = None,
+    pdf: bytes | None = None, recipient_chat_id: int | None = None,
+    recipient_email: str | None = None,
 ) -> str:
     """Upsert the report into the `reports` collection (active DB; dev by default). Pass `pdf`
     to store an already-rendered PDF (the weekly orchestrator renders once for delivery and
@@ -631,7 +636,8 @@ async def persist_report(
 
     doc = _build_report_doc(report, week_start=week_start, week_end=week_end,
                             recipient=recipient, edition=edition, qa=qa,
-                            pdf=pdf, pdf_error=pdf_error)
+                            pdf=pdf, pdf_error=pdf_error,
+                            recipient_chat_id=recipient_chat_id, recipient_email=recipient_email)
     doc["generated_at"] = datetime.now(timezone.utc)
     await reports.update_one({"_id": doc["_id"]}, {"$set": doc}, upsert=True)
     log.info("persisted weekly report %s (pdf=%dB)", doc["_id"], doc["pdf_size"])

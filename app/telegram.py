@@ -445,6 +445,38 @@ async def _latest_digest_ref(chat_id: int):
     return edition, d["_id"]
 
 
+async def _send_digest(chat_id: int, edition: str, date: str, doc: dict) -> None:
+    """Send a stored digest's markdown with the 🔎 deep-read keyboard attached (so /today and
+    /yesterday carry the same buttons as the live morning delivery)."""
+    from app.delivery import _deepread_kb
+    kb = _deepread_kb(edition, date, len(doc.get("article_ids", [])))
+    await send_long(doc["markdown"], chat_id=chat_id, reply_markup=kb)
+
+
+async def _user_editions(chat_id: int) -> list[str]:
+    """Editions this chat should see: its account's editions, or tech for legacy/no-account users."""
+    from app import accounts
+    a = await accounts.get_account(chat_id)
+    return (a.get("editions") if a else None) or ["tech"]
+
+
+async def _send_digests_for(chat_id: int, date: str, *, label: str) -> None:
+    """Send the digest(s) for `date` for each edition the chat subscribes to — a both-user gets
+    two messages (Deep Tech then AI for Professionals), each with its own deep-read keyboard."""
+    from app.db import digests, digests_business
+    eds = await _user_editions(chat_id)
+    ordered = [e for e in ("tech", "business") if e in eds]   # stable display order
+    sent_any = False
+    for ed in ordered:
+        coll = digests_business if ed == "business" else digests
+        doc = await coll.find_one({"_id": date})
+        if doc and doc.get("markdown"):
+            await _send_digest(chat_id, ed, date, doc)
+            sent_any = True
+    if not sent_any:
+        await send(f"<i>No digest {label}.</i>", chat_id=chat_id)
+
+
 async def _handle_callback(cq: dict) -> dict:
     """Handle an inline-button tap (callback_query). T1: log it to the transcript and ACK so the
     button's spinner clears. The real button semantics (onboarding steps, deep-read) are added in
@@ -521,19 +553,10 @@ async def handle_update(update: dict) -> dict:
             chat_id=sender_id,
         )
     elif cmd == "/today":
-        iso = local_today().isoformat()
-        doc = await digests.find_one({"_id": iso})
-        if doc and doc.get("markdown"):
-            await send_long(doc["markdown"], chat_id=sender_id)
-        else:
-            await send("<i>No digest yet today.</i>", chat_id=sender_id)
+        await _send_digests_for(sender_id, local_today().isoformat(), label="yet today")
     elif cmd == "/yesterday":
         iso = (local_today() - timedelta(days=1)).isoformat()
-        doc = await digests.find_one({"_id": iso})
-        if doc and doc.get("markdown"):
-            await send_long(doc["markdown"], chat_id=sender_id)
-        else:
-            await send("<i>No digest for yesterday.</i>", chat_id=sender_id)
+        await _send_digests_for(sender_id, iso, label="for yesterday")
     elif cmd in ("/summarise", "/summarize"):
         n = _parse_int_arg(text, default=1)
         ref = await _latest_digest_ref(sender_id)
