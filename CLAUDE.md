@@ -10,10 +10,11 @@ snapshot of what's built and what's next, see [STATUS.md](STATUS.md). This file 
 A self-hosted FastAPI service (the "AI News Digest"): fetch AI/ML news → score with Groq →
 rank/dedupe → store in MongoDB → deliver to Telegram. Plus an HTTP API and an interactive
 Telegram bot. Two daily editions today: a shared **deep-tech** digest (broadcasts to all) and
-an **AI for Professionals** ("business") edition (admin-only, on cron). On top of the dailies
-we're building the paid product: a **weekly personalized PDF report** (Phase 3 — built,
-admin/self-only) and a **signup/web flow** (Phase 2 — foundation in progress). The build order
-is `0 → 1 → 3 → 2 → 4`; see Next Steps.md / EXECUTION_PLAN.md.
+an **AI for Professionals** ("business") edition (admin-only, on cron). On top of the dailies is
+the paid product: a **weekly personalized PDF report** (Phase 3 — built, admin/self-only) and a
+**Telegram-first signup + admin dashboard** (Phase 2 — onboarding/delivery-routing/dashboard built;
+**manual Wise/PayNow billing is planned** — see [PAYMENTS.md](PAYMENTS.md)). The build order is
+`0 → 1 → 3 → 2 → 4`; see Next Steps.md / EXECUTION_PLAN.md / STATUS.md.
 
 ## ⚠️ Critical: the MongoDB cluster is SHARED with production
 `.env`'s `MONGO_URL` points at the **same Atlas cluster the deployed Render service uses.** The
@@ -57,9 +58,11 @@ it to "test".)
 
 ## Config model
 - **Secrets → `.env`** (gitignored): `GROQ_API_KEY`, `MONGO_URL`, `TELEGRAM_*`, `API_KEY`. Phase 2
-  adds `AUTH_SECRET` (token signing), in-house SMTP (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/
-  `SMTP_PASSWORD`/`SMTP_STARTTLS`, `EMAIL_FROM`), `WEB_BASE_URL`, `TELEGRAM_BOT_USERNAME` (all
-  env-only; see `app/config.py`).
+  adds `ADMIN_KEY` (admin API/dashboard; falls back to `API_KEY`), in-house SMTP
+  (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASSWORD`/`SMTP_STARTTLS`, `EMAIL_FROM`) for the 6-digit
+  onboarding code + weekly PDF, and `AUTH_SECRET` (token signing). **Planned (billing):**
+  `PAYNOW_ID`, `WISE_LINK`, `COMP_CHAT_IDS` (see [PAYMENTS.md](PAYMENTS.md)). All env-only; see
+  `app/config.py`.
 - **Tuning → `config.yaml`** (committed): models, cron, thresholds, scoring weights, recency
   overrides, source penalties. **`config.yaml` overrides env** (passed as init kwargs in
   `app/config.py`). Add new tuning as a `Settings` field + a `config.yaml` entry.
@@ -163,28 +166,38 @@ items (NOT a recap of the dailies). Business-first; the tech weekly is deferred.
   `settings.telegram_chat_id`. Never broadcast. Local throwaway helper: `send_weekly_pdfs_test.py`
   (gitignored).
 
-## Phase 2: signup, accounts, auth (foundation in progress)
-Building the paid signup/web flow. **Locked decisions:** separate **Next.js** frontend (in `web/`,
-hosted on **Vercel**) + FastAPI JSON API; **self-hosted magic-link + in-house SMTP** email (no
-third-party email API); **no custom domain yet** (`WEB_BASE_URL` = the Vercel URL until one is
-added); **billing last** (manual `paid` flag until Stripe); **$10/mo, both editions included**
-(editions = a delivery preference), 7-day trial card-required. Built so far (all stack-independent,
-unit-tested):
-- **`app/accounts.py`** + **`accounts` collection** — the §8 canonical user, **email-keyed**
-  (`_id = email`). Separate from the legacy chat_id-keyed `users` (bot subscribers have no email to
-  migrate). Fields: `editions[]`, `status` (`pending_telegram|active|paused|canceled`), `paid{}`,
-  `profile{tech,business}`, `telegram_chat_id` (the real delivery key, set via `/start <token>`).
-  `is_entitled` = paid + active + Telegram-bound; `editions_to_deliver` gates delivery.
-- **`app/tokens.py`** — stdlib HMAC signed/expiring tokens for magic-link login (`LOGIN`, 30 min)
-  and the Telegram bind handshake (`TG_BIND`, 24 h). Stateless; secret = `settings.auth_secret`.
-- **`app/mailer.py`** — in-house SMTP sender (stdlib `smtplib` in a worker thread; STARTTLS or
-  implicit-SSL by port). `send_email(to, subject, html, attachments=…)`; returns False (not raise)
-  if SMTP is unconfigured, so auth can fall back to logging the magic link in dev. PDF attachments
-  supported (weekly delivery).
-- **New config secrets** (env/.env only): `auth_secret`; SMTP (`smtp_host`/`smtp_port`/`smtp_user`/
-  `smtp_password`/`smtp_starttls`, `email_from`); `web_base_url`; `telegram_bot_username`.
-- **Open product decision (deferred to the delivery-routing step):** the cutover for existing FREE
-  tech-digest subscribers once per-user paid routing goes live (hard cutover vs grace-period nudge).
+## Phase 2: Telegram-first signup, accounts, dashboard (built); billing (planned)
+**PIVOTED 2026-06-04 → Telegram-first** (an earlier plan of a separate Next.js web app + magic-link
+email auth was retired *before* it shipped — ignore any lingering web-auth references). The whole
+user flow — signup, questionnaire, preferences, (later) billing — runs **through the bot**. Identity
+is the Telegram **`chat_id`**; email is a verified *delivery attribute*, not the login. No web app,
+no magic-link, no passwords. (`app/tokens.py` survives, repurposed for the email-verification code.)
+**$10/mo (charged SGD 10), both editions included** (editions = a delivery preference).
+
+- **`app/accounts.py`** + **`accounts` collection** — canonical user, **keyed by `chat_id`** (`_id`).
+  Fields: `editions[]`, `status` (`onboarding|pending_payment|active|paused|canceled`), `paid{}`,
+  `profile{tech,business}`, `email`/`email_verified`, `comp`/`comp_note` (bypass billing — friends),
+  `disabled` (banned), `admin`. **`is_entitled`** = not `disabled` · `active` · (`paid.active` **or**
+  `comp`) **only when `billing_enabled()`** is ON; `editions_to_deliver` gates delivery. Separate from
+  the legacy chat_id-keyed `users` collection (free daily subscribers, no account).
+- **`app/onboarding.py`** — in-bot FSM over `bot_state`: `/start` (state-aware) → pick edition(s) →
+  questionnaire (inline keyboards) → email → **6-digit code verify** (SMTP) → activate. Resumes on drop-off.
+- **`app/delivery.py`** (`deliver_daily`) — per-account daily routing; both pipelines call it (replaced
+  broadcast-all + admin-only). **`app/weekly_run.py`** — weekly orchestrator on cron (collect → select →
+  generate → QA gate → PDF → email + Telegram → persist). `app/mailer.py` = in-house SMTP (HTML + PDF).
+- **`app/runtime_flags.py`** + **`app_settings` collection** — **live `billing_enabled` toggle** (no
+  redeploy); `billing_enabled()` is what `is_entitled` reads. OFF now → finishing onboarding = active,
+  free. ON → also needs `paid.active`/`comp`.
+- **`app/admin_api.py`** — `ADMIN_KEY`-gated JSON + a self-contained dashboard at **`/admin/ui`** (set
+  `ADMIN_KEY`, open the URL, paste the key). Metrics (funnel, per-user LLM cost via the `user` field on
+  `llm_usage`, engagement, delivery) + actions (billing toggle, **comp**, pause/resume, **disable/enable**,
+  grant, cancel, run, force-send a held weekly).
+- **Billing — PLANNED, not built:** manual **Wise/PayNow** (push payment → Wise emails you → tap
+  **Activate**). Rides entirely on `billing_enabled` + `set_paid` + `comp`. Full design, the Wise/PayNow
+  research, the `payments` collection, and the build plan are in **[PAYMENTS.md](PAYMENTS.md)**. Stripe is
+  the documented upgrade for cards/international/volume.
+- **Open product decision (delivery-routing cutover):** existing FREE tech subscribers once paid routing
+  goes live — current call: 3-day grace nudge then entitled-only (see STATUS.md).
 
 ## Source reading quirks (on-demand commands)
 - arXiv `abs` → fetched as `/html/` full text (for `/summarisemath` equations).
@@ -203,21 +216,22 @@ is committed in `config.yaml` (no env vars needed for it); only the `sync:false`
 in the Render dashboard.
 
 ## Known gaps / TODO
-- **Tests** (`tests/`, run `.venv/bin/python -m pytest`; ~96 tests): selection math, resilience/retry,
-  the weekly generator/QA, profiles, accounts, tokens, mailer. No CI yet; coverage is intentionally narrow.
-  LLM judges/generation are validated by live admin-only runs, not unit tests. Still verify pipeline
-  changes with the admin-only preview + compile check.
+- **Tests** (`tests/`, run `.venv/bin/python -m pytest`; ~110 tests): selection math, resilience/retry,
+  the weekly generator/QA, profiles, accounts, tokens, mailer, runtime flags. No CI yet; coverage is
+  intentionally narrow. LLM judges/generation + the bot FSM are validated by live admin-only runs, not
+  unit tests. Still verify pipeline changes with the admin-only preview + compile check.
 - The business fork (`pipeline_business.py`) is NOT yet collapsed into an editions loop (NEXT_STEPS
   §4 / §1.10) — every pipeline fix must still be applied to BOTH files. Deferred until after validation.
 - Scrape-only sources still wanted: Transformer Circuits, vLLM (no clean feed; need the
   Anthropic/Meta-style scraper). Mistral is wired and now **date-gated** (scraper parses the article's
   publish date — see the source quirk above; fixed the back-catalogue flood).
-- The "AI for Professionals" edition runs on cron (23:30 UTC) but delivers **admin-only** (trial).
-  **Per-user delivery routing is the next big Phase 2 step** — see STATUS.md.
-- **Weekly report (Phase 3) is built but admin/self-only and not yet on cron** — scheduling + per-user
-  email delivery are Phase 2.
-- See [STATUS.md](STATUS.md) for the current snapshot, and [EXECUTION_PLAN.md](EXECUTION_PLAN.md) for
-  the full POC→paid roadmap and progress log.
+- **Per-user delivery routing is built** (`app/delivery.py` — both pipelines route by `is_entitled`),
+  and the **weekly is on cron** (`app/weekly_run.py` + `app/scheduler.py`). With `billing_enabled` OFF,
+  finishing onboarding = entitled (free).
+- **The next big Phase 2 step is BILLING** — manual Wise/PayNow (planned, not built). Full plan +
+  research in [PAYMENTS.md](PAYMENTS.md). Flip `billing_enabled` ON only after comping internal users.
+- See [STATUS.md](STATUS.md) for the current snapshot, [PAYMENTS.md](PAYMENTS.md) for billing, and
+  [EXECUTION_PLAN.md](EXECUTION_PLAN.md) for the full POC→paid roadmap and progress log.
 
 ## Working style the user expects
 - Be honest and measure before claiming — when a digest looks wrong, run a diagnostic and show
