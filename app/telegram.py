@@ -420,7 +420,7 @@ async def _handle_deepread(chat_id: int, data: str) -> None:
     except ValueError:
         return
     await send("<i>Reading the article…</i>", chat_id=chat_id)
-    await send_long(await deepread_digest_item(edition, date, n), chat_id=chat_id)
+    await send_long(await deepread_digest_item(edition, date, n, user=chat_id), chat_id=chat_id)
 
 
 async def _latest_digest_ref(chat_id: int):
@@ -477,6 +477,15 @@ async def _send_digests_for(chat_id: int, date: str, *, label: str) -> None:
         await send(f"<i>No digest {label}.</i>", chat_id=chat_id)
 
 
+async def _is_disabled(chat_id) -> bool:
+    """Whether this chat's account is hard-disabled (banned). Cheap _id lookup; None for non-accounts."""
+    if chat_id is None:
+        return False
+    from app import accounts
+    acct = await accounts.get_account(chat_id)
+    return bool(acct and acct.get("disabled"))
+
+
 async def _handle_callback(cq: dict) -> dict:
     """Handle an inline-button tap (callback_query). T1: log it to the transcript and ACK so the
     button's spinner clears. The real button semantics (onboarding steps, deep-read) are added in
@@ -487,6 +496,8 @@ async def _handle_callback(cq: dict) -> dict:
     message_id = msg.get("message_id")
     await log_message(chat_id, "in", data, kind="callback")
     await answer_callback_query(cq.get("id"))
+    if await _is_disabled(chat_id):  # banned accounts can't drive buttons either
+        return {"ok": True}
     if data.startswith("onb:"):
         from app import onboarding
         await onboarding.handle_callback(chat_id, message_id, data)
@@ -526,6 +537,13 @@ async def handle_update(update: dict) -> dict:
                           kind="command" if text.startswith("/") else "text",
                           message_id=msg.get("message_id"))
 
+    # Hard-disabled (banned) accounts: record the attempt above, then refuse to act.
+    if await _is_disabled(sender_id):
+        if text.startswith("/"):
+            await send("Your account has been disabled. Contact support if you think this is a mistake.",
+                       chat_id=sender_id)
+        return {"ok": True}
+
     if not text:
         return {"ok": True}
     if not text.startswith("/"):
@@ -564,22 +582,22 @@ async def handle_update(update: dict) -> dict:
             await send("<i>No digest available yet.</i>", chat_id=sender_id)
         else:
             await send("<i>Reading the article…</i>", chat_id=sender_id)
-            result = await deepread_digest_item(ref[0], ref[1], n)
+            result = await deepread_digest_item(ref[0], ref[1], n, user=sender_id)
             await send_long(result, chat_id=sender_id)
     elif cmd in ("/summariseurl", "/summarizeurl"):
         url = _command_args(text)
         await send("<i>Reading the article…</i>", chat_id=sender_id)
-        result = await summarise_url(url)
+        result = await summarise_url(url, user=sender_id)
         await send_long(result, chat_id=sender_id)
     elif cmd in ("/summarisemath", "/summarizemath"):
         target = _parse_n_or_url(text, default=1)
         await send("<i>Working through the maths…</i>", chat_id=sender_id)
-        result = await summarise_math(target)
+        result = await summarise_math(target, user=sender_id)
         await send_long(result, chat_id=sender_id)
     elif cmd == "/ask":
         question = _command_args(text)
         await send("<i>Thinking…</i>", chat_id=sender_id)
-        result = await answer_question(question)
+        result = await answer_question(question, user=sender_id)
         await send_long(result, chat_id=sender_id)
     elif cmd == "/account":
         await _cmd_account(sender_id)

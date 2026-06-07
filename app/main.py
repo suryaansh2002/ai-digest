@@ -60,6 +60,8 @@ async def lifespan(app: FastAPI):
         "" if settings.is_prod else "  (dev DB; prod is isolated)",
     )
     await init_indexes()
+    from app.runtime_flags import load_flags
+    await load_flags()
     await _bootstrap_admin()
     await set_my_commands()
     scheduler.start()

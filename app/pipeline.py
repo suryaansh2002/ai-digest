@@ -89,7 +89,7 @@ def _est_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
     return round((prompt_tokens / 1e6) * in_rate + (completion_tokens / 1e6) * out_rate, 6)
 
 
-async def _record_usage(task: str, model: str, usage) -> None:
+async def _record_usage(task: str, model: str, usage, user=None) -> None:
     if not usage:
         return
     pt = getattr(usage, "prompt_tokens", 0) or 0
@@ -105,6 +105,9 @@ async def _record_usage(task: str, model: str, usage) -> None:
                 "completion_tokens": ct,
                 "total_tokens": tt,
                 "est_cost_usd": _est_cost(model, pt, ct),
+                # chat_id of the user who triggered this call, for interactive commands
+                # (/ask, /summarise…) — the one unbounded per-user cost. None for system tasks.
+                "user": user,
             }
         )
     except Exception as e:
@@ -142,6 +145,7 @@ async def _chat(
     model: str | None = None,
     response_format: dict | None = None,
     temperature: float = 0.3,
+    user=None,
 ) -> str:
     """Single entry point for all Groq chat calls. Records token usage/cost,
     strips <think> blocks from reasoning models, retries transient failures with
@@ -167,7 +171,7 @@ async def _chat(
         else:
             raise
 
-    await _record_usage(task, primary, getattr(resp, "usage", None))
+    await _record_usage(task, primary, getattr(resp, "usage", None), user=user)
     content = resp.choices[0].message.content or ""
     return _THINK_RE.sub("", content).strip()
 
@@ -1030,11 +1034,13 @@ async def _read_body(url: str, fallback_art: dict | None = None) -> str | None:
 
 
 async def _groq_breakdown(
-    title: str, source: str, url: str, prompt: str, *, task: str, model: str | None = None
+    title: str, source: str, url: str, prompt: str, *, task: str,
+    model: str | None = None, user=None,
 ) -> str:
     try:
         text = await _chat(
-            [{"role": "user", "content": prompt}], task=task, model=model, temperature=0.3
+            [{"role": "user", "content": prompt}], task=task, model=model,
+            temperature=0.3, user=user,
         )
     except Exception as e:
         log.warning("Groq breakdown failed for %s: %s", url, e)
@@ -1074,7 +1080,7 @@ _MATH_PROMPT = (
 )
 
 
-async def summarise_digest_item(n: int = 1) -> str:
+async def summarise_digest_item(n: int = 1, user=None) -> str:
     """Read item N of the latest digest and return a detailed HTML breakdown."""
     target = await _resolve_target(n)
     if isinstance(target, str):
@@ -1086,10 +1092,10 @@ async def summarise_digest_item(n: int = 1) -> str:
         return (f"{_header(title or url, source, url)}\n\n"
                 "<i>Couldn't read the full article and no excerpt is available.</i>")
     prompt = f"{_SUMMARY_PROMPT}TITLE: {title}\nSOURCE: {source}\nARTICLE TEXT:\n{body}"
-    return await _groq_breakdown(title, source, url, prompt, task="summarise")
+    return await _groq_breakdown(title, source, url, prompt, task="summarise", user=user)
 
 
-async def deepread_digest_item(edition: str, date: str, n: int) -> str:
+async def deepread_digest_item(edition: str, date: str, n: int, user=None) -> str:
     """Edition-aware deep-read (the 🔎 button callback): item `n` of the `edition` digest dated
     `date`. Reads the correct collection pair, then returns a cached breakdown if one exists for
     that article, otherwise fetches the full article + one LLM call and caches the result so
@@ -1118,7 +1124,7 @@ async def deepread_digest_item(edition: str, date: str, n: int) -> str:
     if not body:
         return f"{_header(title, source, url)}\n\n<i>Couldn't read the full article.</i>"
     prompt = f"{_SUMMARY_PROMPT}TITLE: {title}\nSOURCE: {source}\nARTICLE TEXT:\n{body}"
-    result = await _groq_breakdown(title, source, url, prompt, task="summarise")
+    result = await _groq_breakdown(title, source, url, prompt, task="summarise", user=user)
     if "Failed — try again" not in result:   # don't cache a transient LLM failure
         try:
             await deepreads.update_one(
@@ -1147,7 +1153,7 @@ def _unreadable_msg(url: str) -> str:
     )
 
 
-async def summarise_url(url: str) -> str:
+async def summarise_url(url: str, user=None) -> str:
     """Deep-read an arbitrary URL and return a detailed HTML breakdown."""
     if not _looks_like_url(url):
         return "<i>That doesn't look like a URL. Usage: /summariseurl https://…</i>"
@@ -1155,10 +1161,10 @@ async def summarise_url(url: str) -> str:
     if not body:
         return _unreadable_msg(url)
     prompt = f"{_SUMMARY_PROMPT}URL: {url}\nARTICLE TEXT:\n{body}"
-    return await _groq_breakdown("", "", url, prompt, task="summariseurl")
+    return await _groq_breakdown("", "", url, prompt, task="summariseurl", user=user)
 
 
-async def summarise_math(arg: str | int) -> str:
+async def summarise_math(arg: str | int, user=None) -> str:
     """Explain the mathematical content of a digest item (by N) or a URL."""
     target = await _resolve_target(arg)
     if isinstance(target, str):
@@ -1170,7 +1176,7 @@ async def summarise_math(arg: str | int) -> str:
         return f"{_header(title or url, source, url)}\n\n<i>Couldn't read that source.</i>"
     prompt = f"{_MATH_PROMPT}TITLE: {title}\nSOURCE: {source}\nTEXT:\n{body}"
     return await _groq_breakdown(
-        title, source, url, prompt, task="summarisemath", model=_reasoning_model()
+        title, source, url, prompt, task="summarisemath", model=_reasoning_model(), user=user
     )
 
 
@@ -1234,7 +1240,7 @@ async def _ask_retrieve(query: dict, sort: list) -> list[dict]:
     return uniq[:15]
 
 
-async def answer_question(question: str) -> str:
+async def answer_question(question: str, user=None) -> str:
     """RAG over stored articles (both editions): retrieve relevant ones, answer with citations."""
     question = (question or "").strip()
     if not question:
@@ -1276,6 +1282,7 @@ async def answer_question(question: str) -> str:
             task="ask",
             model=_reasoning_model(),
             temperature=0.3,
+            user=user,
         )
     except Exception as e:
         log.warning("answer_question Groq call failed: %s", e)

@@ -31,6 +31,10 @@ reports = db["reports"]
 # from the legacy chat_id-keyed `users` collection (free bot subscribers).
 accounts = db["accounts"]
 
+# Admin-toggleable runtime flags (e.g. billing on/off), a single doc _id="global". Lets the
+# dashboard change behaviour live without a redeploy. See app/runtime_flags.py.
+app_settings = db["app_settings"]
+
 # Per-chat onboarding/conversation state (the bot FSM): _id = chat_id, holds the current step +
 # any in-progress draft (chosen editions, partial questionnaire, pending email + code). Keyed by
 # _id, no extra index needed.

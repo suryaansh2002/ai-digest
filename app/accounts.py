@@ -9,8 +9,9 @@ A user may take one OR both editions (`editions` is always an array); each subsc
 its own questionnaire answers under `profile[edition]` (§9), validated here so the stored profile
 can't drift from the questionnaire contract.
 
-Entitlement (`is_entitled`) gates delivery: status `active`, plus `paid.active` **only when
-`settings.billing_enabled`** (OFF for now → completing onboarding is enough).
+Entitlement (`is_entitled`) gates delivery: not `disabled`, status `active`, plus `paid.active`
+**only when billing is enabled** (a live admin toggle — `runtime_flags.billing_enabled()`) UNLESS
+the account is `comp` (an internal/friend account that bypasses billing).
 
 Pure builders/predicates (`new_account_doc`, `normalize_email`, `is_entitled`, `editions_to_deliver`)
 are unit-tested; the async functions are thin Mongo wrappers around them.
@@ -19,8 +20,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.config import settings
 from app.profiles import EDITIONS, validate_profile
+from app.runtime_flags import billing_enabled
 
 VALID_STATUSES = ("onboarding", "active", "paused", "canceled")
 
@@ -70,6 +71,9 @@ def new_account_doc(chat_id: int, *, now: datetime, editions=None, profiles: dic
         "editions": editions,
         "status": "onboarding",
         "paid": _empty_paid(),
+        "comp": False,           # internal/friend account: bypasses billing when enabled
+        "comp_note": None,       # optional label (e.g. "founder friend", "beta")
+        "disabled": False,       # hard-disabled (banned): blocked from the bot + no deliveries
         "profile": validated,
         "profile_updated_at": now,
         "created_at": now,
@@ -78,11 +82,12 @@ def new_account_doc(chat_id: int, *, now: datetime, editions=None, profiles: dic
 
 
 def is_entitled(account: dict) -> bool:
-    """True if this account should receive paid deliveries. Requires status `active`; also requires
-    `paid.active` ONLY when billing is enabled (so the no-billing phase delivers to active accounts)."""
-    if not account or account.get("status") != "active":
+    """True if this account should receive deliveries. Disabled accounts never qualify; otherwise
+    requires status `active`, plus `paid.active` ONLY when billing is enabled — UNLESS the account is
+    `comp` (internal/friend bypass)."""
+    if not account or account.get("disabled") or account.get("status") != "active":
         return False
-    if settings.billing_enabled and not (account.get("paid") or {}).get("active"):
+    if billing_enabled() and not (account.get("paid") or {}).get("active") and not account.get("comp"):
         return False
     return True
 
@@ -184,4 +189,22 @@ async def set_paid(chat_id: int, active: bool, **fields) -> dict | None:
     elif not active and acct.get("status") == "active":
         updates["status"] = "paused"
     await accounts.update_one({"_id": int(chat_id)}, {"$set": updates})
+    return await get_account(chat_id)
+
+
+async def set_comp(chat_id: int, comp: bool, note: str | None = None) -> dict | None:
+    """Mark an account as comp (bypasses billing) or not — for internal/friend accounts."""
+    from app.db import accounts
+    updates: dict = {"comp": bool(comp)}
+    if note is not None:
+        updates["comp_note"] = note or None
+    await accounts.update_one({"_id": int(chat_id)}, {"$set": updates})
+    return await get_account(chat_id)
+
+
+async def set_disabled(chat_id: int, disabled: bool) -> dict | None:
+    """Hard-disable (ban) or re-enable an account. Disabled accounts are blocked from the bot and
+    receive no deliveries (see is_entitled + the telegram guard)."""
+    from app.db import accounts
+    await accounts.update_one({"_id": int(chat_id)}, {"$set": {"disabled": bool(disabled)}})
     return await get_account(chat_id)

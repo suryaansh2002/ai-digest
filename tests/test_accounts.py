@@ -83,7 +83,7 @@ def _acct(**over):
 
 
 def test_is_entitled_no_billing_ignores_paid(monkeypatch):
-    monkeypatch.setattr(A.settings, "billing_enabled", False)
+    monkeypatch.setattr(A, "billing_enabled", lambda: False)
     assert is_entitled(_acct()) is True
     assert is_entitled(_acct(paid={"active": False})) is True   # paid not required when billing off
     assert is_entitled(_acct(status="onboarding")) is False     # but must be active
@@ -91,14 +91,26 @@ def test_is_entitled_no_billing_ignores_paid(monkeypatch):
 
 
 def test_is_entitled_requires_paid_when_billing_on(monkeypatch):
-    monkeypatch.setattr(A.settings, "billing_enabled", True)
+    monkeypatch.setattr(A, "billing_enabled", lambda: True)
     assert is_entitled(_acct()) is True
     assert is_entitled(_acct(paid={"active": False})) is False
     assert is_entitled(_acct(status="paused")) is False
 
 
 def test_editions_to_deliver(monkeypatch):
-    monkeypatch.setattr(A.settings, "billing_enabled", False)
+    monkeypatch.setattr(A, "billing_enabled", lambda: False)
     assert editions_to_deliver(_acct(editions=["tech", "business"])) == ["tech", "business"]
     assert editions_to_deliver(_acct(status="canceled")) == []
     assert editions_to_deliver(None) == []
+
+
+def test_disabled_account_never_entitled(monkeypatch):
+    monkeypatch.setattr(A, "billing_enabled", lambda: False)  # even with billing off
+    assert is_entitled(_acct(disabled=True)) is False
+
+
+def test_comp_bypasses_billing(monkeypatch):
+    monkeypatch.setattr(A, "billing_enabled", lambda: True)   # billing ON
+    assert is_entitled(_acct(paid={"active": False}, comp=True)) is True    # comp bypasses pay
+    assert is_entitled(_acct(paid={"active": False}, comp=False)) is False  # non-comp must pay
+    assert is_entitled(_acct(paid={"active": False}, comp=True, disabled=True)) is False

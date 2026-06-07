@@ -142,14 +142,22 @@ auth/bind (see "Superseded" above).
 - [ ] **(T4, last) Stripe billing** — `/subscribe` → Stripe-hosted Checkout (subscription + 7-day trial,
       `client_reference_id = chat_id`) link; `/billing` → Customer Portal link; `POST /stripe/webhook`
       (signature-verified, idempotent) → `set_paid` by chat_id. Until then, `/grant` is manual entitlement.
-- [ ] **(T5) Admin API + light dashboard (operator tooling — NOT user-facing).** Read-only JSON on FastAPI,
-      gated by an `ADMIN_KEY` header: `/admin/stats`, `/admin/users`, `/admin/users/{chat_id}` (profile/paid/
-      editions/status), `/admin/users/{chat_id}/messages` (transcript), `/admin/usage` (llm_usage by task/
-      model/day + per-user `/ask` cost), `/admin/reports`. Plus a few `ADMIN_KEY`-gated **actions** — grant/
-      activate, cancel, trigger a run — that **replace the (now-retired) Telegram admin commands**. Optional thin
-      **dashboard** = a single FastAPI-served HTML page consuming that API (no separate stack). Distinct from the
-      retired user web app — internal only; keep minimal (NEXT_STEPS §11). Reads the data T1 creates, so it slots
-      in after T1.
+- [x] **(T5) Admin API + dashboard (operator tooling — NOT user-facing) — DONE + ENHANCED.** `ADMIN_KEY`-gated
+      JSON (`app/admin_api.py`, mounted in `main.py`) + a polished, self-contained dark dashboard at
+      `GET /admin/ui` (sidebar nav, stat cards, CSS-only charts, user drawer; no external/CDN deps).
+      - **Metrics:** `/stats` (status counts + comp/disabled + funnel signup→active→entitled + signups/day),
+        `/usage` (by task/model/day + **top users by cost**), `/users/{id}/usage` (per-user LLM cost — the
+        unbounded `/ask`/summarise spend, now **attributed** via a `user` field on `llm_usage`), `/engagement`
+        (inbound msgs/day, active chats, top commands), `/delivery` (weekly delivered/held + recent digests).
+      - **Live billing toggle:** `billing_enabled` is now a **runtime flag** (`app/runtime_flags.py` +
+        `app_settings` collection), flipped from the dashboard with **no redeploy**; `/flags/billing` =
+        on/off/default. `is_entitled` reads it live.
+      - **Comp (bypass billing):** per-account `comp` flag for internal/friends — entitled even when billing is
+        ON without paying (`/users/{id}/comp`).
+      - **Activate/deactivate:** `pause`/`resume` (reversible, stops/starts deliveries) and `disable`/`enable`
+        (hard ban — blocked from the bot in `telegram.handle_update`, never entitled). Plus `grant`, `cancel`,
+        `run`, and force-send a held weekly (`/reports/{id}/send`).
+      - Replaces the (retired) Telegram admin commands. New account fields: `comp`, `comp_note`, `disabled`.
 - [ ] **(Later, separate) Static marketing landing page** — single static page (value prop, pricing, sample
       PDF, "Start on Telegram"); not an app. Acquisition only (Phase 4).
 
@@ -188,9 +196,12 @@ the `_business` collections). T2/T3 make them **edition-aware**: deep-read butto
 `/summarise N` uses the last digest delivered to that chat; `/ask` searches across the user's editions.
 
 ### Entitlement & the `billing_enabled` flag
-`is_entitled` gates delivery. **While `billing_enabled` is OFF (now):** `is_entitled = status active +
-Telegram-bound` (no `paid` check) — completing onboarding is enough, no payment. **When ON (T4):** it ALSO
-requires `paid.active` (mirrored from Stripe). One flag flip turns the product paid without code surgery.
+`is_entitled` gates delivery: **not `disabled`** + status `active` + (`paid.active` **only when billing is
+enabled**, UNLESS the account is `comp`). `billing_enabled` is now a **live runtime toggle**
+(`app/runtime_flags.py`, dashboard Settings tab → `/admin/flags/billing`) — flips paid enforcement on/off
+with no redeploy; an unset override falls back to the `BILLING_ENABLED` env/config default. **OFF now:**
+finishing onboarding is enough. **ON (after T4 Stripe):** also needs `paid.active` (mirrored from Stripe) —
+except `comp` accounts (internal/friends) and `disabled` accounts (banned, blocked from the bot).
 
 ### Billing flow (T4 — Stripe, when enabled)
 **Principle:** Stripe is the source of truth and **pushes** status via webhooks; our DB *mirrors* it; the bot
