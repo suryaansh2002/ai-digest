@@ -1,10 +1,10 @@
 # CLAUDE.md — notes for future Claude sessions
 
 Operational guidance for working on this repo. Read alongside [README.md](README.md)
-(user-facing docs), [Next Steps.md](Next%20Steps.md) (product roadmap / decisions) and
-[EXECUTION_PLAN.md](EXECUTION_PLAN.md) (engineering execution + progress log). For a current
-snapshot of what's built and what's next, see [STATUS.md](STATUS.md). This file is the
-"what you'll wish you'd known" — conventions, gotchas, and the safe way to test.
+(user-facing docs) and [PAYMENTS.md](PAYMENTS.md) (the planned billing design + Wise/PayNow
+research). This file is the "what you'll wish you'd known" — conventions, gotchas, current status,
+and the safe way to test. (The earlier STATUS / EXECUTION_PLAN / Next Steps docs were consolidated
+into this file.)
 
 ## What this is
 A self-hosted FastAPI service (the "AI News Digest"): fetch AI/ML news → score with Groq →
@@ -13,8 +13,22 @@ Telegram bot. Two daily editions today: a shared **deep-tech** digest (broadcast
 an **AI for Professionals** ("business") edition (admin-only, on cron). On top of the dailies is
 the paid product: a **weekly personalized PDF report** (Phase 3 — built, admin/self-only) and a
 **Telegram-first signup + admin dashboard** (Phase 2 — onboarding/delivery-routing/dashboard built;
-**manual Wise/PayNow billing is planned** — see [PAYMENTS.md](PAYMENTS.md)). The build order is
-`0 → 1 → 3 → 2 → 4`; see Next Steps.md / EXECUTION_PLAN.md / STATUS.md.
+**manual Wise/PayNow billing is planned** — see [PAYMENTS.md](PAYMENTS.md)). The build order was
+`0 → 1 → 3 → 2 → 4` (foundations → reliable daily → weekly report → Telegram-first accounts +
+dashboard → billing). Everything through Phase 2 is built; **billing is the remaining piece.**
+
+## Repo structure
+`app/` is organized into subpackages (reorganized 2026-06 from a flat layout):
+- **top-level** — `main.py` (FastAPI entry, `uvicorn app.main:app`), `config.py` (settings),
+  `db.py` (Mongo collections), `scheduler.py` (APScheduler cron, Mongo jobstore), `mailer.py` (SMTP).
+- **`app/digest/`** — the daily digests: `pipeline.py` (tech), `pipeline_business.py` (business),
+  `sources.py` (fetchers: RSS, scrape, arXiv, Reddit, HN).
+- **`app/reports/`** — the weekly PDF: `weekly.py` (generator + render), `weekly_qa.py` (QA judges),
+  `weekly_run.py` (orchestrator), `profiles.py` (the questionnaire as code).
+- **`app/bot/`** — Telegram: `telegram.py` (webhook, commands, callbacks), `onboarding.py` (signup FSM).
+- **`app/users/`** — accounts domain: `accounts.py` (canonical user + `is_entitled`), `delivery.py`
+  (per-account daily routing), `runtime_flags.py` (live billing toggle).
+- **`app/admin/`** — `admin_api.py` (ADMIN_KEY-gated JSON API + `/admin/ui` dashboard).
 
 ## ⚠️ Critical: the MongoDB cluster is SHARED with production
 `.env`'s `MONGO_URL` points at the **same Atlas cluster the deployed Render service uses.** The
@@ -38,8 +52,8 @@ Still non-negotiable (the cluster, subscribers, and Telegram are shared regardle
 Both editions have a built-in `preview=True` mode: it sends ONLY to the admin chat with a `🧪 TEST`
 header, makes NO digest/article DB writes, and never broadcasts. Prefer it over a hand-rolled script:
 ```python
-from app.pipeline import run_pipeline             # tech edition
-# from app.pipeline_business import run_pipeline   # business edition
+from app.digest.pipeline import run_pipeline             # tech edition
+# from app.digest.pipeline_business import run_pipeline   # business edition
 await run_pipeline(preview=True)   # admin-only TEST message; no broadcast, no digest write
 ```
 Run it against the dev DB (default `APP_ENV=dev`). `settings.telegram_chat_id` (8627097278) is the admin;
@@ -69,7 +83,7 @@ it to "test".)
 - Models: default `llama-3.3-70b-versatile`; reasoning `openai/gpt-oss-120b` (used only by
   `/ask` and `/summarisemath`, auto-falls back to default on error).
 
-## Pipeline shape (app/pipeline.py)
+## Pipeline shape (app/digest/pipeline.py)
 `gather_all → dedupe_against_db → insert new → recency filter → rank (batched) →
 source penalty/weight/recency → dedupe clusters → two-tier select + diversity cap →
 summarize → deliver → store digest + mark sent`. Key functions: `run_pipeline`, `rank`, `summarize`,
@@ -104,7 +118,7 @@ exactly in `pipeline_business.py`.
 
 ## Phase 1 reliability invariants (don't regress these)
 These make the daily safe to charge for — apply to BOTH editions (the helpers are shared from
-`app/pipeline.py`; business imports them).
+`app/digest/pipeline.py`; business imports them).
 - **Deliver, THEN mark sent.** `_run_pipeline` renders → delivers → and only on success does
   `bulk_write(sent:True)` + upsert the digest. Marking sent before a failed send would lose items
   forever (sent-based dedup never resurfaces them). `telegram.send/send_long` return `bool` and
@@ -141,14 +155,14 @@ These make the daily safe to charge for — apply to BOTH editions (the helpers 
 ## Weekly personalized report (Phase 3 — built; admin/self-only, not yet on cron)
 The paid headline value: a **profile-conditioned weekly synthesis** of the week's already-scored
 items (NOT a recap of the dailies). Business-first; the tech weekly is deferred.
-- **`app/profiles.py`** — the §9 questionnaire as code (business + tech), `validate_profile`
+- **`app/reports/profiles.py`** — the §9 questionnaire as code (business + tech), `validate_profile`
   (edition-aware), `questionnaire(edition)` (frontend-facing), `category_weights` (the
   personalization lever → boosts the reader's preferred business categories), and 6 synthetic
   business profiles for the swap test. **Business = 5 questions** (role/goals/depth/interests/
   industry); **tech = 3** (role/subfields/depth) — tech was trimmed from 5 (dropped stack/wants)
   because the tech daily is shared and the tech weekly is deferred, so tech answers are collected
   but **not yet consumed**; re-add the granular ones when the tech weekly ships.
-- **`app/weekly.py`** — `collect_week_business` (read-only, last 7 days of `digests_business`
+- **`app/reports/weekly.py`** — `collect_week_business` (read-only, last 7 days of `digests_business`
   → items) → `select_for_profile` (top-N most-relevant per reader = the personalization) →
   `generate_weekly` (one synthesis pass) → `render_weekly_pdf` (WeasyPrint) / `persist_report`.
   Grounding contract: the model cites items only by `[n]` and **never emits URLs** — the Sources
@@ -158,7 +172,7 @@ items (NOT a recap of the dailies). Business-first; the tech weekly is deferred.
   reminder. **Known tradeoff:** the sharper model occasionally **fabricates a specific** (a figure,
   a date) — that's why the QA grounding judge exists. Generation is at temp 0.4, so output (and
   thus grounding verdicts) vary run-to-run.
-- **`app/weekly_qa.py`** — the QA harness (NEXT_STEPS §10): `content_checks` (pure: length,
+- **`app/reports/weekly_qa.py`** — the QA harness (NEXT_STEPS §10): `content_checks` (pure: length,
   citations resolve, links valid, banned-phrase scan), `swap_verdict` (personalization gate),
   `grounding_judge` (LLM, **independent model** = llama-70b, catches fabricated specifics that the
   structural check can't — fact-vs-analysis aware), `rubric_judge` (5 dims), `judge_report`
@@ -182,24 +196,25 @@ items (NOT a recap of the dailies). Business-first; the tech weekly is deferred.
 email auth was retired *before* it shipped — ignore any lingering web-auth references). The whole
 user flow — signup, questionnaire, preferences, (later) billing — runs **through the bot**. Identity
 is the Telegram **`chat_id`**; email is a verified *delivery attribute*, not the login. No web app,
-no magic-link, no passwords. (`app/tokens.py` survives, repurposed for the email-verification code.)
+no magic-link, no passwords. The 6-digit email verification code is generated inline in
+`onboarding._send_code` (no token module).
 **$10/mo (charged SGD 10), both editions included** (editions = a delivery preference).
 
-- **`app/accounts.py`** + **`accounts` collection** — canonical user, **keyed by `chat_id`** (`_id`).
+- **`app/users/accounts.py`** + **`accounts` collection** — canonical user, **keyed by `chat_id`** (`_id`).
   Fields: `editions[]`, `status` (`onboarding|pending_payment|active|paused|canceled`), `paid{}`,
   `profile{tech,business}`, `email`/`email_verified`, `comp`/`comp_note` (bypass billing — friends),
   `disabled` (banned), `admin`. **`is_entitled`** = not `disabled` · `active` · (`paid.active` **or**
   `comp`) **only when `billing_enabled()`** is ON; `editions_to_deliver` gates delivery. Separate from
   the legacy chat_id-keyed `users` collection (free daily subscribers, no account).
-- **`app/onboarding.py`** — in-bot FSM over `bot_state`: `/start` (state-aware) → pick edition(s) →
+- **`app/bot/onboarding.py`** — in-bot FSM over `bot_state`: `/start` (state-aware) → pick edition(s) →
   questionnaire (inline keyboards) → email → **6-digit code verify** (SMTP) → activate. Resumes on drop-off.
-- **`app/delivery.py`** (`deliver_daily`) — per-account daily routing; both pipelines call it (replaced
-  broadcast-all + admin-only). **`app/weekly_run.py`** — weekly orchestrator on cron (collect → select →
+- **`app/users/delivery.py`** (`deliver_daily`) — per-account daily routing; both pipelines call it (replaced
+  broadcast-all + admin-only). **`app/reports/weekly_run.py`** — weekly orchestrator on cron (collect → select →
   generate → QA gate → PDF → email + Telegram → persist). `app/mailer.py` = in-house SMTP (HTML + PDF).
-- **`app/runtime_flags.py`** + **`app_settings` collection** — **live `billing_enabled` toggle** (no
+- **`app/users/runtime_flags.py`** + **`app_settings` collection** — **live `billing_enabled` toggle** (no
   redeploy); `billing_enabled()` is what `is_entitled` reads. OFF now → finishing onboarding = active,
   free. ON → also needs `paid.active`/`comp`.
-- **`app/admin_api.py`** — `ADMIN_KEY`-gated JSON + a self-contained dashboard at **`/admin/ui`** (set
+- **`app/admin/admin_api.py`** — `ADMIN_KEY`-gated JSON + a self-contained dashboard at **`/admin/ui`** (set
   `ADMIN_KEY`, open the URL, paste the key). Metrics (funnel, per-user LLM cost via the `user` field on
   `llm_usage`, engagement, delivery) + actions (billing toggle, **comp**, pause/resume, **disable/enable**,
   grant, cancel, run, force-send a held weekly).
@@ -208,7 +223,7 @@ no magic-link, no passwords. (`app/tokens.py` survives, repurposed for the email
   research, the `payments` collection, and the build plan are in **[PAYMENTS.md](PAYMENTS.md)**. Stripe is
   the documented upgrade for cards/international/volume.
 - **Open product decision (delivery-routing cutover):** existing FREE tech subscribers once paid routing
-  goes live — current call: 3-day grace nudge then entitled-only (see STATUS.md).
+  goes live — current call: 3-day grace nudge then entitled-only.
 
 ## Source reading quirks (on-demand commands)
 - arXiv `abs` → fetched as `/html/` full text (for `/summarisemath` equations).
@@ -240,17 +255,29 @@ in the Render dashboard.
   intentionally narrow. LLM judges/generation + the bot FSM are validated by live admin-only runs, not
   unit tests. Still verify pipeline changes with the admin-only preview + compile check.
 - The business fork (`pipeline_business.py`) is NOT yet collapsed into an editions loop (NEXT_STEPS
-  §4 / §1.10) — every pipeline fix must still be applied to BOTH files. Deferred until after validation.
+  §4 / §1.10) — every pipeline fix must still be applied to BOTH files. **Deferred deliberately
+  (2026-06).** A 2026-06 audit found the divergence is NOT just config — it's behavior: business has
+  a `_validate_and_fix` brief voice/grounding-validation + regenerate stage that tech lacks,
+  summarizes from full article text in tiny batches (vs tech's excerpt pass), assigns category in
+  `_score_batch` (vs tech in summarize), and keeps tuning in module constants (vs tech's
+  `config.yaml`). So a true collapse is a behavior re-unification (does tech adopt business's
+  brief-validation?), NOT a mechanical refactor — it would change the live tech digest and needs a
+  per-edition preview-diff sign-off. Safe first step if revisited (**Phase 3a**): extract only the
+  ~5 mechanical, identical-logic helpers (`_source_weight`/`_bweight`, `_lookback_hours_for`/
+  `_blookback`, `_recency_boost`/`_brecency_boost`, `_rank_score`/`_brank_score`, `_dedupe_clusters`/
+  `_bdedupe_clusters`) into the shared module via config/params — zero behavior change. The generic
+  helpers (`_chat`, `_detect_duplicates`, `_fetch_with_timeout`, `_freshness`, `_html_escape`, run
+  lock, `_alert_admin`, `_check_source_health`, `_source_group`) are ALREADY shared.
 - Scrape-only sources still wanted: Transformer Circuits, vLLM (no clean feed; need the
   Anthropic/Meta-style scraper). Mistral is wired and now **date-gated** (scraper parses the article's
   publish date — see the source quirk above; fixed the back-catalogue flood).
-- **Per-user delivery routing is built** (`app/delivery.py` — both pipelines route by `is_entitled`),
-  and the **weekly is on cron** (`app/weekly_run.py` + `app/scheduler.py`). With `billing_enabled` OFF,
+- **Per-user delivery routing is built** (`app/users/delivery.py` — both pipelines route by `is_entitled`),
+  and the **weekly is on cron** (`app/reports/weekly_run.py` + `app/scheduler.py`). With `billing_enabled` OFF,
   finishing onboarding = entitled (free).
 - **The next big Phase 2 step is BILLING** — manual Wise/PayNow (planned, not built). Full plan +
   research in [PAYMENTS.md](PAYMENTS.md). Flip `billing_enabled` ON only after comping internal users.
-- See [STATUS.md](STATUS.md) for the current snapshot, [PAYMENTS.md](PAYMENTS.md) for billing, and
-  [EXECUTION_PLAN.md](EXECUTION_PLAN.md) for the full POC→paid roadmap and progress log.
+- See [PAYMENTS.md](PAYMENTS.md) for the billing design + Wise/PayNow research, and
+  [telegram-wise-subscription-guide.md](telegram-wise-subscription-guide.md) for the reference research.
 
 ## Working style the user expects
 - Be honest and measure before claiming — when a digest looks wrong, run a diagnostic and show

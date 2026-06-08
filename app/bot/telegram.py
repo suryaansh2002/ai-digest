@@ -321,7 +321,7 @@ def _prefs_kb(acct: dict) -> dict:
 
 
 async def _need_account(chat_id: int):
-    from app import accounts
+    from app.users import accounts
     a = await accounts.get_account(chat_id)
     if not a:
         await send("You're not set up yet — send /start to begin.", chat_id=chat_id)
@@ -384,7 +384,7 @@ async def _cmd_weekly(chat_id: int) -> None:
 
 
 async def _handle_account_cb(chat_id: int, data: str) -> None:
-    from app import accounts
+    from app.users import accounts
     if data == "acct:prefs":
         await _cmd_preferences(chat_id)
     elif data == "acct:pause":
@@ -401,7 +401,7 @@ async def _handle_account_cb(chat_id: int, data: str) -> None:
 
 
 async def _handle_pref_cb(chat_id: int, data: str) -> None:
-    from app import onboarding
+    from app.bot import onboarding
     if data == "pref:editions":
         await onboarding.edit_editions(chat_id)
     elif data.startswith("pref:retake:"):
@@ -410,7 +410,7 @@ async def _handle_pref_cb(chat_id: int, data: str) -> None:
 
 async def _handle_deepread(chat_id: int, data: str) -> None:
     """🔎 Deep-read button: `read:<edition>:<date>:<idx>` → edition-aware deep-read of that item."""
-    from app.pipeline import deepread_digest_item
+    from app.digest.pipeline import deepread_digest_item
     parts = data.split(":")
     if len(parts) != 4:
         return
@@ -426,7 +426,7 @@ async def _handle_deepread(chat_id: int, data: str) -> None:
 async def _latest_digest_ref(chat_id: int):
     """(edition, date) of the most-recent digest among the chat's editions (default tech for
     non-account/legacy users); business wins same-day ties. Used by typed /summarise N."""
-    from app import accounts
+    from app.users import accounts
     from app.db import digests, digests_business
     a = await accounts.get_account(chat_id)
     editions = a.get("editions") if a else None
@@ -448,14 +448,14 @@ async def _latest_digest_ref(chat_id: int):
 async def _send_digest(chat_id: int, edition: str, date: str, doc: dict) -> None:
     """Send a stored digest's markdown with the 🔎 deep-read keyboard attached (so /today and
     /yesterday carry the same buttons as the live morning delivery)."""
-    from app.delivery import _deepread_kb
+    from app.users.delivery import _deepread_kb
     kb = _deepread_kb(edition, date, len(doc.get("article_ids", [])))
     await send_long(doc["markdown"], chat_id=chat_id, reply_markup=kb)
 
 
 async def _user_editions(chat_id: int) -> list[str]:
     """Editions this chat should see: its account's editions, or tech for legacy/no-account users."""
-    from app import accounts
+    from app.users import accounts
     a = await accounts.get_account(chat_id)
     return (a.get("editions") if a else None) or ["tech"]
 
@@ -481,7 +481,7 @@ async def _is_disabled(chat_id) -> bool:
     """Whether this chat's account is hard-disabled (banned). Cheap _id lookup; None for non-accounts."""
     if chat_id is None:
         return False
-    from app import accounts
+    from app.users import accounts
     acct = await accounts.get_account(chat_id)
     return bool(acct and acct.get("disabled"))
 
@@ -499,7 +499,7 @@ async def _handle_callback(cq: dict) -> dict:
     if await _is_disabled(chat_id):  # banned accounts can't drive buttons either
         return {"ok": True}
     if data.startswith("onb:"):
-        from app import onboarding
+        from app.bot import onboarding
         await onboarding.handle_callback(chat_id, message_id, data)
     elif data.startswith("acct:"):
         await _handle_account_cb(chat_id, data)
@@ -512,7 +512,7 @@ async def _handle_callback(cq: dict) -> dict:
 
 async def handle_update(update: dict) -> dict:
     from app.db import digests, users
-    from app.pipeline import (
+    from app.digest.pipeline import (
         answer_question,
         deepread_digest_item,
         summarise_math,
@@ -548,7 +548,7 @@ async def handle_update(update: dict) -> dict:
         return {"ok": True}
     if not text.startswith("/"):
         # Mid-onboarding text input (email / code) is consumed by the FSM; otherwise a no-op.
-        from app import onboarding
+        from app.bot import onboarding
         await onboarding.handle_text(sender_id, text)
         return {"ok": True}
 
@@ -559,7 +559,7 @@ async def handle_update(update: dict) -> dict:
     cmd = _strip_command(text)
 
     if cmd == "/start":
-        from app import onboarding
+        from app.bot import onboarding
         await onboarding.start(sender_id, username)
     elif cmd == "/stop":
         await users.update_one(

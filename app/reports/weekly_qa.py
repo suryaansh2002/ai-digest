@@ -27,9 +27,9 @@ import logging
 import re
 
 from app.config import settings
-from app.pipeline import _chat
-from app.profiles import profile_brief
-from app.weekly import (
+from app.digest.pipeline import _chat
+from app.reports.profiles import profile_brief
+from app.reports.weekly import (
     WeeklyReport,
     _sources_block,
     featured_overlap,
@@ -94,7 +94,7 @@ def pdf_render_check(report: WeeklyReport, *, min_pages: int = 1, max_pages: int
     a sane page range. Needs WeasyPrint's system libs; returns ok=None (skipped) if absent."""
     try:
         from weasyprint import HTML  # lazy: system libs may be missing
-        from app.weekly import render_weekly_html
+        from app.reports.weekly import render_weekly_html
     except Exception as e:  # noqa: BLE001 - import OR lib-load failure
         return {"ok": None, "skipped": f"weasyprint unavailable: {e}"}
     try:
@@ -397,7 +397,7 @@ async def run_golden_set(profile_keys: list[str] | None = None, *, model: str | 
     Edition-aware: business uses GOLDEN_WEEK + business profiles; tech uses GOLDEN_WEEK_TECH + tech
     profiles. Returns per-profile verdicts + the swap gate + an overall pass. Run after prompt/code
     changes to catch silent quality regressions."""
-    from app.profiles import SYNTHETIC_BUSINESS_PROFILES, SYNTHETIC_TECH_PROFILES
+    from app.reports.profiles import SYNTHETIC_BUSINESS_PROFILES, SYNTHETIC_TECH_PROFILES
     if edition == "tech":
         pool, week = SYNTHETIC_TECH_PROFILES, GOLDEN_WEEK_TECH
         default_keys = ["inference_engineer", "llm_researcher", "agent_builder"]

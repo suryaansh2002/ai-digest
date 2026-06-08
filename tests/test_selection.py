@@ -3,8 +3,8 @@ what ships in a digest. No network, no DB. Cheap insurance against silently
 shipping a bad digest (NEXT_STEPS §4)."""
 from datetime import datetime, timedelta, timezone
 
-from app import pipeline as P
-from app import pipeline_business as B
+from app.digest import pipeline as P
+from app.digest import pipeline_business as B
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 

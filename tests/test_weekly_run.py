@@ -1,7 +1,7 @@
 """Hermetic tests for the weekly orchestrator's pure helpers (no DB, no network). The
 DB/LLM-driven paths (targeting, generate→QA→deliver) are verified against the dev DB +
 admin-only preview separately."""
-from app import weekly_run as W
+from app.reports import weekly_run as W
 
 
 def test_bare_email_plain():

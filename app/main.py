@@ -6,10 +6,10 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 
 from app.config import settings
 from app.db import articles, digests, init_indexes, users
-from app.pipeline import run_pipeline, usage_summary
-from app.admin_api import router as admin_router
+from app.digest.pipeline import run_pipeline, usage_summary
+from app.admin.admin_api import router as admin_router
 from app.scheduler import make_scheduler
-from app.telegram import handle_update, set_my_commands
+from app.bot.telegram import handle_update, set_my_commands
 
 logging.basicConfig(
     level=logging.INFO,
@@ -60,7 +60,7 @@ async def lifespan(app: FastAPI):
         "" if settings.is_prod else "  (dev DB; prod is isolated)",
     )
     await init_indexes()
-    from app.runtime_flags import load_flags
+    from app.users.runtime_flags import load_flags
     await load_flags()
     await _bootstrap_admin()
     await set_my_commands()

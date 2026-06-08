@@ -1,5 +1,5 @@
 """Hermetic tests for the runtime billing flag (cache logic only; no DB)."""
-from app import runtime_flags as rf
+from app.users import runtime_flags as rf
 
 
 def _reset():

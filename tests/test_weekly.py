@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.sources import _extract_published
-from app.profiles import (
+from app.digest.sources import _extract_published
+from app.reports.profiles import (
     EDITIONS,
     SYNTHETIC_BUSINESS_PROFILES,
     ProfileError,
@@ -20,7 +20,7 @@ from app.profiles import (
     subfield_match,
     validate_profile,
 )
-from app.weekly import (
+from app.reports.weekly import (
     WeeklyReport,
     _build_report_doc,
     _section_class,
@@ -403,13 +403,13 @@ def test_render_combined_namespaces_anchors_and_orders_tech_first():
 
 # --- tech golden-set + self-repair (improvements batch) ----------------------
 def test_synthetic_tech_profiles_validate():
-    from app.profiles import SYNTHETIC_TECH_PROFILES
+    from app.reports.profiles import SYNTHETIC_TECH_PROFILES
     for key, prof in SYNTHETIC_TECH_PROFILES.items():
         validate_profile(prof, edition="tech")  # raises ProfileError if a key/option drifted
 
 
 def test_golden_week_tech_shape():
-    from app.weekly_qa import GOLDEN_WEEK_TECH
+    from app.reports.weekly_qa import GOLDEN_WEEK_TECH
     valid_cats = {"Research", "Release", "Safety", "Tooling", "Industry", "Analysis"}
     assert len(GOLDEN_WEEK_TECH) >= 6
     for it in GOLDEN_WEEK_TECH:
@@ -419,7 +419,7 @@ def test_golden_week_tech_shape():
 
 def test_repair_grounding_noop_when_nothing_flagged():
     # empty flag list -> returns the original report unchanged, no LLM call (hermetic)
-    from app.weekly import repair_grounding
+    from app.reports.weekly import repair_grounding
     import asyncio
     items = [{"_id": "a", "title": "T", "url": "http://x/a", "source": "S"}]
     r = _mk_report("tech", "Lede.\n\n**What Shipped**\n- A [1].", [1], items,

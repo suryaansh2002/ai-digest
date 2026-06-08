@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app import accounts as A
-from app.accounts import (
+from app.users import accounts as A
+from app.users.accounts import (
     AccountError,
     editions_to_deliver,
     is_entitled,

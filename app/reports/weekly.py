@@ -26,8 +26,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from app.config import local_today, settings
-from app.pipeline import _chat, _html_escape, _reasoning_model
-from app.profiles import (
+from app.digest.pipeline import _chat, _html_escape, _reasoning_model
+from app.reports.profiles import (
     SELECTED_CATEGORY_WEIGHT,
     category_weights,
     profile_brief,
@@ -218,7 +218,7 @@ def _build_messages(profile: dict, items: list[dict], edition: str = "business")
         f"{local_today().isoformat()}"
     )
     if edition == "tech":
-        from app.profiles import TECH_QUESTIONS
+        from app.reports.profiles import TECH_QUESTIONS
         sf_labels = TECH_QUESTIONS["subfields"][1]
         focus = ", ".join(sf_labels[s] for s in profile.get("subfields", []) if s in sf_labels)
         wants_line = (f"This reader's focus areas: {focus or 'no strong preference'} "
@@ -515,7 +515,7 @@ def _content_html(content: str, anchor_prefix: str = "s") -> str:
 def _profile_label(profile: dict, edition: str = "business") -> str:
     """Short human label for the masthead, e.g. 'Sales / business development · New to it' or
     (tech) 'ML engineer · Deep technical detail'."""
-    from app.profiles import QUESTIONS_BY_EDITION
+    from app.reports.profiles import QUESTIONS_BY_EDITION
     spec = QUESTIONS_BY_EDITION[edition]
     role = spec["role"][1].get(profile.get("role", ""), "")
     depth = spec["depth"][1].get(profile.get("depth", ""), "")

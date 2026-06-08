@@ -5,9 +5,9 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from app.config import settings
-from app.pipeline import run_pipeline
-from app.pipeline_business import run_pipeline as run_business_pipeline
-from app.weekly_run import run_weekly_business
+from app.digest.pipeline import run_pipeline
+from app.digest.pipeline_business import run_pipeline as run_business_pipeline
+from app.reports.weekly_run import run_weekly_business
 
 log = logging.getLogger(__name__)
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 
-from app import telegram
+from app.bot import telegram
 from app.config import settings
 
 log = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ async def _entitled_chat_ids(edition: str) -> set[int]:
     `accounts.is_entitled` (status active, not disabled, paid-or-comp ONLY when billing is on — the
     LIVE `runtime_flags.billing_enabled()` toggle). Filtered through `is_entitled` rather than a
     hand-built query so it can't drift from the canonical rule (and respects comp/disabled)."""
-    from app.accounts import is_entitled
+    from app.users.accounts import is_entitled
     from app.db import accounts
     return {a["_id"] async for a in accounts.find({"status": "active", "editions": edition})
             if is_entitled(a)}

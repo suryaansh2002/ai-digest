@@ -21,11 +21,11 @@ import re
 from dataclasses import dataclass
 from datetime import timedelta
 
-from app import telegram
+from app.bot import telegram
 from app.config import local_today, settings
 from app.mailer import send_email
-from app.pipeline import PipelineAbort, _acquire_run_lock, _alert_admin, _release_run_lock
-from app.weekly import (
+from app.digest.pipeline import PipelineAbort, _acquire_run_lock, _alert_admin, _release_run_lock
+from app.reports.weekly import (
     WEEKLY_LOOKBACK_DAYS,
     collect_week_business,
     collect_week_tech,
@@ -37,7 +37,7 @@ from app.weekly import (
     render_weekly_telegram_html,
     repair_grounding,
 )
-from app.weekly_qa import judge_report
+from app.reports.weekly_qa import judge_report
 
 # Editions a weekly can cover, rendered Deep Tech first in the combined PDF.
 WEEKLY_EDITIONS = ("tech", "business")
@@ -93,8 +93,8 @@ async def _admin_profiles() -> dict:
     """The admin's own per-edition profiles for the trial/preview run — their real business/tech
     profiles if signed up, else a representative business synthetic + the default tech profile, so
     the preview is realistic and exercises BOTH editions (and thus the combined PDF)."""
-    from app.accounts import get_account_by_email
-    from app.profiles import SYNTHETIC_BUSINESS_PROFILES
+    from app.users.accounts import get_account_by_email
+    from app.reports.profiles import SYNTHETIC_BUSINESS_PROFILES
 
     profiles = {"business": SYNTHETIC_BUSINESS_PROFILES["founder_strategic"],
                 "tech": DEFAULT_TECH_PROFILE}
@@ -120,7 +120,7 @@ async def _weekly_targets(preview: bool) -> list[WeeklyTarget]:
         return [WeeklyTarget("admin_preview", await _admin_profiles(), list(WEEKLY_EDITIONS),
                              email=admin_email, chat_id=admin_chat)]
 
-    from app.accounts import is_entitled
+    from app.users.accounts import is_entitled
     from app.db import accounts
     targets: list[WeeklyTarget] = []
     seen_chats: set[int] = set()
@@ -259,7 +259,8 @@ async def _run_weekly_business(preview: bool) -> dict:
                 cover = render_weekly_email_cover(rep)
                 fallback = render_weekly_telegram_html(rep)
 
-            if await _deliver(t, pdf=pdf, filename=f"ai-weekly-{week_end}.pdf",
+            if await _deliver(t, pdf=pdf,
+                              filename=f"Personalised AI Weekly Brief ({local_today().strftime('%d-%m')}).pdf",
                               caption=f"{tag}Your weekly AI briefing — {week_end_h}",
                               subject=f"{tag}Your Week in AI — {week_end_h}",
                               cover_html=cover, fallback_html=fallback):

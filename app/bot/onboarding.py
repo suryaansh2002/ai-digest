@@ -22,8 +22,9 @@ import logging
 import random
 import time
 
-from app import accounts, telegram
-from app.profiles import questionnaire
+from app.users import accounts
+from app.bot import telegram
+from app.reports.profiles import questionnaire
 
 log = logging.getLogger(__name__)
 

@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.profiles import EDITIONS, validate_profile
-from app.runtime_flags import billing_enabled
+from app.reports.profiles import EDITIONS, validate_profile
+from app.users.runtime_flags import billing_enabled
 
 VALID_STATUSES = ("onboarding", "active", "paused", "canceled")
 

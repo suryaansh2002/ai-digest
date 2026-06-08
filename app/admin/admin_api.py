@@ -39,7 +39,7 @@ def _day_expr(field: str) -> dict:
 async def stats(x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
     from app.db import accounts
-    from app.runtime_flags import current_flags
+    from app.users.runtime_flags import current_flags
 
     async def c(q):
         return await accounts.count_documents(q)
@@ -76,7 +76,7 @@ async def stats(x_admin_key: str | None = Header(default=None)):
 @router.get("/flags")
 async def get_flags(x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.runtime_flags import current_flags
+    from app.users.runtime_flags import current_flags
     return current_flags()
 
 
@@ -86,7 +86,7 @@ async def set_billing(x_admin_key: str | None = Header(default=None),
     """Toggle billing enforcement live (no redeploy). on/off set an override; default clears it
     (reverts to the env/config value)."""
     _auth(x_admin_key)
-    from app.runtime_flags import current_flags, set_flag
+    from app.users.runtime_flags import current_flags, set_flag
     mapping = {"on": True, "off": False, "default": None}
     if value not in mapping:
         raise HTTPException(status_code=400, detail="value must be on | off | default")
@@ -157,7 +157,7 @@ async def usage(x_admin_key: str | None = Header(default=None),
                 days: int = Query(default=30, ge=1, le=365)):
     _auth(x_admin_key)
     from app.db import accounts, llm_usage
-    from app.pipeline import usage_summary
+    from app.digest.pipeline import usage_summary
     summary = await usage_summary(days)
 
     by_day = [d async for d in llm_usage.aggregate([
@@ -236,10 +236,10 @@ async def list_reports(x_admin_key: str | None = Header(default=None),
 async def send_report(report_id: str, x_admin_key: str | None = Header(default=None)):
     """Force-send a (e.g. QA-held) report's stored PDF to its recipient — Telegram + email."""
     _auth(x_admin_key)
-    from app import telegram
+    from app.bot import telegram
     from app.db import reports
     from app.mailer import send_email
-    from app.weekly import WeeklyReport, render_weekly_email_cover
+    from app.reports.weekly import WeeklyReport, render_weekly_email_cover
     d = await reports.find_one({"_id": report_id})
     if not d:
         raise HTTPException(status_code=404, detail="no such report")
@@ -276,28 +276,28 @@ async def _act(chat_id: int, coro):
 @router.post("/users/{chat_id}/grant")
 async def grant(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_paid
+    from app.users.accounts import set_paid
     return await _act(chat_id, set_paid(chat_id, True))
 
 
 @router.post("/users/{chat_id}/cancel")
 async def cancel(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_status
+    from app.users.accounts import set_status
     return await _act(chat_id, set_status(chat_id, "canceled"))
 
 
 @router.post("/users/{chat_id}/pause")
 async def pause(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_status
+    from app.users.accounts import set_status
     return await _act(chat_id, set_status(chat_id, "paused"))
 
 
 @router.post("/users/{chat_id}/resume")
 async def resume(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_status
+    from app.users.accounts import set_status
     return await _act(chat_id, set_status(chat_id, "active"))
 
 
@@ -306,21 +306,21 @@ async def comp(chat_id: int, x_admin_key: str | None = Header(default=None),
                value: bool = Query(default=True), note: str | None = Query(default=None)):
     """Mark/unmark an account as comp (bypasses billing) — internal/friend accounts."""
     _auth(x_admin_key)
-    from app.accounts import set_comp
+    from app.users.accounts import set_comp
     return await _act(chat_id, set_comp(chat_id, value, note))
 
 
 @router.post("/users/{chat_id}/disable")
 async def disable(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_disabled
+    from app.users.accounts import set_disabled
     return await _act(chat_id, set_disabled(chat_id, True))
 
 
 @router.post("/users/{chat_id}/enable")
 async def enable(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_disabled
+    from app.users.accounts import set_disabled
     return await _act(chat_id, set_disabled(chat_id, False))
 
 
@@ -332,12 +332,12 @@ async def run_now(x_admin_key: str | None = Header(default=None),
     broadcast / no writes); preview=False BROADCASTS to subscribers."""
     _auth(x_admin_key)
     if edition == "business":
-        from app.pipeline_business import run_pipeline
+        from app.digest.pipeline_business import run_pipeline
         return await run_pipeline(preview=preview)
     if edition == "weekly":
-        from app.weekly_run import run_weekly_business
+        from app.reports.weekly_run import run_weekly_business
         return await run_weekly_business(preview=preview)
-    from app.pipeline import run_pipeline
+    from app.digest.pipeline import run_pipeline
     return await run_pipeline(preview=preview)
 
 
@@ -354,7 +354,7 @@ async def fetch_test(x_admin_key: str | None = Header(default=None),
 
     import yaml
 
-    from app.sources import fetch_rss, fetch_scrape
+    from app.digest.sources import fetch_rss, fetch_scrape
 
     root = Path(__file__).resolve().parent.parent
     found = kind = None

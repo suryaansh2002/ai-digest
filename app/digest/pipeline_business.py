@@ -18,10 +18,10 @@ from pathlib import Path
 import yaml
 from pymongo import UpdateOne
 
-from app import telegram
+from app.bot import telegram
 from app.config import local_now, local_today, settings
 from app.db import articles_business, digests_business, users
-from app.pipeline import (
+from app.digest.pipeline import (
     DEDUP_CANDIDATES,
     MIN_SCORE_COVERAGE,
     RANK_BATCH,
@@ -38,7 +38,7 @@ from app.pipeline import (
     _release_run_lock,
     _source_group,
 )
-from app.sources import fetch_article_text, fetch_rss, fetch_scrape  # noqa: F401
+from app.digest.sources import fetch_article_text, fetch_rss, fetch_scrape  # noqa: F401
 
 log = logging.getLogger(__name__)
 
@@ -605,8 +605,8 @@ async def _validate_and_fix(items: list[dict]) -> list[dict]:
 def render_md(items: list[dict], title_suffix: str = "") -> str:
     today = local_today().isoformat()
     if not items:
-        return f"<b>AI for Professionals — {today}{title_suffix}</b>\n\n<i>Quiet day.</i>"
-    out = [f"<b>AI for Professionals — {today}{title_suffix}</b>", ""]
+        return f"<b>AI Digest for Professionals — {today}{title_suffix}</b>\n\n<i>Quiet day.</i>"
+    out = [f"<b>AI Digest for Professionals — {today}{title_suffix}</b>", ""]
     for idx, it in enumerate(items, 1):
         title = (it.get("title") or "").strip() or it["url"]
         meta = []
@@ -736,7 +736,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     # The accepted tradeoff is a small re-send risk over a silent-loss risk.
     # Account-based routing: entitled business accounts + admins (trial). Supersedes the
     # old admin-only path while keeping the admin reachable during the trial.
-    from app.delivery import deliver_daily
+    from app.users.delivery import deliver_daily
     delivered = await deliver_daily("business", md, date=today_iso, n_items=len(top))
     if delivered == 0:
         log.error("[business] delivery reached 0 recipients; NOT marking sent "
