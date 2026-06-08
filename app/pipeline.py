@@ -884,6 +884,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
                 "llm_score": it.get("llm_score"),
                 "rank_score": round(it.get("rank_score", 0), 2),
                 "brief": it.get("brief"),
+                "category": it.get("category"),   # Research/Release/Safety/Tooling/Industry — for the weekly + analytics
                 "sent": True,
             }},
         )

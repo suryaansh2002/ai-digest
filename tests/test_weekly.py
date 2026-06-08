@@ -17,13 +17,16 @@ from app.profiles import (
     category_weights,
     profile_brief,
     questionnaire,
+    subfield_match,
     validate_profile,
 )
 from app.weekly import (
     WeeklyReport,
     _build_report_doc,
+    _section_class,
     extract_citations,
     featured_overlap,
+    render_weekly_combined_html,
     render_weekly_html,
     render_weekly_telegram_html,
     select_for_profile,
@@ -332,3 +335,94 @@ def test_build_report_doc_summarizes_qa_when_given():
     assert doc["qa"]["passed"] is True and doc["qa"]["grounding"] == "pass"
     assert doc["qa"]["rubric_scores"] == {"voice": 5} and doc["qa"]["content_ok"] is True
     assert doc["pdf"] is None and doc["pdf_size"] == 0   # no pdf passed
+
+
+# --- tech weekly: profile brief, relevance lever, edition-aware render -------
+_TECH_PROF = {"role": "ml_engineer", "subfields": ["inference_systems", "agents"], "depth": "deep"}
+
+
+def _mk_report(edition, body, cited, items, profile):
+    return WeeklyReport(profile_key="k", body=body, cited=cited, items=items,
+                        model="m", profile=profile, edition=edition)
+
+
+def test_profile_brief_tech_renders_and_does_not_crash():
+    # the business profile_brief path would KeyError on tech depth keys; edition-aware must not.
+    pb = profile_brief(validate_profile(_TECH_PROF, "tech"), "tech")
+    assert "ML engineer" in pb and "Inference" in pb and "deep technical" in pb
+
+
+def test_subfield_match_lever():
+    p = validate_profile(_TECH_PROF, "tech")
+    assert subfield_match(p, "vLLM adds speculative decoding, kv cache throughput") is True
+    assert subfield_match(p, "a robotics manipulation policy for embodied control") is False
+
+
+def test_select_for_profile_tech_boosts_matched_subfields():
+    items = [
+        {"_id": "a", "title": "vLLM speculative decoding", "brief": "kv cache throughput",
+         "llm_score": 70},                                                   # inference -> 140
+        {"_id": "b", "title": "robotics manipulation policy", "brief": "embodied", "llm_score": 95},  # 95
+        {"_id": "c", "title": "agent framework tool use", "brief": "function calling", "llm_score": 60},  # 120
+    ]
+    order = [it["_id"] for it in select_for_profile(validate_profile(_TECH_PROF, "tech"),
+                                                    items, n=3, edition="tech")]
+    assert order == ["a", "c", "b"]   # matched-subfield items outrank a higher-scored off-topic one
+
+
+def test_section_class_maps_both_editions():
+    assert _section_class("Put It to Work") == "work"      # business do-this
+    assert _section_class("Worth Trying") == "work"         # tech do-this
+    assert _section_class("Your Talking Point") == "talking"
+    assert _section_class("One to Watch") == "talking"
+    assert _section_class("What Shipped") is None
+    assert _section_class("Worth a Closer Look") is None
+
+
+def test_render_tech_single_has_tech_kicker_and_anchors():
+    items = [{"_id": "a", "title": "T", "url": "http://x/a", "source": "S"}]
+    r = _mk_report("tech", "Lede.\n\n**What Shipped**\n- A thing [1].", [1], items,
+                   validate_profile(_TECH_PROF, "tech"))
+    html = render_weekly_html(r)
+    assert "Deep Tech · Weekly" in html and 'href="#s1"' in html and 'id="s1"' in html
+
+
+def test_render_combined_namespaces_anchors_and_orders_tech_first():
+    titems = [{"_id": "t", "title": "TechItem", "url": "http://x/t", "source": "S"}]
+    bitems = [{"_id": "b", "title": "BizItem", "url": "http://x/b", "source": "S"}]
+    tr = _mk_report("tech", "L.\n\n**What Shipped**\n- x [1].", [1], titems,
+                    validate_profile(_TECH_PROF, "tech"))
+    br = _mk_report("business", "L.\n\n**Your Highlights This Week**\n- y [1].", [1], bitems,
+                    validate_profile(SYNTHETIC_BUSINESS_PROFILES["founder_strategic"], "business"))
+    html = render_weekly_combined_html([br, tr])   # passed out of order; renderer sorts tech-first
+    assert 'href="#st1"' in html and 'id="st1"' in html      # tech anchors namespaced 'st'
+    assert 'href="#sb1"' in html and 'id="sb1"' in html      # business anchors namespaced 'sb'
+    assert "#s1" not in html.replace("#st1", "").replace("#sb1", "")  # no bare colliding anchor
+    assert html.find(">Deep Tech<") < html.find(">AI for Professionals<")
+
+
+# --- tech golden-set + self-repair (improvements batch) ----------------------
+def test_synthetic_tech_profiles_validate():
+    from app.profiles import SYNTHETIC_TECH_PROFILES
+    for key, prof in SYNTHETIC_TECH_PROFILES.items():
+        validate_profile(prof, edition="tech")  # raises ProfileError if a key/option drifted
+
+
+def test_golden_week_tech_shape():
+    from app.weekly_qa import GOLDEN_WEEK_TECH
+    valid_cats = {"Research", "Release", "Safety", "Tooling", "Industry", "Analysis"}
+    assert len(GOLDEN_WEEK_TECH) >= 6
+    for it in GOLDEN_WEEK_TECH:
+        assert it.get("llm_score") and it.get("brief") and it.get("title") and it.get("url")
+        assert it.get("category") in valid_cats   # tech relevance + judges expect a category
+
+
+def test_repair_grounding_noop_when_nothing_flagged():
+    # empty flag list -> returns the original report unchanged, no LLM call (hermetic)
+    from app.weekly import repair_grounding
+    import asyncio
+    items = [{"_id": "a", "title": "T", "url": "http://x/a", "source": "S"}]
+    r = _mk_report("tech", "Lede.\n\n**What Shipped**\n- A [1].", [1], items,
+                   validate_profile(_TECH_PROF, "tech"))
+    out = asyncio.run(repair_grounding(r, []))
+    assert out is r

@@ -202,13 +202,34 @@ _RUBRIC_SYS = (
 )
 
 
+_RUBRIC_SYS_TECH = (
+    "You are a demanding senior AI engineer reviewing a PERSONALIZED weekly AI briefing written for "
+    "one technical reader (profile given). By design it has a one-line intro, then sections: 'What "
+    "Shipped' (bullets — the week's key releases/papers/results), 'Worth Reading in Full' (what to "
+    "read end-to-end), 'Worth Trying' (concrete hands-on things to do), and 'One to Watch'. This "
+    "bulleted, second-person, technical format is INTENDED — do not penalize bullets or 'you' "
+    "suggestions as listicle or boilerplate.\n"
+    "Score each dimension 1-5 (5 = excellent):\n"
+    "- groundedness: claims trace to the source items; no invented or distorted specifics, "
+    "benchmarks, or model names\n"
+    "- specificity: concrete and THIS-week-specific; suggestions follow from real items, not generic "
+    "engineering tips\n"
+    "- personalization_fit: item choice and technical depth fit THIS reader's role/subfields/depth\n"
+    "- voice: sharp, precise, peer-to-peer engineer; penalize only generic filler and hype\n"
+    "- completeness: covers the week's most important technical items for THIS reader and is useful\n"
+    'Return ONLY JSON: {"scores": {dim: int}, "notes": {dim: "one phrase"}, '
+    '"overall_pass": bool}. overall_pass is true ONLY if groundedness>=4 and no dimension <3.'
+)
+
+
 async def rubric_judge(report: WeeklyReport, *, model: str | None = None) -> dict:
-    """LLM editorial scoring across 5 dimensions with a pass/hold gate. On error returns a
-    hold (overall_pass False)."""
+    """LLM editorial scoring across 5 dimensions with a pass/hold gate. Edition-aware (the tech and
+    business briefings have different intended section structures). On error returns a hold."""
+    sys = _RUBRIC_SYS_TECH if report.edition == "tech" else _RUBRIC_SYS
     msgs = [
-        {"role": "system", "content": _RUBRIC_SYS},
-        {"role": "user", "content": f"READER PROFILE\n{profile_brief(report.profile)}\n\n"
-                                     f"SOURCE ITEMS:\n{_items_block(report)}\n\n"
+        {"role": "system", "content": sys},
+        {"role": "user", "content": f"READER PROFILE\n{profile_brief(report.profile, report.edition)}"
+                                     f"\n\nSOURCE ITEMS:\n{_items_block(report)}\n\n"
                                      f"BRIEFING:\n{report.body}"},
     ]
     try:
@@ -320,16 +341,74 @@ GOLDEN_WEEK: list[dict] = [
 ]
 
 
-async def run_golden_set(profile_keys: list[str] | None = None, *, model: str | None = None) -> dict:
+# A FIXED synthetic TECH week (mirrors GOLDEN_WEEK for the tech edition). Items carry `llm_score`
+# (the tech relevance lever) + a tech `category`, and briefs name subfield keywords so contrasting
+# tech profiles select different pools.
+GOLDEN_WEEK_TECH: list[dict] = [
+    {"_id": "t1", "url": "https://example.com/spec-decode", "source": "vLLM", "category": "Tooling",
+     "llm_score": 88, "title": "vLLM adds speculative decoding for 2.3x throughput",
+     "brief": "vLLM shipped speculative decoding with a draft model, reporting 2.3x higher tokens/sec "
+              "and 35% lower KV-cache reads on Llama-70B inference serving at batch size 64."},
+    {"_id": "t2", "url": "https://example.com/dpo-scaling", "source": "arXiv cs.LG", "category": "Research",
+     "llm_score": 84, "title": "A scaling law for DPO vs PPO in RLHF",
+     "brief": "A paper derives a scaling law comparing DPO and PPO for RLHF, finding DPO matches PPO "
+              "reward at 3x less compute below 7B params but lags on reasoning above 30B."},
+    {"_id": "t3", "url": "https://example.com/sae-interp", "source": "Transformer Circuits",
+     "category": "Safety", "llm_score": 82,
+     "title": "Sparse autoencoders recover interpretable features at 34M scale",
+     "brief": "Researchers trained sparse autoencoders on a 34M-parameter model and recovered "
+              "monosemantic features for alignment and interpretability, with 71% human-rated clarity."},
+    {"_id": "t4", "url": "https://example.com/llama4-tooluse", "source": "Meta AI", "category": "Release",
+     "llm_score": 86, "title": "Llama 4 ships with native tool use and a 10M context window",
+     "brief": "Meta released Llama 4 open-weights with native function-calling/tool-use and a "
+              "10-million-token context window, publishing benchmarks rivaling closed LLMs on NLP tasks."},
+    {"_id": "t5", "url": "https://example.com/agent-bench", "source": "arXiv cs.AI", "category": "Research",
+     "llm_score": 80, "title": "A new agent benchmark exposes 12% tool-call error rates",
+     "brief": "A multi-step agent benchmark over 40 tool-use tasks finds top models still hit a 12% "
+              "function-call error rate, with retrieval-augmented (RAG) grounding cutting it to 7%."},
+    {"_id": "t6", "url": "https://example.com/vlm-robotics", "source": "Google DeepMind",
+     "category": "Research", "llm_score": 83,
+     "title": "A vision-language-action model controls a robot from multimodal prompts",
+     "brief": "DeepMind's vision-language-action model maps multimodal image+text prompts to robot "
+              "manipulation policies, reaching 78% success on unseen embodied pick-and-place tasks."},
+    {"_id": "t7", "url": "https://example.com/quant-kernels", "source": "Together AI", "category": "Tooling",
+     "llm_score": 79, "title": "FP4 inference kernels land for consumer GPUs",
+     "brief": "New FP4 quantization kernels enable 70B-class model inference on 24GB consumer GPUs "
+              "with a 1.6x latency win and under 1% quality drop on standard evals."},
+    {"_id": "t8", "url": "https://example.com/rag-longctx", "source": "Latent Space", "category": "Analysis",
+     "llm_score": 76, "title": "Does long context kill RAG? The evidence so far",
+     "brief": "An analysis weighs 2M-token context windows against retrieval (RAG), arguing retrieval "
+              "still wins on cost and freshness while long context wins on multi-hop reasoning."},
+    {"_id": "t9", "url": "https://example.com/moe-train", "source": "Hugging Face", "category": "Research",
+     "llm_score": 81, "title": "Open recipe trains a 4B mixture-of-experts that beats 7B dense",
+     "brief": "An open training recipe for a 4B mixture-of-experts (MoE) model matches a 7B dense "
+              "baseline at 40% lower training FLOPs, with the full dataset and code released."},
+    {"_id": "t10", "url": "https://example.com/jailbreak-eval", "source": "AI Alignment Forum",
+     "category": "Safety", "llm_score": 77,
+     "title": "An automated red-team finds jailbreaks across 8 frontier models",
+     "brief": "An automated red-teaming eval surfaced transferable jailbreaks on 8 frontier models, "
+              "with safety fine-tuning reducing but not eliminating the attack success rate to 9%."},
+]
+
+
+async def run_golden_set(profile_keys: list[str] | None = None, *, model: str | None = None,
+                         edition: str = "business") -> dict:
     """Generate the weekly for the golden week across the given synthetic profiles and judge each.
-    Returns per-profile verdicts + the swap gate + an overall pass. Run after prompt/code changes."""
-    from app.profiles import SYNTHETIC_BUSINESS_PROFILES
-    keys = profile_keys or ["sales_low_fluency", "product_power_user", "founder_strategic"]
+    Edition-aware: business uses GOLDEN_WEEK + business profiles; tech uses GOLDEN_WEEK_TECH + tech
+    profiles. Returns per-profile verdicts + the swap gate + an overall pass. Run after prompt/code
+    changes to catch silent quality regressions."""
+    from app.profiles import SYNTHETIC_BUSINESS_PROFILES, SYNTHETIC_TECH_PROFILES
+    if edition == "tech":
+        pool, week = SYNTHETIC_TECH_PROFILES, GOLDEN_WEEK_TECH
+        default_keys = ["inference_engineer", "llm_researcher", "agent_builder"]
+    else:
+        pool, week = SYNTHETIC_BUSINESS_PROFILES, GOLDEN_WEEK
+        default_keys = ["sales_low_fluency", "product_power_user", "founder_strategic"]
+    keys = profile_keys or default_keys
     reports: dict[str, WeeklyReport] = {}
     verdicts: dict[str, dict] = {}
     for k in keys:
-        rep = await generate_weekly(SYNTHETIC_BUSINESS_PROFILES[k], GOLDEN_WEEK,
-                                    profile_key=k, model=model)
+        rep = await generate_weekly(pool[k], week, profile_key=k, model=model, edition=edition)
         reports[k] = rep
         verdicts[k] = await judge_report(rep)
     # overall_pass keys off the per-report gates (content + grounding + rubric). Swap is
@@ -340,4 +419,4 @@ async def run_golden_set(profile_keys: list[str] | None = None, *, model: str | 
     # harness working; re-run and review rather than treating one flap as a code regression.
     swap = swap_verdict(reports)
     overall = all(v["passed"] for v in verdicts.values())
-    return {"overall_pass": overall, "swap": swap, "verdicts": verdicts}
+    return {"overall_pass": overall, "swap": swap, "verdicts": verdicts, "edition": edition}

@@ -341,6 +341,60 @@ async def run_now(x_admin_key: str | None = Header(default=None),
     return await run_pipeline(preview=preview)
 
 
+@router.get("/fetch-test")
+async def fetch_test(x_admin_key: str | None = Header(default=None),
+                     source: str = Query(..., description="source name as in sources*.yaml")):
+    """Probe ONE configured source's fetch from THIS host — read-only (fetches, counts, times; no DB
+    writes, no delivery). Lets the operator tell a genuinely dead feed from a host-level outbound
+    block (e.g. Render): run it on prod and compare to local. Matches by name across both editions'
+    source files."""
+    _auth(x_admin_key)
+    import time
+    from pathlib import Path
+
+    import yaml
+
+    from app.sources import fetch_rss, fetch_scrape
+
+    root = Path(__file__).resolve().parent.parent
+    found = kind = None
+    for fn in ("sources.yaml", "sources_business.yaml"):
+        p = root / fn
+        if not p.exists():
+            continue
+        cfg = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        for e in cfg.get("scrape") or []:
+            if e.get("name", "").lower() == source.lower():
+                found, kind = e, "scrape"
+                break
+        for e in (cfg.get("rss") or []) if not found else []:
+            if e.get("name", "").lower() == source.lower():
+                found, kind = e, "rss"
+                break
+        if found:
+            break
+    if not found:
+        raise HTTPException(status_code=404, detail=f"source {source!r} not found in sources*.yaml")
+
+    t0 = time.monotonic()
+    err = None
+    try:
+        if kind == "scrape":
+            items = await fetch_scrape(name=found["name"], listing_url=found["url"],
+                                       link_pattern=found["pattern"], base_url=found["base"],
+                                       limit=found.get("limit", 10))
+        else:
+            items = await fetch_rss(found["url"], found["name"])
+    except Exception as e:  # noqa: BLE001 - report the failure, don't 500
+        items, err = [], str(e)
+    return {
+        "source": found["name"], "kind": kind, "url": found["url"],
+        "count": len(items), "seconds": round(time.monotonic() - t0, 1), "error": err,
+        "sample": [{"title": i.get("title"), "published": str(i.get("published"))}
+                   for i in items[:3]],
+    }
+
+
 @router.get("/ui", response_class=HTMLResponse)
 async def dashboard():
     return HTMLResponse(_DASHBOARD_HTML)
