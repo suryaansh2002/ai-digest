@@ -401,14 +401,14 @@ def _qr_bytes() -> bytes | None:
         return None
 
 
-async def _to_payment(chat_id: int, acct: dict) -> None:
-    """Billing ON: park the account `pending_payment`, create a pending payment row, and show the
-    PayNow instructions (QR photo if available, else text) + an [I've paid] button."""
+async def send_pay_prompt(chat_id: int, acct: dict, *, intro: str) -> str:
+    """Create a pending payment row and DM the PayNow instructions (QR photo if available, else
+    text) + an [✅ I've paid] button. Shared by the onboarding pay step AND the renewal job; does
+    NOT change account status. Returns the payment id."""
     from app.users import payments
 
     handle = acct.get("telegram_username")
     ref = f"@{handle}" if handle else str(chat_id)
-    await accounts.start_pending_payment(chat_id)
     pay = await payments.create_pending(
         chat_id, handle=handle, email=acct.get("email"),
         amount=settings.sub_price, currency=settings.sub_currency)
@@ -416,7 +416,7 @@ async def _to_payment(chat_id: int, acct: dict) -> None:
     price = _price_str()
     payee = f" ({html.escape(settings.paynow_payee_name)})" if settings.paynow_payee_name else ""
     caption = (
-        f"<b>Last step — subscribe for {price}/month.</b>\n\n"
+        f"{intro}\n\n"
         f"PayNow <b>{price}</b> to <b>{html.escape(settings.paynow_id or 'our PayNow')}</b>{payee}\n"
         f"Reference: <b>{html.escape(ref)}</b>\n\n"
         "Then tap <b>✅ I've paid</b> — we'll confirm and switch you on (usually within a few hours)."
@@ -431,3 +431,10 @@ async def _to_payment(chat_id: int, acct: dict) -> None:
         sent = await telegram.send_photo(qr, caption=caption, chat_id=chat_id, reply_markup=kb)
     if not sent:
         await telegram.send(caption, chat_id=chat_id, reply_markup=kb)
+    return pid
+
+
+async def _to_payment(chat_id: int, acct: dict) -> None:
+    """Billing ON: park the account `pending_payment` and send the onboarding pay prompt."""
+    await accounts.start_pending_payment(chat_id)
+    await send_pay_prompt(chat_id, acct, intro=f"<b>Last step — subscribe for {_price_str()}/month.</b>")

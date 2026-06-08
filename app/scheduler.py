@@ -8,6 +8,7 @@ from app.config import settings
 from app.digest.pipeline import run_pipeline
 from app.digest.pipeline_business import run_pipeline as run_business_pipeline
 from app.reports.weekly_run import run_weekly_business
+from app.users.renewals import run_renewals
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +58,18 @@ def make_scheduler() -> AsyncIOScheduler:
             timezone="UTC",
         ),
         id="weekly_business",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
+        replace_existing=True,
+    )
+    # Renewal / expiry sweep — daily. No-op while billing is OFF; once ON, nudges before expiry
+    # and pauses lapsed subscriptions. See app/users/renewals.py.
+    scheduler.add_job(
+        run_renewals,
+        CronTrigger(hour=settings.renewal_cron_hour, minute=settings.renewal_cron_minute,
+                    timezone="UTC"),
+        id="renewals",
         max_instances=1,
         coalesce=True,
         misfire_grace_time=3600,

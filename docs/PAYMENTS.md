@@ -1,11 +1,19 @@
 # PAYMENTS.md — subscription billing & payment integration
 
-How we charge for the product. **Status: planned, not yet built** (the entitlement plumbing it
-rides on — `is_entitled`, `set_paid`, the runtime `billing_enabled` toggle, `comp`/`disabled`, the
-admin dashboard — is already built and on `main`). Companion to [CLAUDE.md](../CLAUDE.md) and the
-reference [telegram-wise-subscription-guide.md](telegram-wise-subscription-guide.md).
+How we charge for the product. **Status: BUILT (W1–W4) on branch `payments-wise-plan`; dormant
+until `billing_enabled` is toggled ON.** Decided on **direct DBS PayNow** (no Wise intermediary) —
+the bot shows a fixed-SGD-10 PayNow QR; payer pushes from their bank app; you confirm from the
+DBS alert and tap Activate. Companion to [CLAUDE.md](../CLAUDE.md) and the reference
+[telegram-wise-subscription-guide.md](telegram-wise-subscription-guide.md).
 
-_Captured 2026-06-08, from the payment-integration discussion + Wise research._
+_Captured 2026-06-08; built 2026-06-09. Decision: PayNow-direct (DBS), not Wise._
+
+**Built:** W1 config + `payments` collection + entitlement bypass (comp/admin/`COMP_CHAT_IDS`) +
+`assets/paynow-10.jpeg` + `send_photo`; W2 onboarding pay step (QR + [✅ I've paid]); W3 admin
+Activate/Cancel (admin-chat buttons + dashboard Payments tab) + `activate_subscription`; W4 daily
+renewal/expiry job (`app/users/renewals.py`, on the scheduler — nudge before expiry, pause on lapse).
+**To go live:** set `PAYNOW_ID` + `PAYNOW_PAYEE_NAME` + `ADMIN_KEY` in env, run `grandfather_existing()`
+to comp current friends, then flip `billing_enabled` ON in the dashboard.
 
 ---
 

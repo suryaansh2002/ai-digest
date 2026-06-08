@@ -365,8 +365,8 @@ async def cancel_payment_ep(pid: str, x_admin_key: str | None = Header(default=N
 async def run_now(x_admin_key: str | None = Header(default=None),
                   edition: str = Query(default="tech"),
                   preview: bool = Query(default=False)):
-    """Trigger a run now. edition: tech | business | weekly. preview=True is admin-only (no
-    broadcast / no writes); preview=False BROADCASTS to subscribers."""
+    """Trigger a run now. edition: tech | business | weekly | renewals. preview=True is admin-only
+    (no broadcast / no writes); preview=False BROADCASTS to subscribers."""
     _auth(x_admin_key)
     if edition == "business":
         from app.digest.pipeline_business import run_pipeline
@@ -374,6 +374,9 @@ async def run_now(x_admin_key: str | None = Header(default=None),
     if edition == "weekly":
         from app.reports.weekly_run import run_weekly_business
         return await run_weekly_business(preview=preview)
+    if edition == "renewals":
+        from app.users.renewals import run_renewals
+        return await run_renewals(preview=preview)
     from app.digest.pipeline import run_pipeline
     return await run_pipeline(preview=preview)
 

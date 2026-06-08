@@ -245,7 +245,8 @@ async def activate_subscription(chat_id: int, period_days: int, *, provider: str
         base = max(now, cur)
     period_end = base + timedelta(days=period_days)
     paid = {**(acct.get("paid") or {}), "active": True, "plan": provider,
-            "current_period_end": period_end, "last_payment_at": now}
+            "current_period_end": period_end, "last_payment_at": now,
+            "renewal_nudged": False}   # fresh cycle → eligible for a future renewal nudge
     await accounts.update_one({"_id": int(chat_id)},
                               {"$set": {"paid": paid, "status": "active"}})
     return await get_account(chat_id)

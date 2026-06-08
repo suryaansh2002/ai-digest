@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     sub_currency: str = "SGD"
     sub_period_days: int = 30
     renewal_lead_days: int = 3   # DM a renewal nudge this many days before expiry
+    renewal_cron_hour: int = 1   # daily renewal/expiry sweep (UTC) — 01:00 UTC = 09:00 SGT
+    renewal_cron_minute: int = 0
     lookback_hours: int = 30
     lookback_overrides: list[dict] = []
     top_n: int = 10
