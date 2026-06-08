@@ -87,6 +87,41 @@ async def send(
         return False
 
 
+async def send_photo(
+    content: bytes,
+    caption: str | None = None,
+    chat_id: int | str | None = None,
+    parse_mode: str = "HTML",
+    filename: str = "image.jpg",
+) -> bool:
+    """Send an image (e.g. the PayNow QR) via sendPhoto so it renders inline. Returns True only
+    on a confirmed 2xx, matching the other senders."""
+    if not settings.telegram_bot_token:
+        log.info("Telegram not configured; skipping send_photo")
+        return False
+    target = chat_id if chat_id is not None else _default_chat_id()
+    if target is None:
+        log.info("No chat_id to send to; skipping")
+        return False
+    url = f"{TG_BASE}/bot{settings.telegram_bot_token}/sendPhoto"
+    data = {"chat_id": str(target)}
+    if caption:
+        data["caption"] = caption[:1024]
+        data["parse_mode"] = parse_mode
+    files = {"photo": (filename, content, "image/jpeg")}
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as http:
+            r = await http.post(url, data=data, files=files)
+            if r.status_code >= 400:
+                log.warning("Telegram sendPhoto to %s failed (%s): %s", target, r.status_code, r.text)
+                return False
+            await log_message(target, "out", "[photo]", kind="photo")
+            return True
+    except Exception as e:
+        log.warning("Telegram sendPhoto to %s error: %s", target, e)
+        return False
+
+
 async def send_document(
     content: bytes,
     filename: str,

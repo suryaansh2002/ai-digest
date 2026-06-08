@@ -31,6 +31,10 @@ reports = db["reports"]
 # from the legacy chat_id-keyed `users` collection (free bot subscribers).
 accounts = db["accounts"]
 
+# Manual-billing payment cycles (one doc per pending/active subscription period). See
+# docs/PAYMENTS.md. Keyed by auto _id; queried by chat_id + status.
+payments = db["payments"]
+
 # Admin-toggleable runtime flags (e.g. billing on/off), a single doc _id="global". Lets the
 # dashboard change behaviour live without a redeploy. See app/runtime_flags.py.
 app_settings = db["app_settings"]
@@ -62,6 +66,8 @@ async def init_indexes() -> None:
     await articles_business.create_index("fetched_at")
     await articles_business.create_index([("score", -1), ("fetched_at", -1)])
     await digests_business.create_index("date")
+    await payments.create_index([("chat_id", 1), ("status", 1)])
+    await payments.create_index("status")
     await reports.create_index([("recipient", 1), ("week_end", -1)])
     await reports.create_index("generated_at")
     # accounts: _id is the email (unique by default). Index the Telegram delivery key

@@ -62,8 +62,16 @@ class Settings(BaseSettings):
     # (verified writable), so local development can never mutate the live DB.
     mongo_db_dev: str = "ai_digest_dev"
     # Billing gate (Telegram-first). OFF for now: completing onboarding is enough to be
-    # entitled (no payment). Flip ON with Stripe (T4) so entitlement also requires paid.active.
+    # entitled (no payment). Flip ON (dashboard runtime toggle) so entitlement also requires
+    # paid.active OR comp. See docs/PAYMENTS.md.
     billing_enabled: bool = False
+    # --- manual PayNow billing (env/.env only; keep personal details out of git) ---
+    paynow_id: str | None = None          # PayNow proxy payers send to, e.g. +6582782863
+    paynow_payee_name: str | None = None  # name shown in the pay instructions
+    paynow_qr: str | None = "assets/paynow-10.jpeg"  # repo-relative path to a QR image (or None)
+    pay_link: str | None = None           # optional clickable pay link (PayLah!/HitPay), shown as a button
+    # Comma-separated chat_ids that always bypass billing (internal users / friends).
+    comp_chat_ids: str | None = None
 
     # --- tuning: config.yaml (defaults here are the fallback if the file omits a key) ---
     groq_model: str = "llama-3.3-70b-versatile"
@@ -77,6 +85,11 @@ class Settings(BaseSettings):
     weekly_cron_day_of_week: str = "mon"
     weekly_cron_hour: int = 0
     weekly_cron_minute: int = 30
+    # Subscription terms (manual PayNow billing).
+    sub_price: float = 10
+    sub_currency: str = "SGD"
+    sub_period_days: int = 30
+    renewal_lead_days: int = 3   # DM a renewal nudge this many days before expiry
     lookback_hours: int = 30
     lookback_overrides: list[dict] = []
     top_n: int = 10
@@ -100,6 +113,19 @@ class Settings(BaseSettings):
     recency_boost_max: float = 5
     max_per_source_digest: int = 3
     source_quality_penalties: list[dict] = [{"match": ["Medium"], "penalty": 20}]
+
+    @property
+    def comp_chat_id_set(self) -> set[int]:
+        """Parsed `comp_chat_ids` (CSV) → set of int chat_ids that always bypass billing."""
+        out: set[int] = set()
+        for part in (self.comp_chat_ids or "").replace(";", ",").split(","):
+            part = part.strip()
+            if part:
+                try:
+                    out.add(int(part))
+                except ValueError:
+                    pass
+        return out
 
     @property
     def is_prod(self) -> bool:
