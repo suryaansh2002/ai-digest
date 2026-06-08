@@ -93,9 +93,10 @@ async def send_photo(
     chat_id: int | str | None = None,
     parse_mode: str = "HTML",
     filename: str = "image.jpg",
+    reply_markup: dict | None = None,
 ) -> bool:
-    """Send an image (e.g. the PayNow QR) via sendPhoto so it renders inline. Returns True only
-    on a confirmed 2xx, matching the other senders."""
+    """Send an image (e.g. the PayNow QR) via sendPhoto so it renders inline, optionally with an
+    inline keyboard. Returns True only on a confirmed 2xx, matching the other senders."""
     if not settings.telegram_bot_token:
         log.info("Telegram not configured; skipping send_photo")
         return False
@@ -108,6 +109,9 @@ async def send_photo(
     if caption:
         data["caption"] = caption[:1024]
         data["parse_mode"] = parse_mode
+    if reply_markup is not None:
+        import json as _json
+        data["reply_markup"] = _json.dumps(reply_markup)
     files = {"photo": (filename, content, "image/jpeg")}
     try:
         async with httpx.AsyncClient(timeout=60.0) as http:
@@ -432,7 +436,21 @@ async def _handle_account_cb(chat_id: int, data: str) -> None:
         await accounts.set_status(chat_id, "active")
         await send("▶ Resumed — deliveries are back on.", chat_id=chat_id)
     elif data == "acct:billing":
-        await send("Billing isn't enabled yet — you're on the free validation phase.", chat_id=chat_id)
+        from app.users.runtime_flags import billing_enabled
+        a = await accounts.get_account(chat_id)
+        paid = (a or {}).get("paid") or {}
+        if not billing_enabled():
+            await send("Billing isn't enabled yet — you're on the free phase. 🎉", chat_id=chat_id)
+        elif a and (a.get("comp") or a.get("admin")):
+            await send("You have complimentary access — no payment needed. 🎁", chat_id=chat_id)
+        elif paid.get("active"):
+            end = paid.get("current_period_end")
+            ends = end.strftime("%d %b %Y") if hasattr(end, "strftime") else "?"
+            await send(f"✅ Subscribed — renews <b>{ends}</b>. PayNow again before then to renew.",
+                       chat_id=chat_id)
+        else:
+            await send("You don't have an active subscription. Send /start to subscribe.",
+                       chat_id=chat_id)
 
 
 async def _handle_pref_cb(chat_id: int, data: str) -> None:
@@ -441,6 +459,82 @@ async def _handle_pref_cb(chat_id: int, data: str) -> None:
         await onboarding.edit_editions(chat_id)
     elif data.startswith("pref:retake:"):
         await onboarding.edit_profile(chat_id, data.split(":", 2)[2])
+
+
+# --- manual billing (PayNow): pay step ↔ admin Activate/Cancel ----------------
+async def _is_admin(chat_id) -> bool:
+    if settings.telegram_chat_id and str(chat_id) == str(settings.telegram_chat_id):
+        return True
+    from app.users import accounts
+    a = await accounts.get_account(chat_id)
+    return bool(a and a.get("admin"))
+
+
+def _payer_label(pay: dict) -> str:
+    return f"@{pay['handle']}" if pay.get("handle") else str(pay.get("chat_id"))
+
+
+async def alert_payment_pending(pay: dict) -> None:
+    """Post a one-glance PENDING alert with [Activate]/[Cancel] to the admin chat (the guide's §7)."""
+    pid = str(pay["_id"])
+    price = f"{pay.get('currency')} {pay.get('amount'):g}"
+    txt = (f"💰 <b>PENDING</b> · {_html_escape(_payer_label(pay))} · "
+           f"{_html_escape(pay.get('email') or '—')} · {price} — they tapped “I've paid”.")
+    kb = {"inline_keyboard": [[
+        {"text": "✅ Activate", "callback_data": f"pay:act:{pid}"},
+        {"text": "✖ Cancel", "callback_data": f"pay:cancel:{pid}"}]]}
+    await send(txt, chat_id=settings.telegram_chat_id, reply_markup=kb)
+
+
+async def activate_payment(pid: str) -> dict | None:
+    """Confirm a payment: mark it active + extend the account's period + DM the subscriber. Returns
+    the account, or None if the payment is gone/already handled. Shared by the bot button + dashboard."""
+    from datetime import datetime, timezone
+    from app.users import accounts, payments
+    pay = await payments.get_payment(pid)
+    if not pay or pay.get("status") == "active":
+        return None
+    await payments.set_status(pid, "active", paid_at=datetime.now(timezone.utc))
+    acct = await accounts.activate_subscription(pay["chat_id"], settings.sub_period_days)
+    end = (acct.get("paid") or {}).get("current_period_end") if acct else None
+    ends = end.strftime("%d %b %Y") if hasattr(end, "strftime") else "soon"
+    await send(f"🎉 Payment confirmed — you're subscribed! Your access renews <b>{ends}</b>. "
+               "We'll remind you before then.", chat_id=pay["chat_id"])
+    return acct
+
+
+async def _handle_pay_cb(chat_id: int, data: str) -> None:
+    from app.users import payments
+    parts = data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
+    pid = parts[2] if len(parts) > 2 else ""
+
+    if action == "paid":   # the SUBSCRIBER tapped "I've paid"
+        await send("🙏 Thanks! We'll confirm your payment and switch you on shortly "
+                   "(usually within a few hours).", chat_id=chat_id)
+        pay = await payments.get_payment(pid)
+        if pay:
+            await alert_payment_pending(pay)
+        return
+
+    # Admin-only actions.
+    if not await _is_admin(chat_id):
+        return
+    pay = await payments.get_payment(pid)
+    if not pay:
+        await send("That payment record no longer exists.", chat_id=chat_id)
+        return
+    if action == "act":
+        acct = await activate_payment(pid)
+        if acct is None:
+            await send(f"⚠️ Already handled — {_payer_label(pay)} is not pending.", chat_id=chat_id)
+        else:
+            end = (acct.get("paid") or {}).get("current_period_end")
+            ends = end.strftime("%d %b %Y") if hasattr(end, "strftime") else "?"
+            await send(f"✅ Activated · {_payer_label(pay)} · renews {ends}", chat_id=chat_id)
+    elif action == "cancel":
+        await payments.set_status(pid, "canceled")
+        await send(f"✖ Canceled · {_payer_label(pay)}", chat_id=chat_id)
 
 
 async def _handle_deepread(chat_id: int, data: str) -> None:
@@ -540,6 +634,8 @@ async def _handle_callback(cq: dict) -> dict:
         await _handle_account_cb(chat_id, data)
     elif data.startswith("pref:"):
         await _handle_pref_cb(chat_id, data)
+    elif data.startswith("pay:"):
+        await _handle_pay_cb(chat_id, data)
     elif data.startswith("read:"):
         await _handle_deepread(chat_id, data)
     return {"ok": True}

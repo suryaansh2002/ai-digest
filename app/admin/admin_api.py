@@ -324,6 +324,43 @@ async def enable(chat_id: int, x_admin_key: str | None = Header(default=None)):
     return await _act(chat_id, set_disabled(chat_id, False))
 
 
+@router.get("/payments")
+async def list_payments(x_admin_key: str | None = Header(default=None),
+                        limit: int = Query(default=50, ge=1, le=200)):
+    _auth(x_admin_key)
+    from app.users import payments
+
+    def fmt(p):
+        return {"id": str(p["_id"]), "chat_id": p.get("chat_id"), "handle": p.get("handle"),
+                "email": p.get("email"), "amount": p.get("amount"), "currency": p.get("currency"),
+                "status": p.get("status"), "link_sent_at": p.get("link_sent_at"),
+                "paid_at": p.get("paid_at")}
+    return {"pending": [fmt(p) for p in await payments.list_by_status("pending", 100)],
+            "recent": [fmt(p) for p in await payments.recent(limit)]}
+
+
+@router.post("/payments/{pid}/activate")
+async def activate_payment_ep(pid: str, x_admin_key: str | None = Header(default=None)):
+    """Confirm a payment (same effect as the admin-chat Activate button: sets paid + DMs the user)."""
+    _auth(x_admin_key)
+    from app.bot.telegram import activate_payment
+    acct = await activate_payment(pid)
+    if acct is None:
+        raise HTTPException(status_code=400, detail="payment not found or already handled")
+    acct["chat_id"] = acct.pop("_id")
+    return acct
+
+
+@router.post("/payments/{pid}/cancel")
+async def cancel_payment_ep(pid: str, x_admin_key: str | None = Header(default=None)):
+    _auth(x_admin_key)
+    from app.users import payments
+    p = await payments.set_status(pid, "canceled")
+    if not p:
+        raise HTTPException(status_code=404, detail="no such payment")
+    return {"ok": True, "id": pid, "status": "canceled"}
+
+
 @router.post("/run")
 async def run_now(x_admin_key: str | None = Header(default=None),
                   edition: str = Query(default="tech"),
@@ -444,8 +481,8 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--panel2);border:1
 </style></head><body><div class="app">
 <aside class="side"><div class="brand">◆ AI DIGEST</div><nav class="nav" id="nav">
 <a data-t="overview" class="on">Overview</a><a data-t="users">Users</a><a data-t="usage">Usage &amp; cost</a>
-<a data-t="engagement">Engagement</a><a data-t="delivery">Delivery</a><a data-t="reports">Reports</a>
-<a data-t="settings">Settings</a></nav></aside>
+<a data-t="engagement">Engagement</a><a data-t="delivery">Delivery</a><a data-t="payments">Payments</a>
+<a data-t="reports">Reports</a><a data-t="settings">Settings</a></nav></aside>
 <main class="main" id="main"></main></div>
 <div class="drawer" id="drawer"></div>
 <script>
@@ -469,7 +506,23 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{cur=a.dataset.t;
 async function render(){const m=$('main');m.innerHTML='<small>Loading…</small>';
  if(cur==='overview')return overview(m);if(cur==='users')return users(m);if(cur==='usage')return usage(m);
  if(cur==='engagement')return engagement(m);if(cur==='delivery')return delivery(m);
+ if(cur==='payments')return paymentsTab(m);
  if(cur==='reports')return reports(m);if(cur==='settings')return settings(m);}
+
+async function paymentsTab(m){const d=await api('/payments?limit=60');
+ const row=p=>'<tr><td>'+esc(p.handle?('@'+p.handle):p.chat_id)+'<br><small>'+esc(p.email||'')+'</small></td>'
+  +'<td>'+esc(p.currency)+' '+esc(p.amount)+'</td><td>'+pill(p.status,p.status==='active'?'yes':(p.status==='pending'?'onboarding':'no'))+'</td>'
+  +'<td><small>'+esc((p.link_sent_at||'').toString().slice(0,16).replace('T',' '))+'</small></td>'
+  +'<td>'+(p.status==='pending'?'<button onclick="payAct(\''+p.id+'\')">Activate</button><button class="r" onclick="payCancel(\''+p.id+'\')">Cancel</button>':'')+'</td></tr>';
+ m.innerHTML='<h2>Payments</h2><h3>Pending ('+d.pending.length+')</h3><div class="panel" style="padding:0"><table>'
+  +'<thead><tr><th>payer</th><th>amount</th><th>status</th><th>sent</th><th></th></tr></thead><tbody>'
+  +(d.pending.map(row).join('')||'<tr><td colspan=5><small>No pending payments.</small></td></tr>')+'</tbody></table></div>'
+  +'<h3>Recent</h3><div class="panel" style="padding:0"><table><thead><tr><th>payer</th><th>amount</th><th>status</th><th>sent</th><th></th></tr></thead><tbody>'
+  +(d.recent.map(row).join('')||'<tr><td colspan=5><small>None.</small></td></tr>')+'</tbody></table></div>';}
+async function payAct(id){if(!confirm('Activate this subscriber? They will be DMed and start receiving deliveries.'))return;
+ const r=await api('/payments/'+id+'/activate',{method:'POST'});alert(r.detail?('Error: '+r.detail):'Activated '+(r.email||r.chat_id));paymentsTab($('main'));}
+async function payCancel(id){if(!confirm('Cancel this payment?'))return;
+ await api('/payments/'+id+'/cancel',{method:'POST'});paymentsTab($('main'));}
 
 async function overview(m){const s=await api('/stats');
  const f=s.funnel;

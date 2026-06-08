@@ -88,14 +88,19 @@ def is_entitled(account: dict) -> bool:
     `comp` (internal/friend bypass)."""
     if not account or account.get("disabled") or account.get("status") != "active":
         return False
-    # Internal users / friends always bypass billing: explicit comp flag, an admin account,
-    # or membership in the COMP_CHAT_IDS allowlist.
-    if (account.get("comp") or account.get("admin")
-            or account.get("_id") in settings.comp_chat_id_set):
+    if bypasses_billing(account):
         return True
     if billing_enabled() and not (account.get("paid") or {}).get("active"):
         return False
     return True
+
+
+def bypasses_billing(account: dict) -> bool:
+    """Internal users / friends who are never asked to pay: an explicit comp flag, an admin
+    account, or membership in the COMP_CHAT_IDS allowlist. Used both by is_entitled (delivery
+    gate) and onboarding (to skip the pay step)."""
+    return bool(account and (account.get("comp") or account.get("admin")
+                or account.get("_id") in settings.comp_chat_id_set))
 
 
 def editions_to_deliver(account: dict) -> list[str]:
