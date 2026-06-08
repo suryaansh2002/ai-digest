@@ -361,6 +361,23 @@ async def cancel_payment_ep(pid: str, x_admin_key: str | None = Header(default=N
     return {"ok": True, "id": pid, "status": "canceled"}
 
 
+@router.post("/test-pay")
+async def test_pay(x_admin_key: str | None = Header(default=None),
+                   chat_id: int | None = Query(default=None)):
+    """DM a real pay prompt (QR + [I've paid]) to a chat — defaults to the admin chat — so you can
+    walk the whole pay → Activate loop on your own account (no second Telegram needed). Works
+    regardless of billing_enabled. Tap I've paid → you get the PENDING alert → tap Activate."""
+    _auth(x_admin_key)
+    from app.bot import onboarding
+    from app.users import accounts
+    cid = chat_id or (int(settings.telegram_chat_id) if settings.telegram_chat_id else None)
+    if not cid:
+        raise HTTPException(status_code=400, detail="no chat_id (set TELEGRAM_CHAT_ID or pass ?chat_id=)")
+    acct = await accounts.ensure_account(cid)   # so a later Activate has an account to update
+    pid = await onboarding.send_pay_prompt(cid, acct, intro="🧪 <b>TEST</b> — sample subscription pay prompt.")
+    return {"ok": True, "chat_id": cid, "payment_id": pid}
+
+
 @router.post("/run")
 async def run_now(x_admin_key: str | None = Header(default=None),
                   edition: str = Query(default="tech"),
@@ -517,7 +534,9 @@ async function paymentsTab(m){const d=await api('/payments?limit=60');
   +'<td>'+esc(p.currency)+' '+esc(p.amount)+'</td><td>'+pill(p.status,p.status==='active'?'yes':(p.status==='pending'?'onboarding':'no'))+'</td>'
   +'<td><small>'+esc((p.link_sent_at||'').toString().slice(0,16).replace('T',' '))+'</small></td>'
   +'<td>'+(p.status==='pending'?'<button onclick="payAct(\''+p.id+'\')">Activate</button><button class="r" onclick="payCancel(\''+p.id+'\')">Cancel</button>':'')+'</td></tr>';
- m.innerHTML='<h2>Payments</h2><h3>Pending ('+d.pending.length+')</h3><div class="panel" style="padding:0"><table>'
+ m.innerHTML='<h2>Payments</h2><div class="row2"><button class="g" onclick="testPay()">🧪 Send me a test pay prompt</button>'
+  +'<small>DMs the pay prompt to the admin chat so you can walk pay → Activate solo.</small></div>'
+  +'<h3>Pending ('+d.pending.length+')</h3><div class="panel" style="padding:0"><table>'
   +'<thead><tr><th>payer</th><th>amount</th><th>status</th><th>sent</th><th></th></tr></thead><tbody>'
   +(d.pending.map(row).join('')||'<tr><td colspan=5><small>No pending payments.</small></td></tr>')+'</tbody></table></div>'
   +'<h3>Recent</h3><div class="panel" style="padding:0"><table><thead><tr><th>payer</th><th>amount</th><th>status</th><th>sent</th><th></th></tr></thead><tbody>'
@@ -526,6 +545,8 @@ async function payAct(id){if(!confirm('Activate this subscriber? They will be DM
  const r=await api('/payments/'+id+'/activate',{method:'POST'});alert(r.detail?('Error: '+r.detail):'Activated '+(r.email||r.chat_id));paymentsTab($('main'));}
 async function payCancel(id){if(!confirm('Cancel this payment?'))return;
  await api('/payments/'+id+'/cancel',{method:'POST'});paymentsTab($('main'));}
+async function testPay(){const r=await api('/test-pay',{method:'POST'});
+ alert(r.ok?('Sent a test pay prompt to your Telegram (chat '+r.chat_id+'). Open Telegram → tap "I\\'ve paid" → then tap Activate on the PENDING alert.'):('Error: '+(r.detail||'failed')));}
 
 async function overview(m){const s=await api('/stats');
  const f=s.funnel;
