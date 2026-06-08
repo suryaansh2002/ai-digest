@@ -120,7 +120,11 @@ These make the daily safe to charge for — apply to BOTH editions (the helpers 
 - **Per-source fetch timeout.** Every fetch in `gather_all` is wrapped in `_fetch_with_timeout`
   (`SOURCE_FETCH_TIMEOUT=25s`) so one hung feed can't stall the run. `fetch_rss` now fetches bytes
   via httpx (real timeout + browser UA) then `feedparser.parse(content)` — NOT `feedparser.parse(url)`
-  (which has no timeout and would hang a worker thread).
+  (which has no timeout and would hang a worker thread). **`fetch_scrape` fetches the per-article
+  meta pages CONCURRENTLY** (semaphore cap 6). They used to run sequentially — Anthropic's
+  Cloudflare-fronted pages are ~4.5s each × 11 = ~50s, which blew the 25s timeout → the source
+  returned 0 → a **false "dead feed" alert** (bit us 2026-06; see the dead-feed bullet). Parallel:
+  ~14s. Keep new scrape sources within the budget; don't revert to a sequential loop.
 - **Abort, don't ship garbage.** `rank()` retries empty batches, then raises `PipelineAbort` if
   scoring coverage `< MIN_SCORE_COVERAGE` (0.5) — distinguishing an API outage (abort + alert) from
   the model legitimately scoring low (a real quiet day still has high coverage). Same guard if
@@ -129,6 +133,10 @@ These make the daily safe to charge for — apply to BOTH editions (the helpers 
   0-gathered, a `PipelineAbort`, or `delivery_failed`. `_check_source_health` tracks per-source
   zero-streaks in `source_health`; a source returning 0 items for `DEAD_FEED_DAYS` (3) consecutive
   runs is flagged. New collections: `runs`, `source_health` (keyed by `_id`, no extra indexes).
+  **`present` is measured from `gather_all()` (fetch success), NOT post-recency** — so a dead-feed
+  flag means the FETCH returned nothing, not that the source's articles were too old. When one
+  fires, diagnose the fetch (timeout/block), don't assume the feed is gone: scrape sources work
+  fine locally but a slow fetch hitting the 25s timeout (the Anthropic case above) reads as "dead."
 
 ## Weekly personalized report (Phase 3 — built; admin/self-only, not yet on cron)
 The paid headline value: a **profile-conditioned weekly synthesis** of the week's already-scored
@@ -136,7 +144,10 @@ items (NOT a recap of the dailies). Business-first; the tech weekly is deferred.
 - **`app/profiles.py`** — the §9 questionnaire as code (business + tech), `validate_profile`
   (edition-aware), `questionnaire(edition)` (frontend-facing), `category_weights` (the
   personalization lever → boosts the reader's preferred business categories), and 6 synthetic
-  business profiles for the swap test.
+  business profiles for the swap test. **Business = 5 questions** (role/goals/depth/interests/
+  industry); **tech = 3** (role/subfields/depth) — tech was trimmed from 5 (dropped stack/wants)
+  because the tech daily is shared and the tech weekly is deferred, so tech answers are collected
+  but **not yet consumed**; re-add the granular ones when the tech weekly ships.
 - **`app/weekly.py`** — `collect_week_business` (read-only, last 7 days of `digests_business`
   → items) → `select_for_profile` (top-N most-relevant per reader = the personalization) →
   `generate_weekly` (one synthesis pass) → `render_weekly_pdf` (WeasyPrint) / `persist_report`.
@@ -214,6 +225,14 @@ Render (Docker, free) runs from GitHub; **changes go live only on redeploy.** Th
 deploys — don't assume prod has local changes. Telegram webhook persists across deploys. Tuning
 is committed in `config.yaml` (no env vars needed for it); only the `sync:false` secrets are set
 in the Render dashboard.
+- **⚠️ Render blocks outbound SMTP ports (25, 465, 587).** Gmail SMTP from prod fails with
+  `[Errno 101] Network is unreachable` after the 30s timeout — it's a platform anti-spam policy,
+  NOT a config bug (the same `app/mailer.py` send works from a laptop, which masks it). We send via
+  **Brevo on port 2525** (a submission port PaaS don't block): Render env `SMTP_HOST=smtp-relay.brevo.com`,
+  `SMTP_PORT=2525`, `SMTP_STARTTLS=true`, `SMTP_USER`/`SMTP_PASSWORD` = Brevo SMTP login/key,
+  `EMAIL_FROM` = a **Brevo-verified sender** (Brevo rejects unverified senders). `mailer.py` needs
+  no change — port 465 → implicit SSL; any other port → STARTTLS. `onboarding._send_code` checks
+  `send_email`'s bool and tells the user on failure instead of falsely claiming "emailed."
 
 ## Known gaps / TODO
 - **Tests** (`tests/`, run `.venv/bin/python -m pytest`; ~110 tests): selection math, resilience/retry,
