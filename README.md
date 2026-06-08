@@ -4,7 +4,7 @@ A self-hosted FastAPI service that curates AI/ML news and delivers it through Te
 
 **Two daily digests** — *AI Digest for Deep Tech* (researchers / engineers) and *AI Digest for Professionals* (non-technical professionals) — each fetches from RSS feeds, arXiv, Medium, Hacker News, Reddit, and (scraped) lab blogs; scores every item for relevance with an LLM; ranks and de-duplicates; writes to MongoDB; and delivers to Telegram. An interactive bot adds deep-read, maths explainers, and Q&A over the archive.
 
-On top of the dailies is the **paid product: a weekly personalized PDF report** — a profile-conditioned synthesis of the week (per edition, or one combined two-section report for both-edition subscribers), delivered by email + Telegram. Signup, the questionnaire, preferences, and (planned) billing all run **through the bot** (Telegram-first); operations run from an admin dashboard at `/admin/ui`. Billing is **manual Wise/PayNow, SGD 10/mo** — planned, not yet built (see [PAYMENTS.md](PAYMENTS.md)).
+On top of the dailies is the **paid product: a weekly personalized PDF report** — a profile-conditioned synthesis of the week (per edition, or one combined two-section report for both-edition subscribers), delivered by email + Telegram. Signup, the questionnaire, preferences, and (planned) billing all run **through the bot** (Telegram-first); operations run from an admin dashboard at `/admin/ui`. Billing is **manual Wise/PayNow, SGD 10/mo** — planned, not yet built (see [PAYMENTS.md](docs/PAYMENTS.md)).
 
 The daily digests run for ~**$0/month** (Groq free tier + MongoDB Atlas free tier + Render free web service + UptimeRobot keepalive); the weekly report adds ~$0.001–0.01 per PDF.
 
@@ -33,7 +33,7 @@ The daily digests run for ~**$0/month** (Groq free tier + MongoDB Atlas free tie
 ## How it works
 
 ```
-                          sources.yaml
+                          config/sources.yaml
                                │
         ┌──────────────┬───────┴────┬─────────────┬──────────┐
        RSS          arXiv API     Medium          HN        Reddit / scrape
@@ -88,7 +88,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 cp .env.example .env          # fill in secrets (Groq key, Mongo URL, Telegram token…)
-# tuning lives in config.yaml — already populated with sensible defaults
+# tuning lives in config/config.yaml — already populated with sensible defaults
 
 uvicorn app.main:app --reload
 ```
@@ -110,7 +110,7 @@ Requirements: Python 3.11+ and a reachable MongoDB (local or Atlas).
 Config is split by sensitivity:
 
 - **Secrets → `.env`** (gitignored): API keys, tokens, connection strings. Deployment-specific, never committed.
-- **Tuning → `config.yaml`** (committed): models, schedule, thresholds, scoring weights. **`config.yaml` takes priority over the environment**, so behavioural config lives in one file and can't be silently overridden by a stray env var.
+- **Tuning → `config/config.yaml`** (committed): models, schedule, thresholds, scoring weights. **`config/config.yaml` takes priority over the environment**, so behavioural config lives in one file and can't be silently overridden by a stray env var.
 
 ### Secrets (`.env`)
 
@@ -128,7 +128,7 @@ Config is split by sensitivity:
 | `AUTH_SECRET` | Token signing |
 | `APP_ENV` | `dev` (default → `ai_digest_dev` DB) or `prod` (→ `ai_digest`). **Prod must set `prod`** or it silently uses the dev DB |
 
-### Tuning (`config.yaml`)
+### Tuning (`config/config.yaml`)
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -191,7 +191,7 @@ Auth: if `API_KEY` is set, `POST /run` requires a matching `x-api-key` header; i
 
 ## Sources
 
-Defined in [`sources.yaml`](sources.yaml). Five kinds:
+Defined in [`config/sources.yaml`](config/sources.yaml). Five kinds:
 
 - **`rss`** — RSS/Atom feeds. Currently: labs/research orgs (OpenAI, DeepMind, Hugging Face, Google Research, Microsoft Research), applied AI eng (Latent Space, Together AI), safety (AI Alignment Forum), curators (Simon Willison, Sebastian Raschka, Import AI, The Sequence), and Reddit (`/r/MachineLearning`, `/r/LocalLLaMA` via `.rss`)
 - **`arxiv`** — arXiv categories (`cs.AI`, `cs.LG`, `cs.CL`); fetched via the export API
@@ -199,7 +199,7 @@ Defined in [`sources.yaml`](sources.yaml). Five kinds:
 - **`scrape`** — sites with no working feed (Anthropic, Meta AI): article links scraped from the listing HTML by regex (`url`, `base`, `pattern`, `limit`)
 - **`hn: true`** — Hacker News stories matching AI/LLM/ML keywords with > 30 points
 
-Add or remove entries and restart — no code changes needed. Verify a feed URL once when adding it; lab blogs occasionally move or drop their feeds (which is why Anthropic, Meta, and Mistral are scraped). The **Professionals** edition has its own feed list in [`sources_business.yaml`](sources_business.yaml). Scrape sources fetch each article's metadata **concurrently** (a sequential loop blew the 25s per-source timeout on Cloudflare-fronted pages → false "dead feed" alerts).
+Add or remove entries and restart — no code changes needed. Verify a feed URL once when adding it; lab blogs occasionally move or drop their feeds (which is why Anthropic, Meta, and Mistral are scraped). The **Professionals** edition has its own feed list in [`config/sources_business.yaml`](config/sources_business.yaml). Scrape sources fetch each article's metadata **concurrently** (a sequential loop blew the 25s per-source timeout on Cloudflare-fronted pages → false "dead feed" alerts).
 
 **Per-source recency.** Low-cadence quality sources (labs, safety, weekly curators) get a wider window via `lookback_overrides` (7 days) so a weekly post still surfaces; the daily firehose (arXiv, Reddit, HN, Medium, Simon Willison) stays at `lookback_hours` (72h). Without this, a weekly source caught by a 72h window would only appear ~3 days out of 7.
 
@@ -315,7 +315,7 @@ Create via **@BotFather**, grab the token, DM the bot once so it can message you
 ### 3. Render
 1. Push to a (private) GitHub repo.
 2. Render → New → Web Service → connect repo; it auto-detects [`render.yaml`](render.yaml) (Docker, free plan).
-3. Set the `sync: false` secrets in the dashboard: `GROQ_API_KEY`, `MONGO_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `API_KEY`. (Tuning is committed in `config.yaml` — no env vars needed for it.)
+3. Set the `sync: false` secrets in the dashboard: `GROQ_API_KEY`, `MONGO_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `API_KEY`. (Tuning is committed in `config/config.yaml` — no env vars needed for it.)
 4. Deploy; watch logs for `[startup] scheduler running; next run at …+00:00`.
 
 ### 4. Register the Telegram webhook
@@ -337,7 +337,7 @@ Add an HTTP(s) monitor on `https://<your-app>.onrender.com/health`, 5-minute int
 .
 ├── app/
 │   ├── main.py            # FastAPI app, routes, lifespan (admin bootstrap, scheduler, command menu)
-│   ├── config.py          # secrets (env) + tuning (config.yaml) + APP_ENV DB selection + local_today()
+│   ├── config.py          # secrets (env) + tuning (config/config.yaml) + APP_ENV DB selection + local_today()
 │   ├── db.py              # Motor client, collections, index init
 │   ├── scheduler.py       # APScheduler + MongoDB jobstore (daily ×2 + weekly)
 │   ├── mailer.py          # in-house SMTP (verification code + weekly PDF)
@@ -359,17 +359,19 @@ Add an HTTP(s) monitor on `https://<your-app>.onrender.com/health`, 5-minute int
 │   │   └── runtime_flags.py       # live billing toggle (app_settings)
 │   └── admin/
 │       └── admin_api.py           # ADMIN_KEY JSON API + /admin/ui dashboard
-├── config.yaml            # non-secret tuning (models, cron, thresholds, scoring)
-├── sources.yaml           # Deep Tech feed list
-├── sources_business.yaml  # Professionals feed list
+├── config/                # committed, non-secret tuning + feed lists
+│   ├── config.yaml             # models, cron, thresholds, scoring weights, recency overrides
+│   ├── sources.yaml            # Deep Tech feed list
+│   └── sources_business.yaml   # Professionals feed list
+├── docs/                  # dev docs (not in the Docker image)
+│   ├── PAYMENTS.md             # billing design + Wise/PayNow research (planned)
+│   └── telegram-wise-subscription-guide.md
 ├── requirements.txt       # prod deps (incl. weasyprint for the weekly PDF)
 ├── requirements-dev.txt   # dev / test extras
 ├── Dockerfile
 ├── render.yaml
 ├── .env.example
 ├── CLAUDE.md              # contributor guide (architecture, conventions, status)
-├── PAYMENTS.md            # billing design + Wise/PayNow research (planned)
-├── telegram-wise-subscription-guide.md
 └── README.md
 ```
 
@@ -385,7 +387,7 @@ Add an HTTP(s) monitor on `https://<your-app>.onrender.com/health`, 5-minute int
 - **Telegram uses HTML parse mode.** Markdown v1 was too fragile around brackets and links. Long digests are split at paragraph boundaries with `(1/2)`-style part markers (Telegram caps messages at 4096 chars).
 - **Empty runs are quiet.** If nothing clears the bar, the pipeline neither broadcasts nor overwrites an existing digest.
 - **Groq calls are centralized.** All scoring/summarizing/commands go through one helper that records token usage + cost, strips `<think>` blocks from reasoning models, and falls back to the default model if a reasoning model errors.
-- **`replace_existing=True`** on the scheduler job means cron changes in `config.yaml` propagate on the next deploy. **`misfire_grace_time=3600`** lets a missed run fire on startup if < 1h late — important on free-tier hosting.
+- **`replace_existing=True`** on the scheduler job means cron changes in `config/config.yaml` propagate on the next deploy. **`misfire_grace_time=3600`** lets a missed run fire on startup if < 1h late — important on free-tier hosting.
 
 ### Out of scope
 - **X/Twitter scraping** — no clean free option; the discourse surfaces via Simon Willison / HN / Reddit anyway.

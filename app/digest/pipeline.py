@@ -4,7 +4,6 @@ import logging
 import random
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import yaml
 from groq import (
@@ -16,7 +15,7 @@ from pymongo import UpdateOne
 from pymongo.errors import DuplicateKeyError
 
 from app.bot import telegram
-from app.config import local_now, local_today, settings
+from app.config import CONFIG_DIR, local_now, local_today, settings
 from app.db import articles, digests, llm_usage, runs, source_health
 from app.digest.sources import (
     fetch_article_text,
@@ -56,7 +55,7 @@ INTERESTS = """- LLM research: model releases, training methods, scaling laws, R
 DOWNWEIGHT: VC/funding announcements, hype takes, celebrity AI opinions,
 basic tutorials, listicles, low-substance blog posts, generic productivity AI content."""
 
-SOURCES_FILE = Path(__file__).resolve().parent.parent / "sources.yaml"
+SOURCES_FILE = CONFIG_DIR / "sources.yaml"
 
 
 def _load_sources() -> dict:

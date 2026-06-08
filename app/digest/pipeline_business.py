@@ -13,13 +13,12 @@ import logging
 import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import yaml
 from pymongo import UpdateOne
 
 from app.bot import telegram
-from app.config import local_now, local_today, settings
+from app.config import CONFIG_DIR, local_now, local_today, settings
 from app.db import articles_business, digests_business, users
 from app.digest.pipeline import (
     DEDUP_CANDIDATES,
@@ -42,7 +41,7 @@ from app.digest.sources import fetch_article_text, fetch_rss, fetch_scrape  # no
 
 log = logging.getLogger(__name__)
 
-SOURCES_FILE = Path(__file__).resolve().parent.parent / "sources_business.yaml"
+SOURCES_FILE = CONFIG_DIR / "sources_business.yaml"
 
 # --- The mandate: what this edition is FOR -----------------------------------
 INTERESTS = """- Major AI product & model launches and what they let people DO (ChatGPT/Claude/Gemini/Copilot features, new capabilities, availability, pricing)

@@ -8,7 +8,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
 
-CONFIG_FILE = Path(__file__).resolve().parent.parent / "config.yaml"
+# Repo root (config.py lives at app/config.py, so parent.parent is the root) and the committed
+# config dir. Other modules MUST resolve config/source files via CONFIG_DIR, not their own
+# `__file__` (which moves when a module is relocated — that bit us in the 2026-06 reorg).
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_DIR = REPO_ROOT / "config"
+CONFIG_FILE = CONFIG_DIR / "config.yaml"
 
 
 def _load_config() -> dict:

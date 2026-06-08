@@ -1,7 +1,7 @@
 # CLAUDE.md — notes for future Claude sessions
 
 Operational guidance for working on this repo. Read alongside [README.md](README.md)
-(user-facing docs) and [PAYMENTS.md](PAYMENTS.md) (the planned billing design + Wise/PayNow
+(user-facing docs) and [PAYMENTS.md](docs/PAYMENTS.md) (the planned billing design + Wise/PayNow
 research). This file is the "what you'll wish you'd known" — conventions, gotchas, current status,
 and the safe way to test. (The earlier STATUS / EXECUTION_PLAN / Next Steps docs were consolidated
 into this file.)
@@ -13,7 +13,7 @@ Telegram bot. Two daily editions today: a shared **deep-tech** digest (broadcast
 an **AI for Professionals** ("business") edition (admin-only, on cron). On top of the dailies is
 the paid product: a **weekly personalized PDF report** (Phase 3 — built, admin/self-only) and a
 **Telegram-first signup + admin dashboard** (Phase 2 — onboarding/delivery-routing/dashboard built;
-**manual Wise/PayNow billing is planned** — see [PAYMENTS.md](PAYMENTS.md)). The build order was
+**manual Wise/PayNow billing is planned** — see [PAYMENTS.md](docs/PAYMENTS.md)). The build order was
 `0 → 1 → 3 → 2 → 4` (foundations → reliable daily → weekly report → Telegram-first accounts +
 dashboard → billing). Everything through Phase 2 is built; **billing is the remaining piece.**
 
@@ -67,7 +67,7 @@ it to "test".)
 - Local runs default to `APP_ENV=dev` (the `ai_digest_dev` database); the startup log prints the active DB.
 - Start server: `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000` (background it).
 - Health: `curl -s localhost:8000/health`. Manual real run: `POST /run` with `x-api-key`.
-- **Restart the server after editing `config.yaml`** — config loads at startup.
+- **Restart the server after editing `config/config.yaml`** — config loads at startup.
 - Compile check after edits: `.venv/bin/python -c "from app.main import app; print('ok')"`.
 
 ## Config model
@@ -75,11 +75,11 @@ it to "test".)
   adds `ADMIN_KEY` (admin API/dashboard; falls back to `API_KEY`), in-house SMTP
   (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASSWORD`/`SMTP_STARTTLS`, `EMAIL_FROM`) for the 6-digit
   onboarding code + weekly PDF, and `AUTH_SECRET` (token signing). **Planned (billing):**
-  `PAYNOW_ID`, `WISE_LINK`, `COMP_CHAT_IDS` (see [PAYMENTS.md](PAYMENTS.md)). All env-only; see
+  `PAYNOW_ID`, `WISE_LINK`, `COMP_CHAT_IDS` (see [PAYMENTS.md](docs/PAYMENTS.md)). All env-only; see
   `app/config.py`.
-- **Tuning → `config.yaml`** (committed): models, cron, thresholds, scoring weights, recency
-  overrides, source penalties. **`config.yaml` overrides env** (passed as init kwargs in
-  `app/config.py`). Add new tuning as a `Settings` field + a `config.yaml` entry.
+- **Tuning → `config/config.yaml`** (committed): models, cron, thresholds, scoring weights, recency
+  overrides, source penalties. **`config/config.yaml` overrides env** (passed as init kwargs in
+  `app/config.py`). Add new tuning as a `Settings` field + a `config/config.yaml` entry.
 - Models: default `llama-3.3-70b-versatile`; reasoning `openai/gpt-oss-120b` (used only by
   `/ask` and `/summarisemath`, auto-falls back to default on error).
 
@@ -220,7 +220,7 @@ no magic-link, no passwords. The 6-digit email verification code is generated in
   grant, cancel, run, force-send a held weekly).
 - **Billing — PLANNED, not built:** manual **Wise/PayNow** (push payment → Wise emails you → tap
   **Activate**). Rides entirely on `billing_enabled` + `set_paid` + `comp`. Full design, the Wise/PayNow
-  research, the `payments` collection, and the build plan are in **[PAYMENTS.md](PAYMENTS.md)**. Stripe is
+  research, the `payments` collection, and the build plan are in **[PAYMENTS.md](docs/PAYMENTS.md)**. Stripe is
   the documented upgrade for cards/international/volume.
 - **Open product decision (delivery-routing cutover):** existing FREE tech subscribers once paid routing
   goes live — current call: 3-day grace nudge then entitled-only.
@@ -238,7 +238,7 @@ no magic-link, no passwords. The 6-digit email verification code is generated in
 ## Deployment
 Render (Docker, free) runs from GitHub; **changes go live only on redeploy.** The user manages
 deploys — don't assume prod has local changes. Telegram webhook persists across deploys. Tuning
-is committed in `config.yaml` (no env vars needed for it); only the `sync:false` secrets are set
+is committed in `config/config.yaml` (no env vars needed for it); only the `sync:false` secrets are set
 in the Render dashboard.
 - **⚠️ Render blocks outbound SMTP ports (25, 465, 587).** Gmail SMTP from prod fails with
   `[Errno 101] Network is unreachable` after the 30s timeout — it's a platform anti-spam policy,
@@ -260,7 +260,7 @@ in the Render dashboard.
   a `_validate_and_fix` brief voice/grounding-validation + regenerate stage that tech lacks,
   summarizes from full article text in tiny batches (vs tech's excerpt pass), assigns category in
   `_score_batch` (vs tech in summarize), and keeps tuning in module constants (vs tech's
-  `config.yaml`). So a true collapse is a behavior re-unification (does tech adopt business's
+  `config/config.yaml`). So a true collapse is a behavior re-unification (does tech adopt business's
   brief-validation?), NOT a mechanical refactor — it would change the live tech digest and needs a
   per-edition preview-diff sign-off. Safe first step if revisited (**Phase 3a**): extract only the
   ~5 mechanical, identical-logic helpers (`_source_weight`/`_bweight`, `_lookback_hours_for`/
@@ -275,9 +275,9 @@ in the Render dashboard.
   and the **weekly is on cron** (`app/reports/weekly_run.py` + `app/scheduler.py`). With `billing_enabled` OFF,
   finishing onboarding = entitled (free).
 - **The next big Phase 2 step is BILLING** — manual Wise/PayNow (planned, not built). Full plan +
-  research in [PAYMENTS.md](PAYMENTS.md). Flip `billing_enabled` ON only after comping internal users.
-- See [PAYMENTS.md](PAYMENTS.md) for the billing design + Wise/PayNow research, and
-  [telegram-wise-subscription-guide.md](telegram-wise-subscription-guide.md) for the reference research.
+  research in [PAYMENTS.md](docs/PAYMENTS.md). Flip `billing_enabled` ON only after comping internal users.
+- See [PAYMENTS.md](docs/PAYMENTS.md) for the billing design + Wise/PayNow research, and
+  [telegram-wise-subscription-guide.md](docs/telegram-wise-subscription-guide.md) for the reference research.
 
 ## Working style the user expects
 - Be honest and measure before claiming — when a digest looks wrong, run a diagnostic and show

@@ -350,16 +350,14 @@ async def fetch_test(x_admin_key: str | None = Header(default=None),
     source files."""
     _auth(x_admin_key)
     import time
-    from pathlib import Path
-
     import yaml
 
+    from app.config import CONFIG_DIR
     from app.digest.sources import fetch_rss, fetch_scrape
 
-    root = Path(__file__).resolve().parent.parent
     found = kind = None
     for fn in ("sources.yaml", "sources_business.yaml"):
-        p = root / fn
+        p = CONFIG_DIR / fn
         if not p.exists():
             continue
         cfg = yaml.safe_load(p.read_text(encoding="utf-8")) or {}

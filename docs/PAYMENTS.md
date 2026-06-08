@@ -2,7 +2,7 @@
 
 How we charge for the product. **Status: planned, not yet built** (the entitlement plumbing it
 rides on — `is_entitled`, `set_paid`, the runtime `billing_enabled` toggle, `comp`/`disabled`, the
-admin dashboard — is already built and on `main`). Companion to [CLAUDE.md](CLAUDE.md) and the
+admin dashboard — is already built and on `main`). Companion to [CLAUDE.md](../CLAUDE.md) and the
 reference [telegram-wise-subscription-guide.md](telegram-wise-subscription-guide.md).
 
 _Captured 2026-06-08, from the payment-integration discussion + Wise research._
