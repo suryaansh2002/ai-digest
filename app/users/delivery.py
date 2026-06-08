@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 
-from app import telegram
+from app.bot import telegram
 from app.config import settings
 
 log = logging.getLogger(__name__)
@@ -32,13 +32,14 @@ LEGACY_SUBSCRIBER_NUDGE: str | None = None
 
 
 async def _entitled_chat_ids(edition: str) -> set[int]:
-    """Telegram chat_ids (= account `_id`) entitled to `edition`: status active, subscribed to the
-    edition, and (only when billing is enabled) paid. Mirrors accounts.is_entitled as a query."""
+    """Telegram chat_ids (= account `_id`) entitled to `edition`: subscribed to the edition AND
+    `accounts.is_entitled` (status active, not disabled, paid-or-comp ONLY when billing is on — the
+    LIVE `runtime_flags.billing_enabled()` toggle). Filtered through `is_entitled` rather than a
+    hand-built query so it can't drift from the canonical rule (and respects comp/disabled)."""
+    from app.users.accounts import is_entitled
     from app.db import accounts
-    query: dict = {"status": "active", "editions": edition}
-    if settings.billing_enabled:
-        query["paid.active"] = True
-    return {a["_id"] async for a in accounts.find(query, {"_id": 1})}
+    return {a["_id"] async for a in accounts.find({"status": "active", "editions": edition})
+            if is_entitled(a)}
 
 
 async def _legacy_subscriber_chat_ids() -> set[int]:

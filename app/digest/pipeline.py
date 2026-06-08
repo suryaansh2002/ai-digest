@@ -4,7 +4,6 @@ import logging
 import random
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import yaml
 from groq import (
@@ -15,10 +14,10 @@ from groq import (
 from pymongo import UpdateOne
 from pymongo.errors import DuplicateKeyError
 
-from app import telegram
-from app.config import local_now, local_today, settings
+from app.bot import telegram
+from app.config import CONFIG_DIR, local_now, local_today, settings
 from app.db import articles, digests, llm_usage, runs, source_health
-from app.sources import (
+from app.digest.sources import (
     fetch_article_text,
     fetch_arxiv,
     fetch_hn,
@@ -56,7 +55,7 @@ INTERESTS = """- LLM research: model releases, training methods, scaling laws, R
 DOWNWEIGHT: VC/funding announcements, hype takes, celebrity AI opinions,
 basic tutorials, listicles, low-substance blog posts, generic productivity AI content."""
 
-SOURCES_FILE = Path(__file__).resolve().parent.parent / "sources.yaml"
+SOURCES_FILE = CONFIG_DIR / "sources.yaml"
 
 
 def _load_sources() -> dict:
@@ -666,9 +665,9 @@ def _freshness(published) -> str:
 def render_md(items: list[dict], title_suffix: str = "") -> str:
     today = local_today().isoformat()
     if not items:
-        return f"<b>AI Digest — {today}{title_suffix}</b>\n\n<i>Quiet morning.</i>"
+        return f"<b>AI Digest for Deep Tech — {today}{title_suffix}</b>\n\n<i>Quiet morning.</i>"
 
-    out = [f"<b>AI Digest — {today}{title_suffix}</b>", ""]
+    out = [f"<b>AI Digest for Deep Tech — {today}{title_suffix}</b>", ""]
     for idx, it in enumerate(items, 1):
         title = (it.get("title") or "").strip() or it["url"]
         meta = []
@@ -867,7 +866,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     # would lose these items forever (sent-based dedup never resurfaces them);
     # the accepted tradeoff is a small re-send risk over a silent-loss risk.
     # Account-based routing (entitled accounts ∪ legacy subscribers during grace) + deep-read buttons.
-    from app.delivery import deliver_daily
+    from app.users.delivery import deliver_daily
     delivered = await deliver_daily("tech", md, date=today_iso, n_items=len(top))
     if delivered == 0:
         log.error("delivery reached 0 users; NOT marking sent "
@@ -884,6 +883,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
                 "llm_score": it.get("llm_score"),
                 "rank_score": round(it.get("rank_score", 0), 2),
                 "brief": it.get("brief"),
+                "category": it.get("category"),   # Research/Release/Safety/Tooling/Industry — for the weekly + analytics
                 "sent": True,
             }},
         )

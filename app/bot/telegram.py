@@ -87,6 +87,45 @@ async def send(
         return False
 
 
+async def send_photo(
+    content: bytes,
+    caption: str | None = None,
+    chat_id: int | str | None = None,
+    parse_mode: str = "HTML",
+    filename: str = "image.jpg",
+    reply_markup: dict | None = None,
+) -> bool:
+    """Send an image (e.g. the PayNow QR) via sendPhoto so it renders inline, optionally with an
+    inline keyboard. Returns True only on a confirmed 2xx, matching the other senders."""
+    if not settings.telegram_bot_token:
+        log.info("Telegram not configured; skipping send_photo")
+        return False
+    target = chat_id if chat_id is not None else _default_chat_id()
+    if target is None:
+        log.info("No chat_id to send to; skipping")
+        return False
+    url = f"{TG_BASE}/bot{settings.telegram_bot_token}/sendPhoto"
+    data = {"chat_id": str(target)}
+    if caption:
+        data["caption"] = caption[:1024]
+        data["parse_mode"] = parse_mode
+    if reply_markup is not None:
+        import json as _json
+        data["reply_markup"] = _json.dumps(reply_markup)
+    files = {"photo": (filename, content, "image/jpeg")}
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as http:
+            r = await http.post(url, data=data, files=files)
+            if r.status_code >= 400:
+                log.warning("Telegram sendPhoto to %s failed (%s): %s", target, r.status_code, r.text)
+                return False
+            await log_message(target, "out", "[photo]", kind="photo")
+            return True
+    except Exception as e:
+        log.warning("Telegram sendPhoto to %s error: %s", target, e)
+        return False
+
+
 async def send_document(
     content: bytes,
     filename: str,
@@ -321,7 +360,7 @@ def _prefs_kb(acct: dict) -> dict:
 
 
 async def _need_account(chat_id: int):
-    from app import accounts
+    from app.users import accounts
     a = await accounts.get_account(chat_id)
     if not a:
         await send("You're not set up yet — send /start to begin.", chat_id=chat_id)
@@ -384,7 +423,7 @@ async def _cmd_weekly(chat_id: int) -> None:
 
 
 async def _handle_account_cb(chat_id: int, data: str) -> None:
-    from app import accounts
+    from app.users import accounts
     if data == "acct:prefs":
         await _cmd_preferences(chat_id)
     elif data == "acct:pause":
@@ -397,20 +436,110 @@ async def _handle_account_cb(chat_id: int, data: str) -> None:
         await accounts.set_status(chat_id, "active")
         await send("▶ Resumed — deliveries are back on.", chat_id=chat_id)
     elif data == "acct:billing":
-        await send("Billing isn't enabled yet — you're on the free validation phase.", chat_id=chat_id)
+        from app.users.runtime_flags import billing_enabled
+        a = await accounts.get_account(chat_id)
+        paid = (a or {}).get("paid") or {}
+        if not billing_enabled():
+            await send("Billing isn't enabled yet — you're on the free phase. 🎉", chat_id=chat_id)
+        elif a and (a.get("comp") or a.get("admin")):
+            await send("You have complimentary access — no payment needed. 🎁", chat_id=chat_id)
+        elif paid.get("active"):
+            end = paid.get("current_period_end")
+            ends = end.strftime("%d %b %Y") if hasattr(end, "strftime") else "?"
+            await send(f"✅ Subscribed — renews <b>{ends}</b>. PayNow again before then to renew.",
+                       chat_id=chat_id)
+        else:
+            await send("You don't have an active subscription. Send /start to subscribe.",
+                       chat_id=chat_id)
 
 
 async def _handle_pref_cb(chat_id: int, data: str) -> None:
-    from app import onboarding
+    from app.bot import onboarding
     if data == "pref:editions":
         await onboarding.edit_editions(chat_id)
     elif data.startswith("pref:retake:"):
         await onboarding.edit_profile(chat_id, data.split(":", 2)[2])
 
 
+# --- manual billing (PayNow): pay step ↔ admin Activate/Cancel ----------------
+async def _is_admin(chat_id) -> bool:
+    if settings.telegram_chat_id and str(chat_id) == str(settings.telegram_chat_id):
+        return True
+    from app.users import accounts
+    a = await accounts.get_account(chat_id)
+    return bool(a and a.get("admin"))
+
+
+def _payer_label(pay: dict) -> str:
+    return f"@{pay['handle']}" if pay.get("handle") else str(pay.get("chat_id"))
+
+
+async def alert_payment_pending(pay: dict) -> None:
+    """Post a one-glance PENDING alert with [Activate]/[Cancel] to the admin chat (the guide's §7)."""
+    pid = str(pay["_id"])
+    price = f"{pay.get('currency')} {pay.get('amount'):g}"
+    txt = (f"💰 <b>PENDING</b> · {_html_escape(_payer_label(pay))} · "
+           f"{_html_escape(pay.get('email') or '—')} · {price} — they tapped “I've paid”.")
+    kb = {"inline_keyboard": [[
+        {"text": "✅ Activate", "callback_data": f"pay:act:{pid}"},
+        {"text": "✖ Cancel", "callback_data": f"pay:cancel:{pid}"}]]}
+    await send(txt, chat_id=settings.telegram_chat_id, reply_markup=kb)
+
+
+async def activate_payment(pid: str) -> dict | None:
+    """Confirm a payment: mark it active + extend the account's period + DM the subscriber. Returns
+    the account, or None if the payment is gone/already handled. Shared by the bot button + dashboard."""
+    from datetime import datetime, timezone
+    from app.users import accounts, payments
+    pay = await payments.get_payment(pid)
+    if not pay or pay.get("status") == "active":
+        return None
+    await payments.set_status(pid, "active", paid_at=datetime.now(timezone.utc))
+    acct = await accounts.activate_subscription(pay["chat_id"], settings.sub_period_days)
+    end = (acct.get("paid") or {}).get("current_period_end") if acct else None
+    ends = end.strftime("%d %b %Y") if hasattr(end, "strftime") else "soon"
+    await send(f"🎉 Payment confirmed — you're subscribed! Your access renews <b>{ends}</b>. "
+               "We'll remind you before then.", chat_id=pay["chat_id"])
+    return acct
+
+
+async def _handle_pay_cb(chat_id: int, data: str) -> None:
+    from app.users import payments
+    parts = data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
+    pid = parts[2] if len(parts) > 2 else ""
+
+    if action == "paid":   # the SUBSCRIBER tapped "I've paid"
+        await send("🙏 Thanks! We'll confirm your payment and switch you on shortly "
+                   "(usually within a few hours).", chat_id=chat_id)
+        pay = await payments.get_payment(pid)
+        if pay:
+            await alert_payment_pending(pay)
+        return
+
+    # Admin-only actions.
+    if not await _is_admin(chat_id):
+        return
+    pay = await payments.get_payment(pid)
+    if not pay:
+        await send("That payment record no longer exists.", chat_id=chat_id)
+        return
+    if action == "act":
+        acct = await activate_payment(pid)
+        if acct is None:
+            await send(f"⚠️ Already handled — {_payer_label(pay)} is not pending.", chat_id=chat_id)
+        else:
+            end = (acct.get("paid") or {}).get("current_period_end")
+            ends = end.strftime("%d %b %Y") if hasattr(end, "strftime") else "?"
+            await send(f"✅ Activated · {_payer_label(pay)} · renews {ends}", chat_id=chat_id)
+    elif action == "cancel":
+        await payments.set_status(pid, "canceled")
+        await send(f"✖ Canceled · {_payer_label(pay)}", chat_id=chat_id)
+
+
 async def _handle_deepread(chat_id: int, data: str) -> None:
     """🔎 Deep-read button: `read:<edition>:<date>:<idx>` → edition-aware deep-read of that item."""
-    from app.pipeline import deepread_digest_item
+    from app.digest.pipeline import deepread_digest_item
     parts = data.split(":")
     if len(parts) != 4:
         return
@@ -426,7 +555,7 @@ async def _handle_deepread(chat_id: int, data: str) -> None:
 async def _latest_digest_ref(chat_id: int):
     """(edition, date) of the most-recent digest among the chat's editions (default tech for
     non-account/legacy users); business wins same-day ties. Used by typed /summarise N."""
-    from app import accounts
+    from app.users import accounts
     from app.db import digests, digests_business
     a = await accounts.get_account(chat_id)
     editions = a.get("editions") if a else None
@@ -448,14 +577,14 @@ async def _latest_digest_ref(chat_id: int):
 async def _send_digest(chat_id: int, edition: str, date: str, doc: dict) -> None:
     """Send a stored digest's markdown with the 🔎 deep-read keyboard attached (so /today and
     /yesterday carry the same buttons as the live morning delivery)."""
-    from app.delivery import _deepread_kb
+    from app.users.delivery import _deepread_kb
     kb = _deepread_kb(edition, date, len(doc.get("article_ids", [])))
     await send_long(doc["markdown"], chat_id=chat_id, reply_markup=kb)
 
 
 async def _user_editions(chat_id: int) -> list[str]:
     """Editions this chat should see: its account's editions, or tech for legacy/no-account users."""
-    from app import accounts
+    from app.users import accounts
     a = await accounts.get_account(chat_id)
     return (a.get("editions") if a else None) or ["tech"]
 
@@ -481,7 +610,7 @@ async def _is_disabled(chat_id) -> bool:
     """Whether this chat's account is hard-disabled (banned). Cheap _id lookup; None for non-accounts."""
     if chat_id is None:
         return False
-    from app import accounts
+    from app.users import accounts
     acct = await accounts.get_account(chat_id)
     return bool(acct and acct.get("disabled"))
 
@@ -499,12 +628,14 @@ async def _handle_callback(cq: dict) -> dict:
     if await _is_disabled(chat_id):  # banned accounts can't drive buttons either
         return {"ok": True}
     if data.startswith("onb:"):
-        from app import onboarding
+        from app.bot import onboarding
         await onboarding.handle_callback(chat_id, message_id, data)
     elif data.startswith("acct:"):
         await _handle_account_cb(chat_id, data)
     elif data.startswith("pref:"):
         await _handle_pref_cb(chat_id, data)
+    elif data.startswith("pay:"):
+        await _handle_pay_cb(chat_id, data)
     elif data.startswith("read:"):
         await _handle_deepread(chat_id, data)
     return {"ok": True}
@@ -512,7 +643,7 @@ async def _handle_callback(cq: dict) -> dict:
 
 async def handle_update(update: dict) -> dict:
     from app.db import digests, users
-    from app.pipeline import (
+    from app.digest.pipeline import (
         answer_question,
         deepread_digest_item,
         summarise_math,
@@ -548,7 +679,7 @@ async def handle_update(update: dict) -> dict:
         return {"ok": True}
     if not text.startswith("/"):
         # Mid-onboarding text input (email / code) is consumed by the FSM; otherwise a no-op.
-        from app import onboarding
+        from app.bot import onboarding
         await onboarding.handle_text(sender_id, text)
         return {"ok": True}
 
@@ -559,7 +690,7 @@ async def handle_update(update: dict) -> dict:
     cmd = _strip_command(text)
 
     if cmd == "/start":
-        from app import onboarding
+        from app.bot import onboarding
         await onboarding.start(sender_id, username)
     elif cmd == "/stop":
         await users.update_one(

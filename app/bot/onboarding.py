@@ -22,8 +22,11 @@ import logging
 import random
 import time
 
-from app import accounts, telegram
-from app.profiles import questionnaire
+from app.config import REPO_ROOT, settings
+from app.users import accounts
+from app.users.runtime_flags import billing_enabled
+from app.bot import telegram
+from app.reports.profiles import questionnaire
 
 log = logging.getLogger(__name__)
 
@@ -363,15 +366,75 @@ async def _finalize(chat_id: int, st: dict) -> None:
             await accounts.set_profile(chat_id, ed, ans)
         await accounts.set_email(chat_id, st["email"])
         await accounts.mark_email_verified(chat_id)
-        await accounts.activate(chat_id)
     except Exception as e:  # noqa: BLE001 - bad profile etc.; keep state so the user can retry
         log.warning("[onboarding] finalize failed for %s: %s", chat_id, e)
         await telegram.send("Something went wrong saving your profile — send /start to try again.",
                             chat_id=chat_id)
         return
     await _clear(chat_id)
+    # If billing is ON and this user isn't comp/admin/allowlisted, route to the PayNow pay step
+    # instead of activating for free.
+    acct = await accounts.get_account(chat_id)
+    if billing_enabled() and not accounts.bypasses_billing(acct):
+        await _to_payment(chat_id, acct)
+        return
+    await accounts.activate(chat_id)
     eds = " and ".join(_EDLABEL[e] for e in editions)
     extra = " and your weekly report" if "business" in editions else ""
     await telegram.send(
         f"🎉 You're in! You'll get the <b>{eds}</b> digest each morning{extra}.\n\n"
         "Try <b>/today</b> or <b>/ask</b> anytime.", chat_id=chat_id)
+
+
+def _price_str() -> str:
+    p = settings.sub_price
+    return f"{settings.sub_currency} {p:g}"
+
+
+def _qr_bytes() -> bytes | None:
+    if not settings.paynow_qr:
+        return None
+    try:
+        return (REPO_ROOT / settings.paynow_qr).read_bytes()
+    except Exception as e:  # noqa: BLE001
+        log.warning("[onboarding] could not read PayNow QR %s: %s", settings.paynow_qr, e)
+        return None
+
+
+async def send_pay_prompt(chat_id: int, acct: dict, *, intro: str) -> str:
+    """Create a pending payment row and DM the PayNow instructions (QR photo if available, else
+    text) + an [✅ I've paid] button. Shared by the onboarding pay step AND the renewal job; does
+    NOT change account status. Returns the payment id."""
+    from app.users import payments
+
+    handle = acct.get("telegram_username")
+    ref = f"@{handle}" if handle else str(chat_id)
+    pay = await payments.create_pending(
+        chat_id, handle=handle, email=acct.get("email"),
+        amount=settings.sub_price, currency=settings.sub_currency)
+    pid = str(pay["_id"])
+    price = _price_str()
+    payee = f" ({html.escape(settings.paynow_payee_name)})" if settings.paynow_payee_name else ""
+    caption = (
+        f"{intro}\n\n"
+        f"PayNow <b>{price}</b> to <b>{html.escape(settings.paynow_id or 'our PayNow')}</b>{payee}\n"
+        f"Reference: <b>{html.escape(ref)}</b>\n\n"
+        "Then tap <b>✅ I've paid</b> — we'll confirm and switch you on (usually within a few hours)."
+    )
+    kb = {"inline_keyboard": [[{"text": "✅ I've paid", "callback_data": f"pay:paid:{pid}"}]]}
+    if settings.pay_link:
+        kb["inline_keyboard"].insert(0, [{"text": "💳 Pay online", "url": settings.pay_link}])
+
+    qr = _qr_bytes()
+    sent = False
+    if qr:
+        sent = await telegram.send_photo(qr, caption=caption, chat_id=chat_id, reply_markup=kb)
+    if not sent:
+        await telegram.send(caption, chat_id=chat_id, reply_markup=kb)
+    return pid
+
+
+async def _to_payment(chat_id: int, acct: dict) -> None:
+    """Billing ON: park the account `pending_payment` and send the onboarding pay prompt."""
+    await accounts.start_pending_payment(chat_id)
+    await send_pay_prompt(chat_id, acct, intro=f"<b>Last step — subscribe for {_price_str()}/month.</b>")

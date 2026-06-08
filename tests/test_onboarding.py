@@ -1,6 +1,6 @@
 """Hermetic tests for the onboarding FSM's pure helpers (no DB, no network). The full
 state-machine flow is verified by the dev-DB simulation, not here."""
-from app import onboarding as O
+from app.bot import onboarding as O
 
 
 def test_plan_business_has_five_questions():

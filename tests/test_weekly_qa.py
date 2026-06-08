@@ -3,8 +3,8 @@
 JSON-parsing helper and that the judges fail-closed on bad input."""
 import asyncio
 
-from app.weekly import WeeklyReport, extract_citations
-from app.weekly_qa import (
+from app.reports.weekly import WeeklyReport, extract_citations
+from app.reports.weekly_qa import (
     GOLDEN_WEEK,
     _banned_hits,
     _parse_json,

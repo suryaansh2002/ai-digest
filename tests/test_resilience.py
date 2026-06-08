@@ -2,7 +2,7 @@
 a fake client, no network, and asyncio.sleep is stubbed so there is no real delay."""
 import asyncio
 
-from app import pipeline as P
+from app.digest import pipeline as P
 
 
 class _FakeErr(Exception):

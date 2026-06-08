@@ -124,7 +124,7 @@ CATEGORY_FOR_INTEREST: dict[str, str] = {
     "analysis": "Analysis",
 }
 
-# How the depth answer instructs the generator's register.
+# How the depth answer instructs the generator's register (business edition).
 DEPTH_GUIDANCE: dict[str, str] = {
     "new": "New to AI — explain plainly, expand any acronym on first use, no jargon, "
            "focus on what it means in practice.",
@@ -134,6 +134,36 @@ DEPTH_GUIDANCE: dict[str, str] = {
                    "and light technical terms without hand-holding.",
     "power": "Power user — go technical where it adds signal (model names, benchmarks, "
              "architecture), skip the basics.",
+}
+
+# Same, for the tech edition's two depth levels.
+TECH_DEPTH_GUIDANCE: dict[str, str] = {
+    "high_level": "Wants the high-level current — what shipped and why it matters; name methods "
+                  "and benchmarks but skip derivations, keep the math light.",
+    "deep": "Wants deep technical detail — architectures, methods, benchmark numbers, and "
+            "trade-offs; don't shy from specifics or name the technique precisely.",
+}
+
+# The tech personalization lever (parallel to business's interests→category map): each subfield
+# maps to substrings matched (case-insensitively) against an item's title+brief. An item that hits
+# any of a reader's chosen subfields is boosted in selection — preferred areas rise, but a
+# high-scoring item outside them can still surface (same philosophy as category_weights).
+SUBFIELD_KEYWORDS: dict[str, list[str]] = {
+    "llms_nlp": ["llm", "language model", "gpt", " nlp", "tokeniz", "instruction-tun", "chat model",
+                 "transformer", "context window", "reasoning model"],
+    "vision": ["vision", "image", "video", "diffusion", "segmentation", "object detection", "ocr"],
+    "rl": ["reinforcement", "rlhf", "reward model", "policy gradient", "ppo", "dpo", "grpo"],
+    "multimodal": ["multimodal", "vision-language", "vlm", "audio", "speech", "any-to-any", "omni"],
+    "agents": ["agent", "tool use", "tool-use", "function call", "computer use", "autonomous",
+               "mcp", "workflow"],
+    "rag": ["rag", "retrieval", "vector", "embedding", "rerank", "knowledge base", "long context"],
+    "training": ["training", "pretrain", "fine-tun", "finetun", "optimiz", "quantiz", "distill",
+                 "mixture of experts", "moe", "scaling law", "dataset"],
+    "interp_safety": ["interpretab", "alignment", "safety", "red team", "jailbreak", "eval",
+                      "sae", "mechanistic", "guardrail", "deceptiv"],
+    "inference_systems": ["inference", "serving", "vllm", "throughput", "latency", "kv cache",
+                          "kv-cache", "kernel", "cuda", "gpu", "speculative decod", "batching"],
+    "robotics": ["robot", "manipulation", "embodied", "locomotion", "control policy", "humanoid"],
 }
 
 # Selected interest categories get this multiplier when the generator decides what to
@@ -212,17 +242,24 @@ def category_weights(profile: dict) -> dict[str, float]:
     }
 
 
-def _labels(qid: str, keys) -> str:
-    options = BUSINESS_QUESTIONS[qid][1]
+def _labels(qid: str, keys, edition: str = "business") -> str:
+    options = QUESTIONS_BY_EDITION[edition][qid][1]
     if isinstance(keys, str):
         keys = [keys]
     return ", ".join(options[k] for k in keys if k in options)
 
 
-def profile_brief(profile: dict) -> str:
-    """Render a validated profile into the compact natural-language block the
-    generator is conditioned on. Deterministic (no LLM) so it's safe to log and to
-    use as a swap-test key."""
+def profile_brief(profile: dict, edition: str = "business") -> str:
+    """Render a validated profile into the compact natural-language block the generator is
+    conditioned on. Edition-aware (business vs tech questionnaires differ). Deterministic (no LLM)
+    so it's safe to log and to use as a swap-test key."""
+    if edition == "tech":
+        parts = [
+            f"Role: {_labels('role', profile['role'], 'tech')}",
+            f"Focus areas: {_labels('subfields', profile.get('subfields', []), 'tech')}",
+            f"Depth: {TECH_DEPTH_GUIDANCE.get(profile.get('depth', ''), '')}",
+        ]
+        return "\n".join(parts)
     parts = [
         f"Role: {_labels('role', profile['role'])}",
         f"Goals: {_labels('goals', profile.get('goals', []))}",
@@ -232,6 +269,16 @@ def profile_brief(profile: dict) -> str:
     if profile.get("industry"):
         parts.append(f"Industry: {_labels('industry', profile['industry'])}")
     return "\n".join(parts)
+
+
+def subfield_match(profile: dict, text: str) -> bool:
+    """True if `text` (an item's title+brief) hits any of the reader's chosen tech subfields —
+    the tech selection lever (parallel to category_weights for business)."""
+    low = (text or "").lower()
+    for sf in profile.get("subfields", []):
+        if any(kw in low for kw in SUBFIELD_KEYWORDS.get(sf, [])):
+            return True
+    return False
 
 
 # --- Synthetic profiles (NEXT_STEPS §5.1 / EXECUTION_PLAN 3.4) ----------------
@@ -268,4 +315,16 @@ SYNTHETIC_BUSINESS_PROFILES: dict[str, dict] = {
         "depth": "comfortable", "interests": ["industry", "policy", "analysis", "adoption"],
         "industry": "professional_services",
     },
+}
+
+# Contrasting TECH profiles for the tech golden-set / swap test (validate against TECH_QUESTIONS).
+SYNTHETIC_TECH_PROFILES: dict[str, dict] = {
+    "inference_engineer": {
+        "role": "ml_engineer", "subfields": ["inference_systems", "training"], "depth": "deep"},
+    "llm_researcher": {
+        "role": "researcher", "subfields": ["llms_nlp", "interp_safety"], "depth": "deep"},
+    "agent_builder": {
+        "role": "swe", "subfields": ["agents", "rag"], "depth": "high_level"},
+    "vision_robotics_researcher": {
+        "role": "researcher", "subfields": ["vision", "multimodal", "robotics"], "depth": "deep"},
 }

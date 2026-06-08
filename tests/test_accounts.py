@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app import accounts as A
-from app.accounts import (
+from app.users import accounts as A
+from app.users.accounts import (
     AccountError,
     editions_to_deliver,
     is_entitled,
@@ -114,3 +114,15 @@ def test_comp_bypasses_billing(monkeypatch):
     assert is_entitled(_acct(paid={"active": False}, comp=True)) is True    # comp bypasses pay
     assert is_entitled(_acct(paid={"active": False}, comp=False)) is False  # non-comp must pay
     assert is_entitled(_acct(paid={"active": False}, comp=True, disabled=True)) is False
+
+
+def test_admin_bypasses_billing(monkeypatch):
+    monkeypatch.setattr(A, "billing_enabled", lambda: True)
+    assert is_entitled(_acct(paid={"active": False}, admin=True)) is True   # admins never pay
+
+
+def test_comp_chat_ids_allowlist_bypasses_billing(monkeypatch):
+    monkeypatch.setattr(A, "billing_enabled", lambda: True)
+    monkeypatch.setattr(A.settings, "comp_chat_ids", "111, 222")
+    assert is_entitled({"_id": 111, "status": "active", "paid": {"active": False}}) is True
+    assert is_entitled({"_id": 333, "status": "active", "paid": {"active": False}}) is False

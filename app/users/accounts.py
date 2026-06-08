@@ -18,10 +18,11 @@ are unit-tested; the async functions are thin Mongo wrappers around them.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from app.profiles import EDITIONS, validate_profile
-from app.runtime_flags import billing_enabled
+from app.config import settings
+from app.reports.profiles import EDITIONS, validate_profile
+from app.users.runtime_flags import billing_enabled
 
 VALID_STATUSES = ("onboarding", "active", "paused", "canceled")
 
@@ -87,9 +88,19 @@ def is_entitled(account: dict) -> bool:
     `comp` (internal/friend bypass)."""
     if not account or account.get("disabled") or account.get("status") != "active":
         return False
-    if billing_enabled() and not (account.get("paid") or {}).get("active") and not account.get("comp"):
+    if bypasses_billing(account):
+        return True
+    if billing_enabled() and not (account.get("paid") or {}).get("active"):
         return False
     return True
+
+
+def bypasses_billing(account: dict) -> bool:
+    """Internal users / friends who are never asked to pay: an explicit comp flag, an admin
+    account, or membership in the COMP_CHAT_IDS allowlist. Used both by is_entitled (delivery
+    gate) and onboarding (to skip the pay step)."""
+    return bool(account and (account.get("comp") or account.get("admin")
+                or account.get("_id") in settings.comp_chat_id_set))
 
 
 def editions_to_deliver(account: dict) -> list[str]:
@@ -208,3 +219,43 @@ async def set_disabled(chat_id: int, disabled: bool) -> dict | None:
     from app.db import accounts
     await accounts.update_one({"_id": int(chat_id)}, {"$set": {"disabled": bool(disabled)}})
     return await get_account(chat_id)
+
+
+# --- manual billing (PayNow) -------------------------------------------------
+async def start_pending_payment(chat_id: int) -> dict | None:
+    """Onboarding finished but billing is ON → park the account awaiting payment."""
+    from app.db import accounts
+    await accounts.update_one({"_id": int(chat_id)}, {"$set": {"status": "pending_payment"}})
+    return await get_account(chat_id)
+
+
+async def activate_subscription(chat_id: int, period_days: int, *, provider: str = "paynow") -> dict | None:
+    """Mark a manual payment confirmed: paid.active, a fresh `current_period_end`, status active.
+    Used by the admin Activate action (and later a Stripe webhook). Extends from the later of
+    now / the existing period_end so an early renewal stacks rather than truncates."""
+    from app.db import accounts
+    acct = await accounts.find_one({"_id": int(chat_id)})
+    if acct is None:
+        return None
+    now = datetime.now(timezone.utc)
+    base = now
+    cur = (acct.get("paid") or {}).get("current_period_end")
+    if isinstance(cur, datetime):
+        cur = cur if cur.tzinfo else cur.replace(tzinfo=timezone.utc)
+        base = max(now, cur)
+    period_end = base + timedelta(days=period_days)
+    paid = {**(acct.get("paid") or {}), "active": True, "plan": provider,
+            "current_period_end": period_end, "last_payment_at": now,
+            "renewal_nudged": False}   # fresh cycle → eligible for a future renewal nudge
+    await accounts.update_one({"_id": int(chat_id)},
+                              {"$set": {"paid": paid, "status": "active"}})
+    return await get_account(chat_id)
+
+
+async def grandfather_existing(note: str = "grandfathered") -> int:
+    """One-time: comp every existing account (run right before flipping billing ON so current
+    users — all friends — keep free access). Returns the number newly comped."""
+    from app.db import accounts
+    res = await accounts.update_many(
+        {"comp": {"$ne": True}}, {"$set": {"comp": True, "comp_note": note}})
+    return res.modified_count

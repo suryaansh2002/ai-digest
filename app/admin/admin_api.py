@@ -39,7 +39,7 @@ def _day_expr(field: str) -> dict:
 async def stats(x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
     from app.db import accounts
-    from app.runtime_flags import current_flags
+    from app.users.runtime_flags import current_flags
 
     async def c(q):
         return await accounts.count_documents(q)
@@ -76,7 +76,7 @@ async def stats(x_admin_key: str | None = Header(default=None)):
 @router.get("/flags")
 async def get_flags(x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.runtime_flags import current_flags
+    from app.users.runtime_flags import current_flags
     return current_flags()
 
 
@@ -86,7 +86,7 @@ async def set_billing(x_admin_key: str | None = Header(default=None),
     """Toggle billing enforcement live (no redeploy). on/off set an override; default clears it
     (reverts to the env/config value)."""
     _auth(x_admin_key)
-    from app.runtime_flags import current_flags, set_flag
+    from app.users.runtime_flags import current_flags, set_flag
     mapping = {"on": True, "off": False, "default": None}
     if value not in mapping:
         raise HTTPException(status_code=400, detail="value must be on | off | default")
@@ -157,7 +157,7 @@ async def usage(x_admin_key: str | None = Header(default=None),
                 days: int = Query(default=30, ge=1, le=365)):
     _auth(x_admin_key)
     from app.db import accounts, llm_usage
-    from app.pipeline import usage_summary
+    from app.digest.pipeline import usage_summary
     summary = await usage_summary(days)
 
     by_day = [d async for d in llm_usage.aggregate([
@@ -236,10 +236,10 @@ async def list_reports(x_admin_key: str | None = Header(default=None),
 async def send_report(report_id: str, x_admin_key: str | None = Header(default=None)):
     """Force-send a (e.g. QA-held) report's stored PDF to its recipient — Telegram + email."""
     _auth(x_admin_key)
-    from app import telegram
+    from app.bot import telegram
     from app.db import reports
     from app.mailer import send_email
-    from app.weekly import WeeklyReport, render_weekly_email_cover
+    from app.reports.weekly import WeeklyReport, render_weekly_email_cover
     d = await reports.find_one({"_id": report_id})
     if not d:
         raise HTTPException(status_code=404, detail="no such report")
@@ -276,28 +276,28 @@ async def _act(chat_id: int, coro):
 @router.post("/users/{chat_id}/grant")
 async def grant(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_paid
+    from app.users.accounts import set_paid
     return await _act(chat_id, set_paid(chat_id, True))
 
 
 @router.post("/users/{chat_id}/cancel")
 async def cancel(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_status
+    from app.users.accounts import set_status
     return await _act(chat_id, set_status(chat_id, "canceled"))
 
 
 @router.post("/users/{chat_id}/pause")
 async def pause(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_status
+    from app.users.accounts import set_status
     return await _act(chat_id, set_status(chat_id, "paused"))
 
 
 @router.post("/users/{chat_id}/resume")
 async def resume(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_status
+    from app.users.accounts import set_status
     return await _act(chat_id, set_status(chat_id, "active"))
 
 
@@ -306,39 +306,148 @@ async def comp(chat_id: int, x_admin_key: str | None = Header(default=None),
                value: bool = Query(default=True), note: str | None = Query(default=None)):
     """Mark/unmark an account as comp (bypasses billing) — internal/friend accounts."""
     _auth(x_admin_key)
-    from app.accounts import set_comp
+    from app.users.accounts import set_comp
     return await _act(chat_id, set_comp(chat_id, value, note))
 
 
 @router.post("/users/{chat_id}/disable")
 async def disable(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_disabled
+    from app.users.accounts import set_disabled
     return await _act(chat_id, set_disabled(chat_id, True))
 
 
 @router.post("/users/{chat_id}/enable")
 async def enable(chat_id: int, x_admin_key: str | None = Header(default=None)):
     _auth(x_admin_key)
-    from app.accounts import set_disabled
+    from app.users.accounts import set_disabled
     return await _act(chat_id, set_disabled(chat_id, False))
+
+
+@router.get("/payments")
+async def list_payments(x_admin_key: str | None = Header(default=None),
+                        limit: int = Query(default=50, ge=1, le=200)):
+    _auth(x_admin_key)
+    from app.users import payments
+
+    def fmt(p):
+        return {"id": str(p["_id"]), "chat_id": p.get("chat_id"), "handle": p.get("handle"),
+                "email": p.get("email"), "amount": p.get("amount"), "currency": p.get("currency"),
+                "status": p.get("status"), "link_sent_at": p.get("link_sent_at"),
+                "paid_at": p.get("paid_at")}
+    return {"pending": [fmt(p) for p in await payments.list_by_status("pending", 100)],
+            "recent": [fmt(p) for p in await payments.recent(limit)]}
+
+
+@router.post("/payments/{pid}/activate")
+async def activate_payment_ep(pid: str, x_admin_key: str | None = Header(default=None)):
+    """Confirm a payment (same effect as the admin-chat Activate button: sets paid + DMs the user)."""
+    _auth(x_admin_key)
+    from app.bot.telegram import activate_payment
+    acct = await activate_payment(pid)
+    if acct is None:
+        raise HTTPException(status_code=400, detail="payment not found or already handled")
+    acct["chat_id"] = acct.pop("_id")
+    return acct
+
+
+@router.post("/payments/{pid}/cancel")
+async def cancel_payment_ep(pid: str, x_admin_key: str | None = Header(default=None)):
+    _auth(x_admin_key)
+    from app.users import payments
+    p = await payments.set_status(pid, "canceled")
+    if not p:
+        raise HTTPException(status_code=404, detail="no such payment")
+    return {"ok": True, "id": pid, "status": "canceled"}
+
+
+@router.post("/test-pay")
+async def test_pay(x_admin_key: str | None = Header(default=None),
+                   chat_id: int | None = Query(default=None)):
+    """DM a real pay prompt (QR + [I've paid]) to a chat — defaults to the admin chat — so you can
+    walk the whole pay → Activate loop on your own account (no second Telegram needed). Works
+    regardless of billing_enabled. Tap I've paid → you get the PENDING alert → tap Activate."""
+    _auth(x_admin_key)
+    from app.bot import onboarding
+    from app.users import accounts
+    cid = chat_id or (int(settings.telegram_chat_id) if settings.telegram_chat_id else None)
+    if not cid:
+        raise HTTPException(status_code=400, detail="no chat_id (set TELEGRAM_CHAT_ID or pass ?chat_id=)")
+    acct = await accounts.ensure_account(cid)   # so a later Activate has an account to update
+    pid = await onboarding.send_pay_prompt(cid, acct, intro="🧪 <b>TEST</b> — sample subscription pay prompt.")
+    return {"ok": True, "chat_id": cid, "payment_id": pid}
 
 
 @router.post("/run")
 async def run_now(x_admin_key: str | None = Header(default=None),
                   edition: str = Query(default="tech"),
                   preview: bool = Query(default=False)):
-    """Trigger a run now. edition: tech | business | weekly. preview=True is admin-only (no
-    broadcast / no writes); preview=False BROADCASTS to subscribers."""
+    """Trigger a run now. edition: tech | business | weekly | renewals. preview=True is admin-only
+    (no broadcast / no writes); preview=False BROADCASTS to subscribers."""
     _auth(x_admin_key)
     if edition == "business":
-        from app.pipeline_business import run_pipeline
+        from app.digest.pipeline_business import run_pipeline
         return await run_pipeline(preview=preview)
     if edition == "weekly":
-        from app.weekly_run import run_weekly_business
+        from app.reports.weekly_run import run_weekly_business
         return await run_weekly_business(preview=preview)
-    from app.pipeline import run_pipeline
+    if edition == "renewals":
+        from app.users.renewals import run_renewals
+        return await run_renewals(preview=preview)
+    from app.digest.pipeline import run_pipeline
     return await run_pipeline(preview=preview)
+
+
+@router.get("/fetch-test")
+async def fetch_test(x_admin_key: str | None = Header(default=None),
+                     source: str = Query(..., description="source name as in sources*.yaml")):
+    """Probe ONE configured source's fetch from THIS host — read-only (fetches, counts, times; no DB
+    writes, no delivery). Lets the operator tell a genuinely dead feed from a host-level outbound
+    block (e.g. Render): run it on prod and compare to local. Matches by name across both editions'
+    source files."""
+    _auth(x_admin_key)
+    import time
+    import yaml
+
+    from app.config import CONFIG_DIR
+    from app.digest.sources import fetch_rss, fetch_scrape
+
+    found = kind = None
+    for fn in ("sources.yaml", "sources_business.yaml"):
+        p = CONFIG_DIR / fn
+        if not p.exists():
+            continue
+        cfg = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        for e in cfg.get("scrape") or []:
+            if e.get("name", "").lower() == source.lower():
+                found, kind = e, "scrape"
+                break
+        for e in (cfg.get("rss") or []) if not found else []:
+            if e.get("name", "").lower() == source.lower():
+                found, kind = e, "rss"
+                break
+        if found:
+            break
+    if not found:
+        raise HTTPException(status_code=404, detail=f"source {source!r} not found in sources*.yaml")
+
+    t0 = time.monotonic()
+    err = None
+    try:
+        if kind == "scrape":
+            items = await fetch_scrape(name=found["name"], listing_url=found["url"],
+                                       link_pattern=found["pattern"], base_url=found["base"],
+                                       limit=found.get("limit", 10))
+        else:
+            items = await fetch_rss(found["url"], found["name"])
+    except Exception as e:  # noqa: BLE001 - report the failure, don't 500
+        items, err = [], str(e)
+    return {
+        "source": found["name"], "kind": kind, "url": found["url"],
+        "count": len(items), "seconds": round(time.monotonic() - t0, 1), "error": err,
+        "sample": [{"title": i.get("title"), "published": str(i.get("published"))}
+                   for i in items[:3]],
+    }
 
 
 @router.get("/ui", response_class=HTMLResponse)
@@ -392,8 +501,8 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--panel2);border:1
 </style></head><body><div class="app">
 <aside class="side"><div class="brand">◆ AI DIGEST</div><nav class="nav" id="nav">
 <a data-t="overview" class="on">Overview</a><a data-t="users">Users</a><a data-t="usage">Usage &amp; cost</a>
-<a data-t="engagement">Engagement</a><a data-t="delivery">Delivery</a><a data-t="reports">Reports</a>
-<a data-t="settings">Settings</a></nav></aside>
+<a data-t="engagement">Engagement</a><a data-t="delivery">Delivery</a><a data-t="payments">Payments</a>
+<a data-t="reports">Reports</a><a data-t="settings">Settings</a></nav></aside>
 <main class="main" id="main"></main></div>
 <div class="drawer" id="drawer"></div>
 <script>
@@ -417,7 +526,27 @@ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{cur=a.dataset.t;
 async function render(){const m=$('main');m.innerHTML='<small>Loading…</small>';
  if(cur==='overview')return overview(m);if(cur==='users')return users(m);if(cur==='usage')return usage(m);
  if(cur==='engagement')return engagement(m);if(cur==='delivery')return delivery(m);
+ if(cur==='payments')return paymentsTab(m);
  if(cur==='reports')return reports(m);if(cur==='settings')return settings(m);}
+
+async function paymentsTab(m){const d=await api('/payments?limit=60');
+ const row=p=>'<tr><td>'+esc(p.handle?('@'+p.handle):p.chat_id)+'<br><small>'+esc(p.email||'')+'</small></td>'
+  +'<td>'+esc(p.currency)+' '+esc(p.amount)+'</td><td>'+pill(p.status,p.status==='active'?'yes':(p.status==='pending'?'onboarding':'no'))+'</td>'
+  +'<td><small>'+esc((p.link_sent_at||'').toString().slice(0,16).replace('T',' '))+'</small></td>'
+  +'<td>'+(p.status==='pending'?'<button onclick="payAct(\''+p.id+'\')">Activate</button><button class="r" onclick="payCancel(\''+p.id+'\')">Cancel</button>':'')+'</td></tr>';
+ m.innerHTML='<h2>Payments</h2><div class="row2"><button class="g" onclick="testPay()">🧪 Send me a test pay prompt</button>'
+  +'<small>DMs the pay prompt to the admin chat so you can walk pay → Activate solo.</small></div>'
+  +'<h3>Pending ('+d.pending.length+')</h3><div class="panel" style="padding:0"><table>'
+  +'<thead><tr><th>payer</th><th>amount</th><th>status</th><th>sent</th><th></th></tr></thead><tbody>'
+  +(d.pending.map(row).join('')||'<tr><td colspan=5><small>No pending payments.</small></td></tr>')+'</tbody></table></div>'
+  +'<h3>Recent</h3><div class="panel" style="padding:0"><table><thead><tr><th>payer</th><th>amount</th><th>status</th><th>sent</th><th></th></tr></thead><tbody>'
+  +(d.recent.map(row).join('')||'<tr><td colspan=5><small>None.</small></td></tr>')+'</tbody></table></div>';}
+async function payAct(id){if(!confirm('Activate this subscriber? They will be DMed and start receiving deliveries.'))return;
+ const r=await api('/payments/'+id+'/activate',{method:'POST'});alert(r.detail?('Error: '+r.detail):'Activated '+(r.email||r.chat_id));paymentsTab($('main'));}
+async function payCancel(id){if(!confirm('Cancel this payment?'))return;
+ await api('/payments/'+id+'/cancel',{method:'POST'});paymentsTab($('main'));}
+async function testPay(){const r=await api('/test-pay',{method:'POST'});
+ alert(r.ok?('Sent a test pay prompt to your Telegram (chat '+r.chat_id+'). Open Telegram → tap "I\\'ve paid" → then tap Activate on the PENDING alert.'):('Error: '+(r.detail||'failed')));}
 
 async function overview(m){const s=await api('/stats');
  const f=s.funnel;

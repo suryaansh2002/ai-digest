@@ -311,24 +311,29 @@ async def fetch_scrape(
             if limit:
                 paths = paths[:limit]
 
-            items: list[dict] = []
-            for path in paths:
+            # Fetch each article's meta concurrently (bounded) — they're independent. Doing
+            # this sequentially made slow/Cloudflare-fronted sites (e.g. Anthropic, ~4.5s/page
+            # × 11 = 50s) blow the per-source SOURCE_FETCH_TIMEOUT and return nothing → false
+            # "dead feed" alerts. gather preserves order; paths are already de-duped.
+            sem = asyncio.Semaphore(6)
+
+            async def _build(path: str) -> dict:
                 full_url = base_url.rstrip("/") + path
-                title, desc, published = await _fetch_article_meta(http, full_url)
+                async with sem:
+                    title, desc, published = await _fetch_article_meta(http, full_url)
                 if not title:
                     slug = path.rstrip("/").rsplit("/", 1)[-1]
                     title = slug.replace("-", " ").replace("_", " ").title()
-                items.append(
-                    {
-                        "_id": _hash_id(full_url),
-                        "url": full_url,
-                        "title": title,
-                        "summary": desc,
-                        "published": published,
-                        "source": name,
-                    }
-                )
-            return items
+                return {
+                    "_id": _hash_id(full_url),
+                    "url": full_url,
+                    "title": title,
+                    "summary": desc,
+                    "published": published,
+                    "source": name,
+                }
+
+            return list(await asyncio.gather(*(_build(p) for p in paths)))
     except Exception as e:
         log.warning("Scrape failed for %s (%s): %s", name, listing_url, e)
         return []
