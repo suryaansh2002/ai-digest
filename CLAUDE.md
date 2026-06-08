@@ -9,11 +9,12 @@ into this file.)
 ## What this is
 A self-hosted FastAPI service (the "AI News Digest"): fetch AI/ML news → score with Groq →
 rank/dedupe → store in MongoDB → deliver to Telegram. Plus an HTTP API and an interactive
-Telegram bot. Two daily editions today: a shared **deep-tech** digest (broadcasts to all) and
-an **AI for Professionals** ("business") edition (admin-only, on cron). On top of the dailies is
-the paid product: a **weekly personalized PDF report** (Phase 3 — built, admin/self-only) and a
-**Telegram-first signup + admin dashboard** (Phase 2 — onboarding/delivery-routing/dashboard built;
-**manual Wise/PayNow billing is planned** — see [PAYMENTS.md](docs/PAYMENTS.md)). The build order was
+Telegram bot. Two daily editions, both delivered **per-account** (by edition + entitlement):
+**AI Digest for Deep Tech** and **AI Digest for Professionals**. On top of the dailies is the paid
+product: a **weekly personalized PDF report** — profile-conditioned, **per edition or one combined
+two-section PDF for both-edition subscribers**, on cron (Phase 3, built). Signup / preferences /
+(planned) billing run **Telegram-first** with an **admin dashboard** (Phase 2 built; **manual
+Wise/PayNow billing is planned** — see [PAYMENTS.md](docs/PAYMENTS.md)). The build order was
 `0 → 1 → 3 → 2 → 4` (foundations → reliable daily → weekly report → Telegram-first accounts +
 dashboard → billing). Everything through Phase 2 is built; **billing is the remaining piece.**
 
@@ -29,6 +30,13 @@ dashboard → billing). Everything through Phase 2 is built; **billing is the re
 - **`app/users/`** — accounts domain: `accounts.py` (canonical user + `is_entitled`), `delivery.py`
   (per-account daily routing), `runtime_flags.py` (live billing toggle).
 - **`app/admin/`** — `admin_api.py` (ADMIN_KEY-gated JSON API + `/admin/ui` dashboard).
+
+Non-`app/` layout: **`config/`** holds the committed tuning (`config.yaml`, `sources.yaml`,
+`sources_business.yaml`); **`docs/`** holds `PAYMENTS.md` + the Wise guide; `README.md` + `CLAUDE.md`
+stay at root. Modules resolve those files via **`config.CONFIG_DIR`** (a stable repo-root anchor) —
+never via their own `__file__`/`parent.parent`, which breaks when a module moves (it bit us in the
+reorg). The daily titles are "AI Digest for Deep Tech" / "AI Digest for Professionals"; the weekly
+PDF filename is `Personalised AI Weekly Brief (DD-MM).pdf`.
 
 ## ⚠️ Critical: the MongoDB cluster is SHARED with production
 `.env`'s `MONGO_URL` points at the **same Atlas cluster the deployed Render service uses.** The
@@ -152,44 +160,54 @@ These make the daily safe to charge for — apply to BOTH editions (the helpers 
   fires, diagnose the fetch (timeout/block), don't assume the feed is gone: scrape sources work
   fine locally but a slow fetch hitting the 25s timeout (the Anthropic case above) reads as "dead."
 
-## Weekly personalized report (Phase 3 — built; admin/self-only, not yet on cron)
+## Weekly personalized report (Phase 3 — built, on cron, BOTH editions)
 The paid headline value: a **profile-conditioned weekly synthesis** of the week's already-scored
-items (NOT a recap of the dailies). Business-first; the tech weekly is deferred.
-- **`app/reports/profiles.py`** — the §9 questionnaire as code (business + tech), `validate_profile`
-  (edition-aware), `questionnaire(edition)` (frontend-facing), `category_weights` (the
-  personalization lever → boosts the reader's preferred business categories), and 6 synthetic
-  business profiles for the swap test. **Business = 5 questions** (role/goals/depth/interests/
-  industry); **tech = 3** (role/subfields/depth) — tech was trimmed from 5 (dropped stack/wants)
-  because the tech daily is shared and the tech weekly is deferred, so tech answers are collected
-  but **not yet consumed**; re-add the granular ones when the tech weekly ships.
-- **`app/reports/weekly.py`** — `collect_week_business` (read-only, last 7 days of `digests_business`
-  → items) → `select_for_profile` (top-N most-relevant per reader = the personalization) →
-  `generate_weekly` (one synthesis pass) → `render_weekly_pdf` (WeasyPrint) / `persist_report`.
-  Grounding contract: the model cites items only by `[n]` and **never emits URLs** — the Sources
-  list is rendered from the cited items, so links are always real.
-- **Model choice:** the weekly defaults to the **reasoning model** (gpt-oss-120b) for voice, with
-  two guards in `generate_weekly`: empty-output → fall back to 70B; zero-citations → retry with a
-  reminder. **Known tradeoff:** the sharper model occasionally **fabricates a specific** (a figure,
-  a date) — that's why the QA grounding judge exists. Generation is at temp 0.4, so output (and
-  thus grounding verdicts) vary run-to-run.
-- **`app/reports/weekly_qa.py`** — the QA harness (NEXT_STEPS §10): `content_checks` (pure: length,
-  citations resolve, links valid, banned-phrase scan), `swap_verdict` (personalization gate),
-  `grounding_judge` (LLM, **independent model** = llama-70b, catches fabricated specifics that the
-  structural check can't — fact-vs-analysis aware), `rubric_judge` (5 dims), `judge_report`
-  (combined pass/hold), and `run_golden_set` (fixed-week regression). Judges fail closed.
-- **Persistence:** `reports` collection (`app/db.py`), `_id = "<edition>:<recipient>:<week_end>"`,
-  PDF stored inline as BSON binary (tens of KB). `persist_report` renders best-effort — stores
-  body + `pdf_error` if WeasyPrint libs are missing. `get_report` / `list_reports` to read.
-- **WeasyPrint gotcha (macOS):** dev-only dependency (`requirements-dev.txt`, NOT
-  `requirements.txt`). pango/cairo/glib are installed via brew but not on the linker path — run
-  anything that renders a PDF with `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`. Before the PDF
-  ships in prod, add `weasyprint` to `requirements.txt` AND install the libs in the Render Dockerfile.
-- **Cost (real, from `llm_usage`):** ~$0.001 to generate+render one PDF; ~$0.003 with the full QA
-  gate. Logged under tasks `weekly_business` / `weekly_grounding_judge` / `weekly_rubric_judge`.
-- **Safe test pattern:** generate against the **real prod week read-only** (`APP_ENV=prod`, queries
-  only) and deliver **admin-only** via `telegram.send_long` / `telegram.send_document` to
-  `settings.telegram_chat_id`. Never broadcast. Local throwaway helper: `send_weekly_pdfs_test.py`
-  (gitignored).
+items (NOT a recap of the dailies). Runs on the scheduler for every entitled account.
+- **`app/reports/profiles.py`** — the questionnaire as code. **Business = 5 Qs** (role/goals/depth/
+  interests/industry); **tech = 3** (role/subfields/depth). `validate_profile` (edition-aware),
+  `category_weights` (business interests→category boost) and `subfield_match` + `SUBFIELD_KEYWORDS`
+  (the TECH relevance lever — boosts items whose title/brief hit the reader's chosen subfields).
+  Swap-test fixtures: `SYNTHETIC_BUSINESS_PROFILES` (6) and `SYNTHETIC_TECH_PROFILES` (4). Tech
+  answers ARE consumed now (the tech weekly is built).
+- **`app/reports/weekly.py`** — `collect_week_business` / `collect_week_tech` (read-only, last 7 days
+  of the edition's digests → items) → `select_for_profile(edition)` (top-N most relevant per reader;
+  business weights by category × `score`, tech by subfield-match × `llm_score`) →
+  `generate_weekly(profile, items, edition=)` (one synthesis pass — tech uses tech-native sections
+  *What Shipped / Worth Reading in Full / Worth Trying / One to Watch*; business uses *Highlights /
+  Put It to Work / Worth a Closer Look / Talking Point*). Render: `render_weekly_html` (single) and
+  `render_weekly_combined_html` (one PDF, two labeled sections for both-edition subscribers, with
+  **namespaced citation anchors** `#st*`/`#sb*` so the two `[n]` spaces can't collide). Grounding
+  contract: cite items only by `[n]`, **never emit URLs** — the Sources list is built from the cited
+  items, so links are always real.
+- **Model + self-repair:** defaults to the **reasoning model** (gpt-oss-120b) at **temp 0.3** (was
+  0.4 — lowered to cut fabricated specifics). Guards in `generate_weekly`: empty-output → fall back
+  to 70B; zero-citations → retry. On a QA hold, `weekly_run` escalates: (1) **`repair_grounding`** —
+  a targeted re-prompt to remove/fix ONLY the grounding judge's flagged claims (temp 0.2), then
+  (2) a blind regenerate, then hold. The sharp model still occasionally **fabricates a specific** —
+  that's exactly what the grounding judge + self-repair catch.
+- **`app/reports/weekly_qa.py`** — QA harness: `content_checks` (pure: length, citations resolve,
+  links valid, banned-phrase scan), `swap_verdict` (personalization gate), `grounding_judge` (LLM,
+  **independent model** = llama-70b, fact-vs-analysis aware), `rubric_judge` (**edition-aware** — tech
+  vs business section rubric; uses the edition's `profile_brief`), `judge_report` (combined pass/hold),
+  `run_golden_set(edition=)` (fixed-week regression — tech + business fixtures). Judges fail closed.
+- **`app/reports/weekly_run.py`** — the cron orchestrator. Collects each edition's week ONCE, then per
+  account routes by `editions`: tech-only → tech PDF, business-only → business PDF, **both → one
+  combined PDF**. Each edition generated + QA'd independently (with self-repair). **Partial delivery:**
+  a both-subscriber gets the edition(s) that PASS QA; only the failing one is held + admin-alerted (a
+  flaky section no longer blocks a clean one). Persists one `reports` doc per edition; delivers by
+  email (cover + PDF) + Telegram (document, or HTML fallback if WeasyPrint libs missing).
+- **Persistence:** `reports` collection, `_id = "<edition>:<recipient>:<week_end>"`, PDF inline as
+  BSON. `persist_report` renders best-effort — stores body + `pdf_error` if libs missing.
+- **WeasyPrint — shipped in prod:** `weasyprint` is in `requirements.txt` and the system libs
+  (pango/cairo/gdk-pixbuf) are installed in the Dockerfile. **macOS dev:** run PDF-rendering scripts
+  with `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`. **Windows dev:** the GTK libs come from MSYS2
+  (`os.add_dll_directory(r"C:\msys64\mingw64\bin")` at the top of a throwaway script before importing).
+- **Cost (from `llm_usage`):** ~$0.001 to generate+render one PDF; ~$0.003 with the full QA gate (more
+  if self-repair fires). Tasks: `weekly_business` / `weekly_repair` / `weekly_grounding_judge` /
+  `weekly_rubric_judge`.
+- **Safe test pattern:** `run_weekly_business(preview=True)` (the function name predates the split; it
+  now covers ALL editions). Preview = **admin-only, NO DB writes, no broadcast**; run it against the
+  real prod week read-only (`APP_ENV=prod`) — it exercises both editions + the combined PDF.
 
 ## Phase 2: Telegram-first signup, accounts, dashboard (built); billing (planned)
 **PIVOTED 2026-06-04 → Telegram-first** (an earlier plan of a separate Next.js web app + magic-link
@@ -217,7 +235,8 @@ no magic-link, no passwords. The 6-digit email verification code is generated in
 - **`app/admin/admin_api.py`** — `ADMIN_KEY`-gated JSON + a self-contained dashboard at **`/admin/ui`** (set
   `ADMIN_KEY`, open the URL, paste the key). Metrics (funnel, per-user LLM cost via the `user` field on
   `llm_usage`, engagement, delivery) + actions (billing toggle, **comp**, pause/resume, **disable/enable**,
-  grant, cancel, run, force-send a held weekly).
+  grant, cancel, run, force-send a held weekly). Also `GET /admin/fetch-test?source=<name>` — a
+  read-only probe of one source's fetch from the host (tells a real dead feed from a Render block).
 - **Billing — PLANNED, not built:** manual **Wise/PayNow** (push payment → Wise emails you → tap
   **Activate**). Rides entirely on `billing_enabled` + `set_paid` + `comp`. Full design, the Wise/PayNow
   research, the `payments` collection, and the build plan are in **[PAYMENTS.md](docs/PAYMENTS.md)**. Stripe is
@@ -250,10 +269,11 @@ in the Render dashboard.
   `send_email`'s bool and tells the user on failure instead of falsely claiming "emailed."
 
 ## Known gaps / TODO
-- **Tests** (`tests/`, run `.venv/bin/python -m pytest`; ~110 tests): selection math, resilience/retry,
-  the weekly generator/QA, profiles, accounts, tokens, mailer, runtime flags. No CI yet; coverage is
-  intentionally narrow. LLM judges/generation + the bot FSM are validated by live admin-only runs, not
-  unit tests. Still verify pipeline changes with the admin-only preview + compile check.
+- **Tests** (`tests/`, run `.venv/bin/python -m pytest`; ~112 tests): selection math, resilience/retry,
+  the weekly generator/QA + tech & combined render + relevance levers, profiles, accounts, mailer,
+  runtime flags. No CI yet; coverage is intentionally narrow. LLM judges/generation + the bot FSM are
+  validated by live admin-only runs, not unit tests. Still verify pipeline changes with the admin-only
+  preview + compile check.
 - The business fork (`pipeline_business.py`) is NOT yet collapsed into an editions loop (NEXT_STEPS
   §4 / §1.10) — every pipeline fix must still be applied to BOTH files. **Deferred deliberately
   (2026-06).** A 2026-06 audit found the divergence is NOT just config — it's behavior: business has
