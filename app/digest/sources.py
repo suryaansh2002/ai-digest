@@ -269,11 +269,20 @@ def _strip_title_suffix(title: str) -> str:
         title = new
 
 
+# Scrape meta-enrichment tuning. The per-source SOURCE_FETCH_TIMEOUT is 25s; keep
+# (listing fetch + META_BUDGET) well under it so a slow/blocked article-page fetch can never
+# blow the whole source's budget and zero it out (→ false "dead feed" — bit us on Anthropic's
+# Cloudflare-fronted pages from Render, where each page is slower than locally).
+SCRAPE_META_CONCURRENCY = 6
+SCRAPE_META_PER_ARTICLE_TIMEOUT = 8.0   # per article-page meta fetch
+SCRAPE_META_BUDGET = 15.0               # total budget for enriching ALL articles
+
+
 async def _fetch_article_meta(
     http: httpx.AsyncClient, url: str
 ) -> tuple[str, str, datetime | None]:
     try:
-        r = await http.get(url, timeout=15.0)
+        r = await http.get(url, timeout=SCRAPE_META_PER_ARTICLE_TIMEOUT)
         r.raise_for_status()
     except Exception as e:
         log.debug("article meta fetch failed for %s: %s", url, e)
@@ -311,29 +320,50 @@ async def fetch_scrape(
             if limit:
                 paths = paths[:limit]
 
-            # Fetch each article's meta concurrently (bounded) — they're independent. Doing
-            # this sequentially made slow/Cloudflare-fronted sites (e.g. Anthropic, ~4.5s/page
-            # × 11 = 50s) blow the per-source SOURCE_FETCH_TIMEOUT and return nothing → false
-            # "dead feed" alerts. gather preserves order; paths are already de-duped.
-            sem = asyncio.Semaphore(6)
-
-            async def _build(path: str) -> dict:
+            # Build base items from the LISTING first — title from the slug, no date. These are
+            # guaranteed the moment the listing fetch succeeds, so the source can never return 0
+            # just because the per-article meta pages are slow or blocked.
+            def _base(path: str) -> dict:
                 full_url = base_url.rstrip("/") + path
-                async with sem:
-                    title, desc, published = await _fetch_article_meta(http, full_url)
-                if not title:
-                    slug = path.rstrip("/").rsplit("/", 1)[-1]
-                    title = slug.replace("-", " ").replace("_", " ").title()
+                slug = path.rstrip("/").rsplit("/", 1)[-1]
                 return {
                     "_id": _hash_id(full_url),
                     "url": full_url,
-                    "title": title,
-                    "summary": desc,
-                    "published": published,
+                    "title": slug.replace("-", " ").replace("_", " ").title(),
+                    "summary": "",
+                    "published": None,
                     "source": name,
                 }
 
-            return list(await asyncio.gather(*(_build(p) for p in paths)))
+            items = {p: _base(p) for p in paths}
+
+            # Enrich each item (real title / description / publish date) concurrently, but under a
+            # bounded TOTAL budget. If enrichment overruns (slow/Cloudflare-fronted pages, esp. from
+            # a datacenter host), we return whatever enriched + slug fallbacks — never 0, never over
+            # the source timeout. Article pages are independent; gather preserves order.
+            sem = asyncio.Semaphore(SCRAPE_META_CONCURRENCY)
+
+            async def _enrich(path: str) -> None:
+                async with sem:
+                    title, desc, published = await _fetch_article_meta(http, items[path]["url"])
+                it = items[path]
+                if title:
+                    it["title"] = title
+                if desc:
+                    it["summary"] = desc
+                it["published"] = published
+
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*(_enrich(p) for p in paths)),
+                    timeout=SCRAPE_META_BUDGET,
+                )
+            except asyncio.TimeoutError:
+                enriched = sum(1 for it in items.values() if it["published"] or it["summary"])
+                log.warning("scrape %s: meta enrichment hit %.0fs budget; returning %d items "
+                            "(%d enriched, rest slug-titled)", name, SCRAPE_META_BUDGET,
+                            len(items), enriched)
+            return [items[p] for p in paths]
     except Exception as e:
         log.warning("Scrape failed for %s (%s): %s", name, listing_url, e)
         return []
