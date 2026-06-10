@@ -546,7 +546,7 @@ async function payAct(id){if(!confirm('Activate this subscriber? They will be DM
 async function payCancel(id){if(!confirm('Cancel this payment?'))return;
  await api('/payments/'+id+'/cancel',{method:'POST'});paymentsTab($('main'));}
 async function testPay(){const r=await api('/test-pay',{method:'POST'});
- alert(r.ok?('Sent a test pay prompt to your Telegram (chat '+r.chat_id+'). Open Telegram → tap "I\\'ve paid" → then tap Activate on the PENDING alert.'):('Error: '+(r.detail||'failed')));}
+ alert(r.ok?('Test pay prompt sent to your Telegram (chat '+r.chat_id+'). In Telegram, tap the paid button, then Activate the PENDING alert.'):('Error: '+(r.detail||'failed')));}
 
 async function overview(m){const s=await api('/stats');
  const f=s.funnel;
