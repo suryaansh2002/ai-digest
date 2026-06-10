@@ -25,6 +25,19 @@ _BROWSER_UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
+# Full browser-like header set. Cloudflare-fronted sites (e.g. anthropic.com) challenge/block a
+# bare `python-httpx` UA from datacenter IPs (Render) while letting residential IPs through — which
+# is why scraping worked locally but dead-fed in prod. Send these on the scrape requests.
+_BROWSER_HEADERS = {
+    "User-Agent": _BROWSER_UA,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+}
 
 
 def _html_to_text(raw: str) -> str:
@@ -307,7 +320,8 @@ async def fetch_scrape(
     limit: int | None = None,
 ) -> list[dict]:
     try:
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as http:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True,
+                                     headers=_BROWSER_HEADERS) as http:
             r = await http.get(listing_url)
             r.raise_for_status()
             raw_paths = re.findall(link_pattern, r.text)
