@@ -1,375 +1,546 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Digest — the AI news that matters, in your Telegram</title>
-<meta name="description" content="A curated, AI-scored daily digest of what actually matters in AI — plus an interrogable bot and a weekly personalized PDF report. Delivered in Telegram. SGD 10/month.">
-<meta property="og:title" content="AI Digest — the AI news that matters, in your Telegram">
-<meta property="og:description" content="Curated, AI-scored AI news + an interrogable bot + a weekly personalized PDF report. SGD 10/month.">
-<meta property="og:type" content="website">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Digest — your morning AI briefing, in Telegram</title>
+<meta name="description" content="The AI news that actually matters — fetched from 20+ sources, scored and ranked by AI, deduped, and delivered to Telegram every morning. Plus a personalized weekly deep-dive." />
+<meta property="og:title" content="AI Digest — your morning AI briefing, in Telegram" />
+<meta property="og:description" content="The AI news that matters, scored and summarized. Delivered to Telegram every morning, plus a weekly personalized report." />
+<meta property="og:type" content="website" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <style>
-:root{
-  --bg:#0b0d14; --bg2:#0f1320; --ink:#0c1322; --paper:#ffffff; --soft:#f4f5fb;
-  --line:#e7e8f2; --line-d:#23283a; --mut:#6b7187; --mut-d:#9aa1bd;
-  --ac:#6d5efc; --ac2:#8b7cff; --ac3:#b9a4ff; --grad:linear-gradient(135deg,#6d5efc,#a371ff 55%,#ff7eb6);
-  --ok:#16a06a; --r:16px; --shadow:0 18px 50px -18px rgba(20,18,60,.35);
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{font-family:Inter,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);
-  background:var(--paper);line-height:1.55;-webkit-font-smoothing:antialiased}
-a{color:inherit;text-decoration:none}
-.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
-.btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;border-radius:999px;
-  padding:13px 22px;cursor:pointer;border:0;transition:.18s;white-space:nowrap}
-.btn.primary{background:var(--grad);color:#fff;box-shadow:0 10px 30px -8px rgba(109,94,252,.6)}
-.btn.primary:hover{transform:translateY(-2px);box-shadow:0 16px 38px -8px rgba(109,94,252,.7)}
-.btn.ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18)}
-.btn.ghost:hover{background:rgba(255,255,255,.14)}
-.btn.dark{background:var(--ink);color:#fff}.btn.dark:hover{transform:translateY(-2px)}
-.eyebrow{font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:12px;color:var(--ac)}
-h1,h2,h3{line-height:1.12;letter-spacing:-.02em;font-weight:800}
-.section{padding:84px 0}
-.center{text-align:center}
-.lead{color:var(--mut);font-size:18px}
+  :root{
+    --paper:#FBF8F2;
+    --paper-2:#F3EEE3;
+    --card:#FFFFFF;
+    --ink:#1E1A15;
+    --ink-soft:#3B342B;
+    --muted:#736A5B;
+    --line:#E7DFCF;
+    --line-strong:#D8CDB7;
+    --accent:#0E5C52;
+    --accent-2:#10746A;
+    --accent-press:#0A463F;
+    --clay:#BC4B1B;
+    --shadow-sm:0 1px 2px rgba(30,26,21,.05), 0 2px 8px rgba(30,26,21,.04);
+    --shadow-md:0 4px 14px rgba(30,26,21,.08), 0 18px 50px rgba(30,26,21,.10);
+    --shadow-lg:0 10px 30px rgba(30,26,21,.12), 0 40px 90px rgba(30,26,21,.16);
+    --r-sm:10px; --r:16px; --r-lg:24px;
+    --maxw:1140px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size:17px; line-height:1.6; -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  h1,h2,h3{font-family:"Fraunces",Georgia,serif; font-weight:600; line-height:1.08; letter-spacing:-.01em; margin:0;}
+  h1{font-size:clamp(2.5rem,5.4vw,4.3rem); font-weight:600;}
+  h2{font-size:clamp(1.9rem,3.4vw,2.8rem);}
+  h3{font-size:1.25rem; line-height:1.2;}
+  p{margin:0;}
+  a{color:inherit; text-decoration:none;}
+  em{font-style:italic;}
+  .wrap{max-width:var(--maxw); margin:0 auto; padding:0 24px;}
+  .eyebrow{
+    font-family:"Inter"; font-size:.78rem; font-weight:600; letter-spacing:.16em;
+    text-transform:uppercase; color:var(--accent);
+  }
+  .muted{color:var(--muted);}
+  .serif{font-family:"Fraunces",serif;}
 
-/* ---- nav ---- */
-header{position:sticky;top:0;z-index:50;background:rgba(11,13,20,.72);backdrop-filter:blur(12px);
-  border-bottom:1px solid var(--line-d)}
-nav{display:flex;align-items:center;justify-content:space-between;height:64px}
-.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:800;font-size:17px}
-.brand .dot{width:26px;height:26px;border-radius:8px;background:var(--grad);display:grid;place-items:center;font-size:15px}
-.navlinks{display:flex;gap:28px;align-items:center}
-.navlinks a{color:#c7cbe0;font-weight:600;font-size:14.5px}.navlinks a:hover{color:#fff}
-.navlinks .btn{padding:9px 16px;font-size:14px}
-.menu-btn{display:none;background:none;border:0;color:#fff;font-size:22px;cursor:pointer}
+  /* buttons */
+  .btn{
+    display:inline-flex; align-items:center; gap:.5rem; cursor:pointer;
+    font-weight:600; font-size:.98rem; padding:.85rem 1.4rem; border-radius:999px;
+    border:1px solid transparent; transition:transform .15s ease, background .15s ease, box-shadow .15s ease;
+    white-space:nowrap;
+  }
+  .btn:active{transform:translateY(1px);}
+  .btn-primary{background:var(--accent); color:#fff; box-shadow:var(--shadow-sm);}
+  .btn-primary:hover{background:var(--accent-press); box-shadow:var(--shadow-md);}
+  .btn-ghost{background:transparent; color:var(--ink); border-color:var(--line-strong);}
+  .btn-ghost:hover{background:var(--paper-2); border-color:var(--ink-soft);}
+  .btn svg{width:18px; height:18px;}
 
-/* ---- hero ---- */
-.hero{background:radial-gradient(1100px 520px at 78% -8%,rgba(163,113,255,.28),transparent 60%),
-  radial-gradient(900px 500px at 8% 0,rgba(109,94,252,.22),transparent 55%),var(--bg);
-  color:#fff;padding:84px 0 96px;overflow:hidden}
-.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:54px;align-items:center}
-.hero h1{font-size:54px;font-weight:900;color:#fff}
-.hero h1 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p.sub{color:#c4c9e2;font-size:19px;margin:20px 0 30px;max-width:540px}
-.hero .cta{display:flex;gap:14px;flex-wrap:wrap}
-.hero .micro{margin-top:18px;color:#8e95b6;font-size:13.5px}
-.pills{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px}
-.pill{font-size:12.5px;font-weight:600;color:#cdd2ea;background:rgba(255,255,255,.07);
-  border:1px solid rgba(255,255,255,.12);padding:6px 12px;border-radius:999px}
+  /* nav */
+  header.nav{position:sticky; top:0; z-index:50; background:rgba(251,248,242,.82); backdrop-filter:saturate(140%) blur(10px); border-bottom:1px solid transparent; transition:border-color .2s ease, background .2s ease;}
+  header.nav.scrolled{border-color:var(--line);}
+  .nav-inner{display:flex; align-items:center; justify-content:space-between; height:68px;}
+  .brand{display:flex; align-items:center; gap:.6rem; font-family:"Fraunces",serif; font-weight:600; font-size:1.32rem; letter-spacing:-.01em;}
+  .brand .mark{width:26px; height:26px; border-radius:7px; background:var(--accent); position:relative; box-shadow:inset 0 0 0 2px rgba(255,255,255,.18);}
+  .brand .mark::after{content:""; position:absolute; inset:7px; border-radius:3px; background:var(--paper); }
+  .nav-links{display:flex; align-items:center; gap:2rem;}
+  .nav-links a{font-size:.95rem; color:var(--ink-soft); font-weight:500;}
+  .nav-links a:hover{color:var(--accent);}
+  .nav-cta{display:flex; align-items:center; gap:.8rem;}
+  @media(max-width:820px){ .nav-links{display:none;} }
 
-/* ---- telegram chat mock ---- */
-.phone{background:linear-gradient(180deg,#11friend,#0f1320);border:1px solid var(--line-d);
-  border-radius:26px;padding:14px;box-shadow:var(--shadow);background:#0f1320}
-.phone .bar{display:flex;align-items:center;gap:10px;padding:6px 8px 12px;border-bottom:1px solid var(--line-d)}
-.phone .av{width:34px;height:34px;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-size:16px}
-.phone .nm{font-weight:700;color:#fff;font-size:14px}.phone .on{font-size:11px;color:#6fd1a6}
-.chat{padding:14px 6px 6px;display:flex;flex-direction:column;gap:9px}
-.bub{max-width:86%;padding:9px 13px;border-radius:15px;font-size:13px;line-height:1.45}
-.bub.in{align-self:flex-start;background:#1b2133;color:#e7eaf6;border-bottom-left-radius:5px}
-.bub.out{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:5px}
-.bub b{color:#fff}.bub.in b{color:#c9b8ff}
-.bub small{display:block;color:#9aa1bd;font-size:11px;margin-top:3px}
+  /* hero */
+  .hero{position:relative; overflow:hidden; padding:72px 0 40px;}
+  .hero::before{content:""; position:absolute; inset:0; background:
+    radial-gradient(900px 380px at 78% -8%, rgba(14,92,82,.07), transparent 60%),
+    radial-gradient(620px 320px at 8% 18%, rgba(188,75,27,.05), transparent 60%);
+    pointer-events:none;}
+  .hero-grid{display:grid; grid-template-columns:1.05fr .95fr; gap:48px; align-items:center;}
+  .hero-tag{display:inline-flex; align-items:center; gap:.55rem; padding:.4rem .85rem; border:1px solid var(--line-strong); border-radius:999px; background:var(--card); font-size:.82rem; font-weight:500; color:var(--ink-soft); box-shadow:var(--shadow-sm);}
+  .hero-tag .dot{width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 3px rgba(14,92,82,.16);}
+  .hero h1{margin:1.4rem 0 1.2rem;}
+  .hero h1 .ink-accent{color:var(--accent); font-style:italic;}
+  .hero-sub{font-size:1.18rem; color:var(--ink-soft); max-width:33ch;}
+  .hero-actions{display:flex; gap:.8rem; margin-top:2rem; flex-wrap:wrap;}
+  .hero-meta{margin-top:1.6rem; font-size:.9rem; color:var(--muted);}
+  .hero-meta b{color:var(--ink); font-weight:600;}
+  @media(max-width:880px){ .hero-grid{grid-template-columns:1fr; gap:36px;} .hero-sub{max-width:none;} }
 
-/* ---- generic ---- */
-.kicker{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:46px}
-.kicker h2{font-size:38px}.kicker .lead{max-width:620px}
-.grid{display:grid;gap:20px}
-.cards3{grid-template-columns:repeat(3,1fr)}
-.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:26px;transition:.18s}
-.card:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:#dcd8ff}
-.card .ic{width:46px;height:46px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:22px;margin-bottom:16px}
-.card h3{font-size:18px;margin-bottom:8px}.card p{color:var(--mut);font-size:14.5px}
-.alt{background:var(--soft)}
+  /* screenshot stack in hero */
+  .shot-stack{position:relative; min-height:520px; display:flex; justify-content:center; align-items:center;}
+  .shot-stack .shot{position:absolute;}
+  .shot-stack .shot.back{transform:rotate(4deg) translate(64px,18px) scale(.88); z-index:1; opacity:.96;}
+  .shot-stack .shot.front{transform:rotate(-2.5deg) translate(-28px,0); z-index:2;}
+  @media(max-width:880px){
+    .shot-stack{min-height:auto; flex-direction:column;}
+    .shot-stack .shot{position:relative; transform:none !important;}
+    .shot-stack .shot.back{display:none;}
+  }
 
-/* ---- editions ---- */
-.eds{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.ed{border:1px solid var(--line);border-radius:var(--r);padding:28px;background:#fff;position:relative;overflow:hidden}
-.ed::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--grad)}
-.ed h3{font-size:21px;margin:6px 0 6px}.ed .who{color:var(--ac);font-weight:700;font-size:13px}
-.ed ul{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:9px}
-.ed li{font-size:14.5px;color:#42485e;padding-left:26px;position:relative}
-.ed li::before{content:"✦";position:absolute;left:0;color:var(--ac2)}
+  /* generic framed screenshot */
+  .shot{background:var(--card); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow-lg); overflow:hidden; width:300px;}
+  .shot .bar{display:flex; align-items:center; gap:.45rem; padding:.6rem .8rem; border-bottom:1px solid var(--line); background:linear-gradient(var(--paper),var(--card));}
+  .shot .bar i{width:9px; height:9px; border-radius:50%; background:var(--line-strong); display:block;}
+  .shot .bar i:nth-child(1){background:#E6A23C88;} .shot .bar i:nth-child(2){background:#C2410C66;} .shot .bar i:nth-child(3){background:#0E5C5266;}
+  .shot .bar span{margin-left:.4rem; font-size:.72rem; font-weight:600; letter-spacing:.04em; color:var(--muted); text-transform:uppercase;}
+  .shot img{display:block; width:100%; height:auto;}
 
-/* ---- screenshots ---- */
-.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.shot{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:var(--shadow)}
-.shot img{display:block;width:100%;height:auto}
-.shot .cap{padding:12px 14px;font-size:13px;color:var(--mut);font-weight:600;border-top:1px solid var(--line)}
-.shot.empty .ph{aspect-ratio:9/16;background:
-  repeating-linear-gradient(45deg,#f3f4fb,#f3f4fb 12px,#eef0f9 12px,#eef0f9 24px);
-  display:grid;place-items:center;color:#a7adc6;font-size:13px;font-weight:600;text-align:center;padding:20px}
+  /* sources strip */
+  .strip{border-top:1px solid var(--line); border-bottom:1px solid var(--line); background:var(--paper-2);}
+  .strip-inner{display:flex; flex-wrap:wrap; gap:14px 30px; justify-content:center; padding:20px 24px; align-items:center;}
+  .strip-inner span{font-size:.84rem; font-weight:600; color:var(--ink-soft); letter-spacing:.02em;}
+  .strip-inner .src{color:var(--muted); font-weight:500;}
+  .strip-inner .sep{width:4px; height:4px; border-radius:50%; background:var(--line-strong);}
 
-/* ---- steps ---- */
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;counter-reset:s}
-.step{position:relative;padding:28px 22px;border:1px solid var(--line-d);border-radius:var(--r);background:var(--bg2)}
-.step::before{counter-increment:s;content:counter(s);position:absolute;top:-18px;left:22px;width:38px;height:38px;
-  border-radius:11px;background:var(--grad);color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px}
-.step h3{color:#fff;font-size:18px;margin:14px 0 8px}.step p{color:var(--mut-d);font-size:14.5px}
+  /* section scaffolding */
+  section{padding:88px 0;}
+  .sec-head{max-width:640px; margin-bottom:48px;}
+  .sec-head h2{margin:.7rem 0 .9rem;}
+  .sec-head p{font-size:1.12rem; color:var(--ink-soft);}
+  .center{margin-left:auto; margin-right:auto; text-align:center;}
 
-/* ---- commands ---- */
-.cmds{display:grid;grid-template-columns:repeat(2,1fr);gap:12px 28px}
-.cmd{display:flex;gap:14px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
-.cmd code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);color:var(--ac);
-  font-weight:700;font-size:13.5px;padding:4px 9px;border-radius:7px;white-space:nowrap}
-.cmd span{color:var(--mut);font-size:14px}
+  /* feature rows (alternating) */
+  .feature{display:grid; grid-template-columns:1fr 1fr; gap:56px; align-items:center; padding:34px 0;}
+  .feature.rev .copy{order:2;} .feature.rev .media{order:1;}
+  .feature .copy h3{font-size:1.7rem; margin:.6rem 0 .8rem;}
+  .feature .copy p{color:var(--ink-soft); font-size:1.06rem;}
+  .feature .pts{margin:1.3rem 0 0; padding:0; list-style:none; display:grid; gap:.7rem;}
+  .feature .pts li{display:flex; gap:.7rem; align-items:flex-start; font-size:1rem; color:var(--ink-soft);}
+  .feature .pts li svg{flex:none; width:20px; height:20px; margin-top:1px; color:var(--accent);}
+  .feature .media{display:flex; justify-content:center;}
+  @media(max-width:880px){ .feature{grid-template-columns:1fr; gap:30px;} .feature.rev .copy{order:1;} .feature.rev .media{order:2;} }
 
-/* ---- pricing ---- */
-.price{max-width:440px;margin:0 auto;border:1px solid var(--line);border-radius:22px;background:#fff;
-  box-shadow:var(--shadow);overflow:hidden}
-.price .top{background:var(--bg);color:#fff;padding:30px 30px 26px;text-align:center;position:relative}
-.price .top::after{content:"";position:absolute;inset:auto 0 0 0;height:4px;background:var(--grad)}
-.price .amt{font-size:50px;font-weight:900;letter-spacing:-.03em}.price .amt span{font-size:18px;color:#aeb4d4;font-weight:600}
-.price .cur{color:var(--ac3);font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
-.price ul{list-style:none;padding:26px 30px}
-.price li{display:flex;gap:11px;align-items:flex-start;padding:9px 0;font-size:15px;color:#3a4058}
-.price li b{color:var(--ink)}
-.price li .ck{color:var(--ok);font-weight:800}
-.price .foot{padding:0 30px 30px;text-align:center}
-.price .foot .btn{width:100%;justify-content:center}
-.price .note{color:var(--mut);font-size:12.5px;margin-top:12px}
+  /* editions cards */
+  .editions{display:grid; grid-template-columns:1fr 1fr; gap:26px;}
+  .ed{background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); padding:30px; box-shadow:var(--shadow-sm); transition:transform .2s ease, box-shadow .2s ease;}
+  .ed:hover{transform:translateY(-3px); box-shadow:var(--shadow-md);}
+  .ed .tag{display:inline-flex; align-items:center; gap:.4rem; font-size:.74rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; padding:.3rem .7rem; border-radius:999px;}
+  .ed.tech .tag{background:rgba(14,92,82,.10); color:var(--accent);}
+  .ed.pro .tag{background:rgba(188,75,27,.10); color:var(--clay);}
+  .ed h3{font-size:1.6rem; margin:1rem 0 .6rem;}
+  .ed p{color:var(--ink-soft);}
+  .ed ul{margin:1.2rem 0 1.4rem; padding:0; list-style:none; display:grid; gap:.6rem; font-size:.98rem; color:var(--ink-soft);}
+  .ed ul li{display:flex; gap:.6rem;}
+  .ed ul li::before{content:"—"; color:var(--accent); font-weight:700;}
+  .ed.pro ul li::before{color:var(--clay);}
+  .ed .ed-shot{margin-top:8px; border-radius:var(--r); overflow:hidden; border:1px solid var(--line); box-shadow:var(--shadow-sm); max-height:300px;}
+  .ed .ed-shot img{display:block; width:100%; height:300px; object-fit:cover; object-position:top;}
+  @media(max-width:760px){ .editions{grid-template-columns:1fr;} }
 
-/* ---- faq ---- */
-.faq{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-details{border:1px solid var(--line);border-radius:12px;padding:4px 18px;background:#fff}
-summary{cursor:pointer;font-weight:700;padding:14px 0;list-style:none;display:flex;justify-content:space-between;align-items:center}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";color:var(--ac);font-size:22px;font-weight:700}
-details[open] summary::after{content:"–"}
-details p{color:var(--mut);padding:0 0 16px;font-size:14.5px}
+  /* how it works */
+  .steps{display:grid; grid-template-columns:repeat(4,1fr); gap:22px;}
+  .step{position:relative; padding-top:18px;}
+  .step .n{font-family:"Fraunces",serif; font-size:2.4rem; font-weight:600; color:var(--accent); line-height:1;}
+  .step h3{font-size:1.18rem; margin:.7rem 0 .5rem;}
+  .step p{font-size:.96rem; color:var(--ink-soft);}
+  .step::before{content:""; position:absolute; top:0; left:0; width:36px; height:3px; border-radius:2px; background:var(--clay);}
+  @media(max-width:880px){ .steps{grid-template-columns:1fr 1fr; gap:30px 22px;} }
+  @media(max-width:480px){ .steps{grid-template-columns:1fr;} }
 
-/* ---- final cta + footer ---- */
-.final{background:radial-gradient(800px 360px at 50% 120%,rgba(163,113,255,.3),transparent),var(--bg);
-  color:#fff;text-align:center;border-radius:26px;padding:64px 26px;margin:0 22px}
-.final h2{font-size:36px;color:#fff}.final p{color:#c4c9e2;margin:14px auto 28px;max-width:520px}
-footer{padding:46px 0;color:var(--mut);font-size:14px;border-top:1px solid var(--line);margin-top:80px}
-.frow{display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;align-items:center}
-footer a{color:var(--ac);font-weight:600}
+  /* commands */
+  .cmd-grid{display:grid; grid-template-columns:1.15fr .85fr; gap:48px; align-items:center;}
+  .cmd-list{display:grid; gap:12px;}
+  .cmd{display:flex; align-items:baseline; gap:1rem; padding:14px 18px; background:var(--card); border:1px solid var(--line); border-radius:var(--r-sm); transition:border-color .15s ease, transform .15s ease;}
+  .cmd:hover{border-color:var(--accent); transform:translateX(3px);}
+  .cmd code{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.95rem; font-weight:700; color:var(--accent); background:rgba(14,92,82,.07); padding:.2rem .55rem; border-radius:6px; white-space:nowrap;}
+  .cmd .desc{color:var(--ink-soft); font-size:.98rem;}
+  @media(max-width:880px){ .cmd-grid{grid-template-columns:1fr; gap:32px;} }
 
-@media(max-width:860px){
-  .hero-grid,.eds{grid-template-columns:1fr;gap:36px}
-  .cards3,.shots,.steps,.cmds{grid-template-columns:1fr}
-  .hero h1{font-size:40px}.kicker h2{font-size:30px}
-  .navlinks{display:none}.menu-btn{display:block}
-  .navlinks.open{display:flex;position:absolute;top:64px;left:0;right:0;flex-direction:column;
-    background:var(--bg2);padding:18px 22px;border-bottom:1px solid var(--line-d);gap:16px}
-}
+  /* pricing */
+  .price-wrap{display:flex; justify-content:center;}
+  .price{position:relative; width:100%; max-width:480px; background:var(--card); border:1px solid var(--line-strong); border-radius:var(--r-lg); padding:38px 36px; box-shadow:var(--shadow-md); overflow:hidden;}
+  .price::before{content:""; position:absolute; top:0; left:0; right:0; height:4px; background:linear-gradient(90deg,var(--accent),var(--clay));}
+  .price .plan{font-size:.8rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+  .price .amt{display:flex; align-items:baseline; gap:.4rem; margin:.6rem 0 1.4rem;}
+  .price .amt .cur{font-size:1.1rem; font-weight:600; color:var(--ink-soft);}
+  .price .amt .num{font-family:"Fraunces",serif; font-size:3.6rem; font-weight:600; line-height:1;}
+  .price .amt .per{font-size:1rem; color:var(--muted);}
+  .price ul{margin:0 0 1.8rem; padding:0; list-style:none; display:grid; gap:.75rem;}
+  .price ul li{display:flex; gap:.65rem; align-items:flex-start; color:var(--ink-soft);}
+  .price ul li svg{flex:none; width:20px; height:20px; color:var(--accent); margin-top:2px;}
+  .price .btn{width:100%; justify-content:center;}
+  .price .fine{margin-top:1rem; text-align:center; font-size:.85rem; color:var(--muted);}
+  .price .fine a{color:var(--accent); font-weight:600;}
+
+  /* faq */
+  .faq{max-width:760px; margin:0 auto;}
+  details{border-bottom:1px solid var(--line); padding:18px 4px;}
+  details summary{cursor:pointer; font-weight:600; font-size:1.08rem; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:1rem;}
+  details summary::-webkit-details-marker{display:none;}
+  details summary .pm{flex:none; width:22px; height:22px; border-radius:50%; border:1px solid var(--line-strong); display:grid; place-items:center; transition:transform .2s ease, background .2s ease, color .2s ease; color:var(--muted); font-size:1rem; line-height:1;}
+  details[open] summary .pm{background:var(--accent); border-color:var(--accent); color:#fff; transform:rotate(45deg);}
+  details p{margin-top:12px; color:var(--ink-soft); font-size:1rem;}
+
+  /* cta band */
+  .cta-band{background:var(--ink); color:var(--paper); border-radius:var(--r-lg); padding:60px 48px; text-align:center; position:relative; overflow:hidden;}
+  .cta-band::before{content:""; position:absolute; inset:0; background:radial-gradient(600px 280px at 50% -20%, rgba(16,116,106,.35), transparent 65%); pointer-events:none;}
+  .cta-band h2{color:var(--paper); position:relative;}
+  .cta-band p{color:#C9C1B1; margin:.9rem auto 1.8rem; max-width:46ch; position:relative;}
+  .cta-band .btn-primary{background:var(--paper); color:var(--ink);}
+  .cta-band .btn-primary:hover{background:#fff;}
+
+  /* footer */
+  footer{padding:54px 0 40px; border-top:1px solid var(--line);}
+  .foot-inner{display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:24px;}
+  .foot-inner .muted{font-size:.9rem; max-width:34ch;}
+  .foot-links{display:flex; gap:1.6rem; flex-wrap:wrap; font-size:.92rem;}
+  .foot-links a{color:var(--ink-soft); font-weight:500;}
+  .foot-links a:hover{color:var(--accent);}
+  .foot-bottom{margin-top:32px; padding-top:20px; border-top:1px solid var(--line); font-size:.84rem; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;}
+
+  /* reveal */
+  .reveal{opacity:0; transform:translateY(18px); transition:opacity .6s ease, transform .6s ease;}
+  .reveal.in{opacity:1; transform:none;}
+  @media(prefers-reduced-motion:reduce){ .reveal{opacity:1; transform:none; transition:none;} html{scroll-behavior:auto;} }
 </style>
 </head>
 <body>
 
-<!-- ============================================================
-  CUSTOMIZE: set your bot link once below (BOT_URL in the script
-  at the bottom). Drop digest screenshots into site/assets/ as
-  digest-tech.png / digest-pro.png / weekly-pdf.png (9:16-ish);
-  empty slots show a tidy placeholder until you add them.
-============================================================= -->
-
-<header>
-  <div class="wrap"><nav>
-    <a class="brand" href="#top"><span class="dot">◆</span> AI Digest</a>
-    <div class="navlinks" id="nav">
-      <a href="#features">Features</a>
+<header class="nav" id="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top"><span class="mark"></span>AI&nbsp;Digest</a>
+    <nav class="nav-links">
       <a href="#editions">Editions</a>
+      <a href="#features">What you get</a>
       <a href="#how">How it works</a>
-      <a href="#commands">Commands</a>
       <a href="#pricing">Pricing</a>
-      <a class="btn primary" data-bot href="#">Start on Telegram</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-primary" data-bot href="#">Open in Telegram</a>
     </div>
-    <button class="menu-btn" onclick="document.getElementById('nav').classList.toggle('open')">☰</button>
-  </nav></div>
+  </div>
 </header>
 
-<!-- HERO -->
-<section class="hero" id="top">
-  <div class="wrap hero-grid">
-    <div>
-      <div class="pills">
-        <span class="pill">🧠 Deep Tech</span><span class="pill">💼 AI for Professionals</span>
-        <span class="pill">📄 Weekly PDF report</span>
-      </div>
-      <h1>The AI news that <span class="grad">actually matters</span> — every morning, in Telegram.</h1>
-      <p class="sub">AI moves faster than anyone can follow, and most of it is noise. We fetch the firehose,
-        score it with AI, dedupe and rank it, and send you a tight, high-signal digest — plus a bot you can
-        interrogate and a weekly report tuned to you.</p>
-      <div class="cta">
-        <a class="btn primary" data-bot href="#">▶ Start on Telegram</a>
-        <a class="btn ghost" href="#how">See how it works</a>
-      </div>
-      <div class="micro">No app to install · cancel anytime · <b>SGD 10/month</b>, both editions included.</div>
-    </div>
+<main id="top">
 
-    <!-- telegram chat mock -->
-    <div class="phone">
-      <div class="bar"><div class="av">◆</div><div><div class="nm">AI Digest</div><div class="on">bot · online</div></div></div>
-      <div class="chat">
-        <div class="bub in"><b>🧠 AI Digest for Deep Tech — today</b><br>1. New open-weights model tops coding benchmarks…<br>2. A cleaner RLHF alternative shows fewer reward hacks…<br><small>scored &amp; deduped from 200+ sources · 7:00am</small></div>
-        <div class="bub out">/ask what changed in inference this week? 🔎</div>
-        <div class="bub in">Three things stood out, with sources: faster KV-cache reuse [1], a new serving runtime [2]… <small>grounded in this week's items</small></div>
-        <div class="bub in">📄 <b>Your weekly report is ready</b> — a personalized PDF synthesis for your profile.<small>delivered every Monday</small></div>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="reveal in">
+        <span class="hero-tag"><span class="dot"></span>Delivered every morning · 7AM SGT</span>
+        <h1>The AI news that <span class="ink-accent">actually matters</span>, scored and summarized.</h1>
+        <p class="hero-sub">Twenty-plus sources, read and ranked by AI, deduped down to the handful worth your time — sent straight to your Telegram. No feeds to scroll, no hype to filter.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" data-bot href="#">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.8 16.3l-.4 4c.5 0 .8-.2 1-.5l2.4-2.3 5 3.7c.9.5 1.6.2 1.8-.8l3.3-15.4c.3-1.3-.5-1.8-1.4-1.5L1.2 9.6C-.1 10.1 0 10.8 1 11.1l5.1 1.6L18 5.2c.6-.4 1.1-.2.7.2z"/></svg>
+            Start free in Telegram
+          </a>
+          <a class="btn btn-ghost" href="#features">See what you get</a>
+        </div>
+        <p class="hero-meta"><b>Two daily editions</b> · Deep Tech &amp; AI for Professionals · plus a <b>personalized weekly report</b></p>
       </div>
-    </div>
-  </div>
-</section>
-
-<!-- FEATURES -->
-<section class="section" id="features">
-  <div class="wrap">
-    <div class="kicker center"><span class="eyebrow">Why it's different</span>
-      <h2>Signal, not a feed to scroll</h2>
-      <p class="lead">Every piece is built to save you time and keep you genuinely informed — not to maximize your screen time.</p>
-    </div>
-    <div class="grid cards3">
-      <div class="card"><div class="ic">📰</div><h3>AI-curated daily digest</h3><p>We gather hundreds of sources, score each item for real relevance with an LLM, dedupe near-duplicates, and rank — so you read the few things that matter, not 200 headlines.</p></div>
-      <div class="card"><div class="ic">💬</div><h3>An interrogable bot</h3><p>Ask questions about the week, deep-read any item, or paste a link or arXiv paper for a clear breakdown — even the maths. Answers cite real sources.</p></div>
-      <div class="card"><div class="ic">📄</div><h3>Weekly personalized report</h3><p>A profile-conditioned PDF synthesis of your week — story arcs, the one thing to watch, and a take tuned to your role. Not a recap; a briefing.</p></div>
-      <div class="card"><div class="ic">🎯</div><h3>Tuned to you</h3><p>A quick questionnaire sets your topics, depth and goals. The weekly report selects and frames around what you actually care about.</p></div>
-      <div class="card"><div class="ic">🔗</div><h3>Always grounded</h3><p>Summaries are link-first and source-cited — no hallucinated links, no invented stories. Every claim traces back to a real item.</p></div>
-      <div class="card"><div class="ic">⚡</div><h3>Right in Telegram</h3><p>No new app, no inbox clutter. It arrives where you already are, at 7am, ready to read in two minutes.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- EDITIONS -->
-<section class="section alt" id="editions">
-  <div class="wrap">
-    <div class="kicker center"><span class="eyebrow">Two editions · both included</span>
-      <h2>Pick your lens — or get both</h2>
-      <p class="lead">One subscription covers both editions. Choose what lands in your morning digest.</p>
-    </div>
-    <div class="eds">
-      <div class="ed"><div class="who">FOR RESEARCHERS &amp; ENGINEERS</div><h3>🧠 Deep Tech</h3>
-        <p style="color:var(--mut);font-size:14.5px">The technical frontier — models, methods, and tools worth your attention.</p>
-        <ul><li>Model releases, papers &amp; methods, OSS tools</li><li>Benchmarks, evals, training &amp; inference</li><li>Safety &amp; alignment research</li><li>Deep-read any item or arXiv paper — including the maths</li></ul>
-      </div>
-      <div class="ed"><div class="who">FOR FOUNDERS, PMs, OPERATORS</div><h3>💼 AI for Professionals</h3>
-        <p style="color:var(--mut);font-size:14.5px">What's shipping and what it means — so you stay conversant and ahead.</p>
-        <ul><li>Launches, industry moves &amp; funding</li><li>Real adoption case studies &amp; how-to-use-it</li><li>Policy, regulation &amp; big-picture analysis</li><li>A weekly report with a role-specific talking point</li></ul>
+      <div class="shot-stack reveal in">
+        <div class="shot back" aria-hidden="true">
+          <div class="bar"><i></i><i></i><i></i><span>/ask</span></div>
+          <img src="/assets/ask.png" alt="Asking the bot about the latest AI model releases, with cited sources" loading="lazy" />
+        </div>
+        <div class="shot front">
+          <div class="bar"><i></i><i></i><i></i><span>Daily digest</span></div>
+          <img src="/assets/digest-tech.png" alt="A daily Deep Tech digest in Telegram with scored, summarized stories" />
+        </div>
       </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<!-- SCREENSHOTS -->
-<section class="section" id="screenshots">
-  <div class="wrap">
-    <div class="kicker center"><span class="eyebrow">See it in action</span>
-      <h2>Real digests, real signal</h2>
-      <p class="lead">A look at what lands in your chat each morning, and the weekly PDF.</p>
-    </div>
-    <div class="shots">
-      <div class="shot"><img src="assets/digest-tech.png" alt="Deep Tech daily digest" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;ph&quot;&gt;Deep Tech digest&lt;br&gt;screenshot&lt;/div&gt;';this.closest('.shot').classList.add('empty')"><div class="cap">🧠 Deep Tech — daily</div></div>
-      <div class="shot"><img src="assets/digest-pro.png" alt="AI for Professionals daily digest" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;ph&quot;&gt;AI for Professionals&lt;br&gt;screenshot&lt;/div&gt;';this.closest('.shot').classList.add('empty')"><div class="cap">💼 AI for Professionals — daily</div></div>
-      <div class="shot"><img src="assets/weekly-pdf.png" alt="Weekly personalized PDF report" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;ph&quot;&gt;Weekly PDF&lt;br&gt;report&lt;/div&gt;';this.closest('.shot').classList.add('empty')"><div class="cap">📄 Weekly personalized report</div></div>
-    </div>
-  </div>
-</section>
-
-<!-- HOW IT WORKS -->
-<section class="section" style="background:var(--bg);color:#fff">
-  <div class="wrap" id="how">
-    <div class="kicker center"><span class="eyebrow" style="color:var(--ac3)">Up &amp; running in 2 minutes</span>
-      <h2 style="color:#fff">How it works</h2>
-      <p class="lead" style="color:var(--mut-d)">No forms, no app — it all happens inside the bot.</p>
-    </div>
-    <div class="steps">
-      <div class="step"><h3>Start the bot</h3><p>Tap “Start on Telegram”, hit /start, and say hello. Your Telegram is your account — nothing to download.</p></div>
-      <div class="step"><h3>Set your profile</h3><p>Pick your edition(s) and answer a few quick taps about your role, topics and depth. Verify your email for the weekly PDF.</p></div>
-      <div class="step"><h3>Subscribe &amp; go</h3><p>Pay SGD 10/month by PayNow right in the chat. Your daily digest starts the next morning; the weekly report every Monday.</p></div>
+  <!-- SOURCES STRIP -->
+  <div class="strip">
+    <div class="wrap strip-inner">
+      <span>Reading from</span>
+      <span class="src">OpenAI</span><span class="sep"></span>
+      <span class="src">Google DeepMind</span><span class="sep"></span>
+      <span class="src">Anthropic</span><span class="sep"></span>
+      <span class="src">arXiv</span><span class="sep"></span>
+      <span class="src">Meta&nbsp;AI</span><span class="sep"></span>
+      <span class="src">Mistral</span><span class="sep"></span>
+      <span class="src">Stratechery</span><span class="sep"></span>
+      <span class="src">+&nbsp;20&nbsp;more</span>
     </div>
   </div>
-</section>
 
-<!-- COMMANDS -->
-<section class="section alt" id="commands">
-  <div class="wrap">
-    <div class="kicker center"><span class="eyebrow">Your toolkit</span>
-      <h2>Commands at your fingertips</h2>
-      <p class="lead">The bot is interactive — here's what you can do anytime.</p>
-    </div>
-    <div class="cmds">
-      <div class="cmd"><code>/today</code><span>Today's digest, on demand</span></div>
-      <div class="cmd"><code>/weekly</code><span>Re-send your latest weekly PDF report</span></div>
-      <div class="cmd"><code>/ask</code><span>Ask a question about recent AI news — answered with sources</span></div>
-      <div class="cmd"><code>/summarise</code><span>Deep-read an item from today's digest</span></div>
-      <div class="cmd"><code>/summarisemath</code><span>Explain the maths in a paper or article</span></div>
-      <div class="cmd"><code>/preferences</code><span>Change your editions &amp; topics anytime</span></div>
-      <div class="cmd"><code>/account</code><span>Subscription status, renewal &amp; settings</span></div>
-      <div class="cmd"><code>/help</code><span>See everything the bot can do</span></div>
-    </div>
-  </div>
-</section>
-
-<!-- PRICING -->
-<section class="section" id="pricing">
-  <div class="wrap">
-    <div class="kicker center"><span class="eyebrow">Simple pricing</span>
-      <h2>One plan. Everything included.</h2>
-      <p class="lead">No tiers, no add-ons. Both editions, the bot, and the weekly report — all of it.</p>
-    </div>
-    <div class="price">
-      <div class="top">
-        <div class="cur">SGD · billed monthly</div>
-        <div class="amt">$10<span>/month</span></div>
-        <div style="color:#aeb4d4;font-size:13.5px;margin-top:6px">Pay by PayNow, in the bot</div>
+  <!-- EDITIONS -->
+  <section id="editions">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Two editions, one subscription</span>
+        <h2>Pick your lens on AI — or read both.</h2>
+        <p>Each edition is a separate read of the day, ranked for its audience. Switch anytime; both are included.</p>
       </div>
-      <ul>
-        <li><span class="ck">✓</span> <span>Daily digest — <b>both editions</b> (Deep Tech &amp; Professionals)</span></li>
-        <li><span class="ck">✓</span> <span>The <b>interrogable bot</b> — /ask, deep-reads, math explainers</span></li>
-        <li><span class="ck">✓</span> <span>A <b>weekly personalized PDF report</b>, by Telegram &amp; email</span></li>
-        <li><span class="ck">✓</span> <span>Personalized to your <b>role, topics &amp; depth</b></span></li>
-        <li><span class="ck">✓</span> <span>Cancel anytime — no lock-in</span></li>
-      </ul>
-      <div class="foot">
-        <a class="btn primary" data-bot href="#">▶ Start on Telegram</a>
-        <div class="note">Questions before you start? Message <a data-support href="#">@suryaansh28</a> on Telegram.</div>
+      <div class="editions">
+        <div class="ed tech reveal">
+          <span class="tag">Deep&nbsp;Tech</span>
+          <h3>For builders &amp; researchers</h3>
+          <p>The frontier — new models, papers, releases, and safety work — scored 1–10 for signal and stripped of the noise.</p>
+          <ul>
+            <li>Model launches &amp; research breakthroughs</li>
+            <li>arXiv papers that matter, in plain English</li>
+            <li>Lab announcements &amp; engineering write-ups</li>
+          </ul>
+          <div class="ed-shot"><img src="/assets/digest-tech.png" alt="Deep Tech daily digest" loading="lazy" /></div>
+        </div>
+        <div class="ed pro reveal">
+          <span class="tag">AI for Professionals</span>
+          <h3>For operators &amp; decision-makers</h3>
+          <p>What this week's AI shifts mean for your work — products, strategy, and how teams are putting it to use.</p>
+          <ul>
+            <li>Launches &amp; moves that change the playing field</li>
+            <li>Strategy, adoption, and the business angle</li>
+            <li>Written to be read between meetings</li>
+          </ul>
+          <div class="ed-shot"><img src="/assets/digest-pro.png" alt="AI for Professionals daily digest" loading="lazy" /></div>
+        </div>
       </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<!-- FAQ -->
-<section class="section alt">
-  <div class="wrap">
-    <div class="kicker center"><span class="eyebrow">Good to know</span><h2>Questions, answered</h2></div>
-    <div class="faq">
-      <details open><summary>How do I pay?</summary><p>Entirely in Telegram. After a quick setup the bot shows a PayNow QR / number — pay SGD 10, tap “I've paid”, and you're activated. No cards, no checkout pages.</p></details>
-      <details><summary>Do I get both editions?</summary><p>Yes — one subscription includes <b>both</b> Deep Tech and AI for Professionals. You choose which land in your morning digest, and can change anytime with /preferences.</p></details>
-      <details><summary>What makes the weekly report different from the daily?</summary><p>The daily keeps you current. The weekly is a <b>synthesis</b> tuned to your profile — it connects the week's stories into arcs, surfaces the one thing to watch, and gives a take relevant to your role. It's grounded only in real, cited items.</p></details>
-      <details><summary>Is it accurate / does it make things up?</summary><p>Summaries are link-first and source-cited, and the weekly report runs through an automated grounding check so claims trace back to real items. Links are always real.</p></details>
-      <details><summary>Can I cancel?</summary><p>Anytime — just stop renewing, or message support. It's a monthly push payment, so there's nothing to “unsubscribe” from a card.</p></details>
+  <!-- FEATURES -->
+  <section id="features" style="background:var(--paper-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="eyebrow">More than a newsletter</span>
+        <h2>A research analyst that lives in your chat.</h2>
+        <p>Ask it anything, have it read a paper for you, and get a deep weekly synthesis — all without leaving Telegram.</p>
+      </div>
+
+      <div class="feature reveal">
+        <div class="copy">
+          <span class="eyebrow" style="color:var(--clay)">/ask</span>
+          <h3>Ask about anything in AI — get a cited answer</h3>
+          <p>Grounded in the same scored stories the digest is built from. Every claim links back to a real source, so you can trust it and dig deeper.</p>
+          <ul class="pts">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Answers grounded in this week's news</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Numbered citations to the original posts</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>No made-up links — sources are always real</li>
+          </ul>
+        </div>
+        <div class="media">
+          <div class="shot" style="width:330px">
+            <div class="bar"><i></i><i></i><i></i><span>/ask</span></div>
+            <img src="/assets/ask.png" alt="The /ask command answering a question with cited sources" loading="lazy" />
+          </div>
+        </div>
+      </div>
+
+      <div class="feature rev reveal">
+        <div class="copy">
+          <span class="eyebrow" style="color:var(--clay)">/summarise</span>
+          <h3>Drop a link, get the gist</h3>
+          <p>Send an article or an arXiv paper and the bot reads the full text — equations and all — then hands back a tight, faithful summary.</p>
+          <ul class="pts">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Reads the whole article, not just the headline</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Handles dense arXiv papers and math</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Saves you the 20-minute read</li>
+          </ul>
+        </div>
+        <div class="media">
+          <div class="shot">
+            <div class="bar"><i></i><i></i><i></i><span>Deep read</span></div>
+            <img src="/assets/summarise.png" alt="The summarise command reading a full article and returning the key points" loading="lazy" />
+          </div>
+        </div>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<!-- FINAL CTA -->
-<section class="section">
-  <div class="final">
-    <h2>Stay ahead of AI — in two minutes a morning.</h2>
-    <p>Join now and get your first digest tomorrow, plus your personalized weekly report.</p>
-    <a class="btn primary" data-bot href="#">▶ Start on Telegram</a>
-  </div>
-</section>
+  <!-- WEEKLY REPORT -->
+  <section id="weekly">
+    <div class="wrap">
+      <div class="feature reveal">
+        <div class="copy">
+          <span class="eyebrow">The weekly report</span>
+          <h3 style="font-family:'Fraunces';font-size:2.1rem">A personalized deep-dive, every week</h3>
+          <p>Not a recap of the dailies — a fresh synthesis of the week's most relevant stories, weighted to <em>your</em> interests and delivered as a polished PDF to Telegram and your inbox.</p>
+          <ul class="pts">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Tuned to the topics you told us you care about</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>"What it means" and "put it to work" sections</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Every figure fact-checked against the sources</li>
+          </ul>
+        </div>
+        <div class="media">
+          <div class="shot" style="width:262px">
+            <div class="bar"><i></i><i></i><i></i><span>Weekly · Pro</span></div>
+            <img src="/assets/weekly-pdf-pro.png" alt="The weekly AI for Professionals report as a PDF" loading="lazy" />
+          </div>
+          <div class="shot" style="width:230px; align-self:flex-end; margin-left:-46px; transform:rotate(3deg); box-shadow:var(--shadow-md);">
+            <div class="bar"><i></i><i></i><i></i><span>Weekly · Tech</span></div>
+            <img src="/assets/weekly-pdf-tech.png" alt="The weekly Deep Tech report as a PDF" loading="lazy" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="how" style="background:var(--paper-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Up and running in a minute</span>
+        <h2>It all happens inside Telegram.</h2>
+        <p>No app to install, no password to remember. Just the bot.</p>
+      </div>
+      <div class="steps">
+        <div class="step reveal"><div class="n">1</div><h3>Start the bot</h3><p>Tap Start in Telegram — that's your account. No signup form.</p></div>
+        <div class="step reveal"><div class="n">2</div><h3>Choose editions</h3><p>Deep Tech, AI for Professionals, or both. Change it whenever.</p></div>
+        <div class="step reveal"><div class="n">3</div><h3>Answer a few questions</h3><p>A short profile so the weekly report is tuned to your work.</p></div>
+        <div class="step reveal"><div class="n">4</div><h3>Get your briefing</h3><p>Every morning at 7AM SGT, plus a deep-dive each week.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMMANDS -->
+  <section id="commands">
+    <div class="wrap cmd-grid">
+      <div class="reveal">
+        <span class="eyebrow">At your fingertips</span>
+        <h2 style="margin:.6rem 0 1.4rem;">A few commands do a lot.</h2>
+        <div class="cmd-list">
+          <div class="cmd"><code>/start</code><span class="desc">Get started &amp; manage your account</span></div>
+          <div class="cmd"><code>/today</code><span class="desc">Today's digest, on demand</span></div>
+          <div class="cmd"><code>/weekly</code><span class="desc">Your latest weekly report</span></div>
+          <div class="cmd"><code>/ask</code><span class="desc">Ask about recent AI news, with sources</span></div>
+          <div class="cmd"><code>/summarise</code><span class="desc">Send a link — get the key points</span></div>
+          <div class="cmd"><code>/preferences</code><span class="desc">Editions &amp; topics, your way</span></div>
+        </div>
+      </div>
+      <div class="reveal media" style="display:flex;justify-content:center;">
+        <div class="shot" style="width:100%;max-width:420px;">
+          <div class="bar"><i></i><i></i><i></i><span>Command menu</span></div>
+          <img src="/assets/available-commands.png" alt="The bot's command menu in Telegram" loading="lazy" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="pricing" style="background:var(--paper-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="eyebrow">Simple pricing</span>
+        <h2>One plan. Everything included.</h2>
+        <p>Both daily editions, the weekly report, and the bot — for less than a coffee a week.</p>
+      </div>
+      <div class="price-wrap reveal">
+        <div class="price">
+          <div class="plan">Full access</div>
+          <div class="amt"><span class="cur">SGD</span><span class="num">10</span><span class="per">/ month</span></div>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Both daily editions — Deep Tech &amp; Professionals</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>The personalized weekly PDF report</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Unlimited <b>/ask</b> &amp; article deep-reads</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Pay by PayNow · cancel anytime</li>
+          </ul>
+          <a class="btn btn-primary" data-bot href="#">Start in Telegram</a>
+          <p class="fine">Questions about payment? Message <a data-support href="#">@suryaansh28</a> on Telegram.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="eyebrow">Good to know</span>
+        <h2>Questions, answered.</h2>
+      </div>
+      <div class="faq reveal">
+        <details><summary>How is this different from a newsletter?<span class="pm">+</span></summary><p>Every story is read and scored by AI, near-duplicates are collapsed, and only the handful that clear the bar make the cut — so you get signal, not a wall of links. And it's interactive: you can ask follow-ups and have it summarize any article right in the chat.</p></details>
+        <details><summary>When does it arrive?<span class="pm">+</span></summary><p>Both daily editions land every morning at 7AM Singapore time. The personalized weekly report comes once a week as a PDF to Telegram and your email.</p></details>
+        <details><summary>Do I have to read both editions?<span class="pm">+</span></summary><p>No — pick Deep Tech, AI for Professionals, or both during setup, and change it anytime with /preferences. Both are included in the one plan.</p></details>
+        <details><summary>How do I pay?<span class="pm">+</span></summary><p>SGD 10/month via PayNow — the bot sends you a QR with the amount pre-filled. No card needed, and you can cancel anytime by messaging us.</p></details>
+        <details><summary>Where do the sources come from?<span class="pm">+</span></summary><p>Twenty-plus feeds — the major labs (OpenAI, DeepMind, Anthropic, Meta, Mistral), arXiv, and respected analysts and curators. Links in the digest always point to the original.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA BAND -->
+  <section style="padding-top:0;">
+    <div class="wrap">
+      <div class="cta-band reveal">
+        <h2>Your morning AI briefing is one tap away.</h2>
+        <p>Start free, choose your editions, and see tomorrow's digest land in your chat.</p>
+        <a class="btn btn-primary" data-bot href="#">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.8 16.3l-.4 4c.5 0 .8-.2 1-.5l2.4-2.3 5 3.7c.9.5 1.6.2 1.8-.8l3.3-15.4c.3-1.3-.5-1.8-1.4-1.5L1.2 9.6C-.1 10.1 0 10.8 1 11.1l5.1 1.6L18 5.2c.6-.4 1.1-.2.7.2z"/></svg>
+          Open in Telegram
+        </a>
+      </div>
+    </div>
+  </section>
+
+</main>
 
 <footer>
-  <div class="wrap frow">
-    <div><span style="font-weight:800;color:var(--ink)">◆ AI Digest</span> — curated AI news, in your Telegram.</div>
-    <div>Questions? <a data-support href="#">@suryaansh28</a> · Made in Singapore 🇸🇬</div>
+  <div class="wrap">
+    <div class="foot-inner">
+      <div>
+        <a class="brand" href="#top" style="font-size:1.2rem;"><span class="mark"></span>AI&nbsp;Digest</a>
+        <p class="muted" style="margin-top:.8rem;">The AI news that matters — scored, summarized, and delivered to Telegram every morning.</p>
+      </div>
+      <div class="foot-links">
+        <a href="#editions">Editions</a>
+        <a href="#features">What you get</a>
+        <a href="#how">How it works</a>
+        <a href="#pricing">Pricing</a>
+        <a data-bot href="#">Open in Telegram</a>
+        <a data-support href="#">Support</a>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© <span id="yr">2026</span> AI Digest · Built in Singapore</span>
+      <span>Questions? <a data-support href="#" style="color:var(--accent);font-weight:600;">@suryaansh28</a></span>
+    </div>
   </div>
 </footer>
 
 <script>
-  // ---- set these two once ----
-  const BOT_URL = "https://t.me/YourBotUsername";   // TODO: your bot's t.me link
-  const SUPPORT_URL = "https://t.me/suryaansh28";   // support contact
-  document.querySelectorAll('[data-bot]').forEach(a=>a.href=BOT_URL);
-  document.querySelectorAll('[data-support]').forEach(a=>a.href=SUPPORT_URL);
-  // close mobile menu on link tap
-  document.querySelectorAll('#nav a').forEach(a=>a.addEventListener('click',()=>document.getElementById('nav').classList.remove('open')));
+  // Telegram links — BOT_URL placeholder is replaced server-side from TELEGRAM_BOT_USERNAME.
+  var BOT_URL = "https://t.me/YourBotUsername";
+  var SUPPORT_URL = "https://t.me/suryaansh28";
+  document.querySelectorAll("[data-bot]").forEach(function(a){ a.href = BOT_URL; });
+  document.querySelectorAll("[data-support]").forEach(function(a){ a.href = SUPPORT_URL; });
+  var yr = document.getElementById("yr"); if (yr) { yr.textContent = new Date().getFullYear(); }
+
+  // Nav border on scroll
+  var nav = document.getElementById("nav");
+  var onScroll = function(){ nav.classList.toggle("scrolled", window.scrollY > 8); };
+  onScroll(); window.addEventListener("scroll", onScroll, {passive:true});
+
+  // Scroll reveal
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, {threshold:0.12, rootMargin:"0px 0px -40px 0px"});
+  document.querySelectorAll(".reveal").forEach(function(el){ io.observe(el); });
 </script>
 </body>
 </html>
