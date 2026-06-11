@@ -648,6 +648,18 @@ def _html_escape(text: str) -> str:
     )
 
 
+def _md_to_tg_html(text: str) -> str:
+    """Convert the light markdown LLMs emit (**bold**, * / - bullets, ## headings) into
+    Telegram-safe HTML. Telegram uses parse_mode=HTML, so raw markdown renders as literal `**`
+    asterisks (this bit /ask). Escape &<> first, THEN re-introduce tags so the result is valid."""
+    out = _html_escape(text)
+    out = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", out)          # **bold**
+    out = re.sub(r"__(.+?)__", r"<b>\1</b>", out)              # __bold__
+    out = re.sub(r"(?m)^\s{0,3}#{1,6}\s*(.+?)\s*$", r"<b>\1</b>", out)  # # heading -> bold line
+    out = re.sub(r"(?m)^(\s*)[*\-]\s+", r"\1• ", out)          # * / - bullets -> •
+    return out
+
+
 def _freshness(published) -> str:
     """Relative recency label for the meta line (empty if no date)."""
     if not published:
@@ -1045,7 +1057,7 @@ async def _groq_breakdown(
     except Exception as e:
         log.warning("Groq breakdown failed for %s: %s", url, e)
         return f"{_header(title or url, source, url)}\n\n<i>Failed — try again in a moment.</i>"
-    return f"{_header(title or url, source, url)}\n\n{_html_escape(text)}"
+    return f"{_header(title or url, source, url)}\n\n{_md_to_tg_html(text)}"
 
 
 _SUMMARY_PROMPT = (
@@ -1292,7 +1304,7 @@ async def answer_question(question: str, user=None) -> str:
     srcs = "\n".join(
         f"[{i}] {_html_escape(d['url'])}" for i, d in enumerate(rows, 1)
     )
-    return f"{_html_escape(answer)}\n\n<b>Sources</b>\n{srcs}"
+    return f"{_md_to_tg_html(answer)}\n\n<b>Sources</b>\n{srcs}"
 
 
 async def usage_summary(days: int = 7) -> dict:

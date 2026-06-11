@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Digest — the AI news that matters, in your Telegram</title>
+<meta name="description" content="A curated, AI-scored daily digest of what actually matters in AI — plus an interrogable bot and a weekly personalized PDF report. Delivered in Telegram. SGD 10/month.">
+<meta property="og:title" content="AI Digest — the AI news that matters, in your Telegram">
+<meta property="og:description" content="Curated, AI-scored AI news + an interrogable bot + a weekly personalized PDF report. SGD 10/month.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0d14; --bg2:#0f1320; --ink:#0c1322; --paper:#ffffff; --soft:#f4f5fb;
+  --line:#e7e8f2; --line-d:#23283a; --mut:#6b7187; --mut-d:#9aa1bd;
+  --ac:#6d5efc; --ac2:#8b7cff; --ac3:#b9a4ff; --grad:linear-gradient(135deg,#6d5efc,#a371ff 55%,#ff7eb6);
+  --ok:#16a06a; --r:16px; --shadow:0 18px 50px -18px rgba(20,18,60,.35);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Inter,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);
+  background:var(--paper);line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+.btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;border-radius:999px;
+  padding:13px 22px;cursor:pointer;border:0;transition:.18s;white-space:nowrap}
+.btn.primary{background:var(--grad);color:#fff;box-shadow:0 10px 30px -8px rgba(109,94,252,.6)}
+.btn.primary:hover{transform:translateY(-2px);box-shadow:0 16px 38px -8px rgba(109,94,252,.7)}
+.btn.ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18)}
+.btn.ghost:hover{background:rgba(255,255,255,.14)}
+.btn.dark{background:var(--ink);color:#fff}.btn.dark:hover{transform:translateY(-2px)}
+.eyebrow{font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:12px;color:var(--ac)}
+h1,h2,h3{line-height:1.12;letter-spacing:-.02em;font-weight:800}
+.section{padding:84px 0}
+.center{text-align:center}
+.lead{color:var(--mut);font-size:18px}
+
+/* ---- nav ---- */
+header{position:sticky;top:0;z-index:50;background:rgba(11,13,20,.72);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line-d)}
+nav{display:flex;align-items:center;justify-content:space-between;height:64px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:800;font-size:17px}
+.brand .dot{width:26px;height:26px;border-radius:8px;background:var(--grad);display:grid;place-items:center;font-size:15px}
+.navlinks{display:flex;gap:28px;align-items:center}
+.navlinks a{color:#c7cbe0;font-weight:600;font-size:14.5px}.navlinks a:hover{color:#fff}
+.navlinks .btn{padding:9px 16px;font-size:14px}
+.menu-btn{display:none;background:none;border:0;color:#fff;font-size:22px;cursor:pointer}
+
+/* ---- hero ---- */
+.hero{background:radial-gradient(1100px 520px at 78% -8%,rgba(163,113,255,.28),transparent 60%),
+  radial-gradient(900px 500px at 8% 0,rgba(109,94,252,.22),transparent 55%),var(--bg);
+  color:#fff;padding:84px 0 96px;overflow:hidden}
+.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:54px;align-items:center}
+.hero h1{font-size:54px;font-weight:900;color:#fff}
+.hero h1 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.sub{color:#c4c9e2;font-size:19px;margin:20px 0 30px;max-width:540px}
+.hero .cta{display:flex;gap:14px;flex-wrap:wrap}
+.hero .micro{margin-top:18px;color:#8e95b6;font-size:13.5px}
+.pills{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px}
+.pill{font-size:12.5px;font-weight:600;color:#cdd2ea;background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.12);padding:6px 12px;border-radius:999px}
+
+/* ---- telegram chat mock ---- */
+.phone{background:linear-gradient(180deg,#11friend,#0f1320);border:1px solid var(--line-d);
+  border-radius:26px;padding:14px;box-shadow:var(--shadow);background:#0f1320}
+.phone .bar{display:flex;align-items:center;gap:10px;padding:6px 8px 12px;border-bottom:1px solid var(--line-d)}
+.phone .av{width:34px;height:34px;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-size:16px}
+.phone .nm{font-weight:700;color:#fff;font-size:14px}.phone .on{font-size:11px;color:#6fd1a6}
+.chat{padding:14px 6px 6px;display:flex;flex-direction:column;gap:9px}
+.bub{max-width:86%;padding:9px 13px;border-radius:15px;font-size:13px;line-height:1.45}
+.bub.in{align-self:flex-start;background:#1b2133;color:#e7eaf6;border-bottom-left-radius:5px}
+.bub.out{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:5px}
+.bub b{color:#fff}.bub.in b{color:#c9b8ff}
+.bub small{display:block;color:#9aa1bd;font-size:11px;margin-top:3px}
+
+/* ---- generic ---- */
+.kicker{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:46px}
+.kicker h2{font-size:38px}.kicker .lead{max-width:620px}
+.grid{display:grid;gap:20px}
+.cards3{grid-template-columns:repeat(3,1fr)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:26px;transition:.18s}
+.card:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:#dcd8ff}
+.card .ic{width:46px;height:46px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:22px;margin-bottom:16px}
+.card h3{font-size:18px;margin-bottom:8px}.card p{color:var(--mut);font-size:14.5px}
+.alt{background:var(--soft)}
+
+/* ---- editions ---- */
+.eds{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ed{border:1px solid var(--line);border-radius:var(--r);padding:28px;background:#fff;position:relative;overflow:hidden}
+.ed::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--grad)}
+.ed h3{font-size:21px;margin:6px 0 6px}.ed .who{color:var(--ac);font-weight:700;font-size:13px}
+.ed ul{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:9px}
+.ed li{font-size:14.5px;color:#42485e;padding-left:26px;position:relative}
+.ed li::before{content:"✦";position:absolute;left:0;color:var(--ac2)}
+
+/* ---- screenshots ---- */
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.shot{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:var(--shadow)}
+.shot img{display:block;width:100%;height:auto}
+.shot .cap{padding:12px 14px;font-size:13px;color:var(--mut);font-weight:600;border-top:1px solid var(--line)}
+.shot.empty .ph{aspect-ratio:9/16;background:
+  repeating-linear-gradient(45deg,#f3f4fb,#f3f4fb 12px,#eef0f9 12px,#eef0f9 24px);
+  display:grid;place-items:center;color:#a7adc6;font-size:13px;font-weight:600;text-align:center;padding:20px}
+
+/* ---- steps ---- */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;counter-reset:s}
+.step{position:relative;padding:28px 22px;border:1px solid var(--line-d);border-radius:var(--r);background:var(--bg2)}
+.step::before{counter-increment:s;content:counter(s);position:absolute;top:-18px;left:22px;width:38px;height:38px;
+  border-radius:11px;background:var(--grad);color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px}
+.step h3{color:#fff;font-size:18px;margin:14px 0 8px}.step p{color:var(--mut-d);font-size:14.5px}
+
+/* ---- commands ---- */
+.cmds{display:grid;grid-template-columns:repeat(2,1fr);gap:12px 28px}
+.cmd{display:flex;gap:14px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+.cmd code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);color:var(--ac);
+  font-weight:700;font-size:13.5px;padding:4px 9px;border-radius:7px;white-space:nowrap}
+.cmd span{color:var(--mut);font-size:14px}
+
+/* ---- pricing ---- */
+.price{max-width:440px;margin:0 auto;border:1px solid var(--line);border-radius:22px;background:#fff;
+  box-shadow:var(--shadow);overflow:hidden}
+.price .top{background:var(--bg);color:#fff;padding:30px 30px 26px;text-align:center;position:relative}
+.price .top::after{content:"";position:absolute;inset:auto 0 0 0;height:4px;background:var(--grad)}
+.price .amt{font-size:50px;font-weight:900;letter-spacing:-.03em}.price .amt span{font-size:18px;color:#aeb4d4;font-weight:600}
+.price .cur{color:var(--ac3);font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+.price ul{list-style:none;padding:26px 30px}
+.price li{display:flex;gap:11px;align-items:flex-start;padding:9px 0;font-size:15px;color:#3a4058}
+.price li b{color:var(--ink)}
+.price li .ck{color:var(--ok);font-weight:800}
+.price .foot{padding:0 30px 30px;text-align:center}
+.price .foot .btn{width:100%;justify-content:center}
+.price .note{color:var(--mut);font-size:12.5px;margin-top:12px}
+
+/* ---- faq ---- */
+.faq{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+details{border:1px solid var(--line);border-radius:12px;padding:4px 18px;background:#fff}
+summary{cursor:pointer;font-weight:700;padding:14px 0;list-style:none;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--ac);font-size:22px;font-weight:700}
+details[open] summary::after{content:"–"}
+details p{color:var(--mut);padding:0 0 16px;font-size:14.5px}
+
+/* ---- final cta + footer ---- */
+.final{background:radial-gradient(800px 360px at 50% 120%,rgba(163,113,255,.3),transparent),var(--bg);
+  color:#fff;text-align:center;border-radius:26px;padding:64px 26px;margin:0 22px}
+.final h2{font-size:36px;color:#fff}.final p{color:#c4c9e2;margin:14px auto 28px;max-width:520px}
+footer{padding:46px 0;color:var(--mut);font-size:14px;border-top:1px solid var(--line);margin-top:80px}
+.frow{display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;align-items:center}
+footer a{color:var(--ac);font-weight:600}
+
+@media(max-width:860px){
+  .hero-grid,.eds{grid-template-columns:1fr;gap:36px}
+  .cards3,.shots,.steps,.cmds{grid-template-columns:1fr}
+  .hero h1{font-size:40px}.kicker h2{font-size:30px}
+  .navlinks{display:none}.menu-btn{display:block}
+  .navlinks.open{display:flex;position:absolute;top:64px;left:0;right:0;flex-direction:column;
+    background:var(--bg2);padding:18px 22px;border-bottom:1px solid var(--line-d);gap:16px}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+  CUSTOMIZE: set your bot link once below (BOT_URL in the script
+  at the bottom). Drop digest screenshots into site/assets/ as
+  digest-tech.png / digest-pro.png / weekly-pdf.png (9:16-ish);
+  empty slots show a tidy placeholder until you add them.
+============================================================= -->
+
+<header>
+  <div class="wrap"><nav>
+    <a class="brand" href="#top"><span class="dot">◆</span> AI Digest</a>
+    <div class="navlinks" id="nav">
+      <a href="#features">Features</a>
+      <a href="#editions">Editions</a>
+      <a href="#how">How it works</a>
+      <a href="#commands">Commands</a>
+      <a href="#pricing">Pricing</a>
+      <a class="btn primary" data-bot href="#">Start on Telegram</a>
+    </div>
+    <button class="menu-btn" onclick="document.getElementById('nav').classList.toggle('open')">☰</button>
+  </nav></div>
+</header>
+
+<!-- HERO -->
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="pills">
+        <span class="pill">🧠 Deep Tech</span><span class="pill">💼 AI for Professionals</span>
+        <span class="pill">📄 Weekly PDF report</span>
+      </div>
+      <h1>The AI news that <span class="grad">actually matters</span> — every morning, in Telegram.</h1>
+      <p class="sub">AI moves faster than anyone can follow, and most of it is noise. We fetch the firehose,
+        score it with AI, dedupe and rank it, and send you a tight, high-signal digest — plus a bot you can
+        interrogate and a weekly report tuned to you.</p>
+      <div class="cta">
+        <a class="btn primary" data-bot href="#">▶ Start on Telegram</a>
+        <a class="btn ghost" href="#how">See how it works</a>
+      </div>
+      <div class="micro">No app to install · cancel anytime · <b>SGD 10/month</b>, both editions included.</div>
+    </div>
+
+    <!-- telegram chat mock -->
+    <div class="phone">
+      <div class="bar"><div class="av">◆</div><div><div class="nm">AI Digest</div><div class="on">bot · online</div></div></div>
+      <div class="chat">
+        <div class="bub in"><b>🧠 AI Digest for Deep Tech — today</b><br>1. New open-weights model tops coding benchmarks…<br>2. A cleaner RLHF alternative shows fewer reward hacks…<br><small>scored &amp; deduped from 200+ sources · 7:00am</small></div>
+        <div class="bub out">/ask what changed in inference this week? 🔎</div>
+        <div class="bub in">Three things stood out, with sources: faster KV-cache reuse [1], a new serving runtime [2]… <small>grounded in this week's items</small></div>
+        <div class="bub in">📄 <b>Your weekly report is ready</b> — a personalized PDF synthesis for your profile.<small>delivered every Monday</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="section" id="features">
+  <div class="wrap">
+    <div class="kicker center"><span class="eyebrow">Why it's different</span>
+      <h2>Signal, not a feed to scroll</h2>
+      <p class="lead">Every piece is built to save you time and keep you genuinely informed — not to maximize your screen time.</p>
+    </div>
+    <div class="grid cards3">
+      <div class="card"><div class="ic">📰</div><h3>AI-curated daily digest</h3><p>We gather hundreds of sources, score each item for real relevance with an LLM, dedupe near-duplicates, and rank — so you read the few things that matter, not 200 headlines.</p></div>
+      <div class="card"><div class="ic">💬</div><h3>An interrogable bot</h3><p>Ask questions about the week, deep-read any item, or paste a link or arXiv paper for a clear breakdown — even the maths. Answers cite real sources.</p></div>
+      <div class="card"><div class="ic">📄</div><h3>Weekly personalized report</h3><p>A profile-conditioned PDF synthesis of your week — story arcs, the one thing to watch, and a take tuned to your role. Not a recap; a briefing.</p></div>
+      <div class="card"><div class="ic">🎯</div><h3>Tuned to you</h3><p>A quick questionnaire sets your topics, depth and goals. The weekly report selects and frames around what you actually care about.</p></div>
+      <div class="card"><div class="ic">🔗</div><h3>Always grounded</h3><p>Summaries are link-first and source-cited — no hallucinated links, no invented stories. Every claim traces back to a real item.</p></div>
+      <div class="card"><div class="ic">⚡</div><h3>Right in Telegram</h3><p>No new app, no inbox clutter. It arrives where you already are, at 7am, ready to read in two minutes.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- EDITIONS -->
+<section class="section alt" id="editions">
+  <div class="wrap">
+    <div class="kicker center"><span class="eyebrow">Two editions · both included</span>
+      <h2>Pick your lens — or get both</h2>
+      <p class="lead">One subscription covers both editions. Choose what lands in your morning digest.</p>
+    </div>
+    <div class="eds">
+      <div class="ed"><div class="who">FOR RESEARCHERS &amp; ENGINEERS</div><h3>🧠 Deep Tech</h3>
+        <p style="color:var(--mut);font-size:14.5px">The technical frontier — models, methods, and tools worth your attention.</p>
+        <ul><li>Model releases, papers &amp; methods, OSS tools</li><li>Benchmarks, evals, training &amp; inference</li><li>Safety &amp; alignment research</li><li>Deep-read any item or arXiv paper — including the maths</li></ul>
+      </div>
+      <div class="ed"><div class="who">FOR FOUNDERS, PMs, OPERATORS</div><h3>💼 AI for Professionals</h3>
+        <p style="color:var(--mut);font-size:14.5px">What's shipping and what it means — so you stay conversant and ahead.</p>
+        <ul><li>Launches, industry moves &amp; funding</li><li>Real adoption case studies &amp; how-to-use-it</li><li>Policy, regulation &amp; big-picture analysis</li><li>A weekly report with a role-specific talking point</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCREENSHOTS -->
+<section class="section" id="screenshots">
+  <div class="wrap">
+    <div class="kicker center"><span class="eyebrow">See it in action</span>
+      <h2>Real digests, real signal</h2>
+      <p class="lead">A look at what lands in your chat each morning, and the weekly PDF.</p>
+    </div>
+    <div class="shots">
+      <div class="shot"><img src="assets/digest-tech.png" alt="Deep Tech daily digest" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;ph&quot;&gt;Deep Tech digest&lt;br&gt;screenshot&lt;/div&gt;';this.closest('.shot').classList.add('empty')"><div class="cap">🧠 Deep Tech — daily</div></div>
+      <div class="shot"><img src="assets/digest-pro.png" alt="AI for Professionals daily digest" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;ph&quot;&gt;AI for Professionals&lt;br&gt;screenshot&lt;/div&gt;';this.closest('.shot').classList.add('empty')"><div class="cap">💼 AI for Professionals — daily</div></div>
+      <div class="shot"><img src="assets/weekly-pdf.png" alt="Weekly personalized PDF report" loading="lazy" onerror="this.outerHTML='&lt;div class=&quot;ph&quot;&gt;Weekly PDF&lt;br&gt;report&lt;/div&gt;';this.closest('.shot').classList.add('empty')"><div class="cap">📄 Weekly personalized report</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="section" style="background:var(--bg);color:#fff">
+  <div class="wrap" id="how">
+    <div class="kicker center"><span class="eyebrow" style="color:var(--ac3)">Up &amp; running in 2 minutes</span>
+      <h2 style="color:#fff">How it works</h2>
+      <p class="lead" style="color:var(--mut-d)">No forms, no app — it all happens inside the bot.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Start the bot</h3><p>Tap “Start on Telegram”, hit /start, and say hello. Your Telegram is your account — nothing to download.</p></div>
+      <div class="step"><h3>Set your profile</h3><p>Pick your edition(s) and answer a few quick taps about your role, topics and depth. Verify your email for the weekly PDF.</p></div>
+      <div class="step"><h3>Subscribe &amp; go</h3><p>Pay SGD 10/month by PayNow right in the chat. Your daily digest starts the next morning; the weekly report every Monday.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- COMMANDS -->
+<section class="section alt" id="commands">
+  <div class="wrap">
+    <div class="kicker center"><span class="eyebrow">Your toolkit</span>
+      <h2>Commands at your fingertips</h2>
+      <p class="lead">The bot is interactive — here's what you can do anytime.</p>
+    </div>
+    <div class="cmds">
+      <div class="cmd"><code>/today</code><span>Today's digest, on demand</span></div>
+      <div class="cmd"><code>/weekly</code><span>Re-send your latest weekly PDF report</span></div>
+      <div class="cmd"><code>/ask</code><span>Ask a question about recent AI news — answered with sources</span></div>
+      <div class="cmd"><code>/summarise</code><span>Deep-read an item from today's digest</span></div>
+      <div class="cmd"><code>/summarisemath</code><span>Explain the maths in a paper or article</span></div>
+      <div class="cmd"><code>/preferences</code><span>Change your editions &amp; topics anytime</span></div>
+      <div class="cmd"><code>/account</code><span>Subscription status, renewal &amp; settings</span></div>
+      <div class="cmd"><code>/help</code><span>See everything the bot can do</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section class="section" id="pricing">
+  <div class="wrap">
+    <div class="kicker center"><span class="eyebrow">Simple pricing</span>
+      <h2>One plan. Everything included.</h2>
+      <p class="lead">No tiers, no add-ons. Both editions, the bot, and the weekly report — all of it.</p>
+    </div>
+    <div class="price">
+      <div class="top">
+        <div class="cur">SGD · billed monthly</div>
+        <div class="amt">$10<span>/month</span></div>
+        <div style="color:#aeb4d4;font-size:13.5px;margin-top:6px">Pay by PayNow, in the bot</div>
+      </div>
+      <ul>
+        <li><span class="ck">✓</span> <span>Daily digest — <b>both editions</b> (Deep Tech &amp; Professionals)</span></li>
+        <li><span class="ck">✓</span> <span>The <b>interrogable bot</b> — /ask, deep-reads, math explainers</span></li>
+        <li><span class="ck">✓</span> <span>A <b>weekly personalized PDF report</b>, by Telegram &amp; email</span></li>
+        <li><span class="ck">✓</span> <span>Personalized to your <b>role, topics &amp; depth</b></span></li>
+        <li><span class="ck">✓</span> <span>Cancel anytime — no lock-in</span></li>
+      </ul>
+      <div class="foot">
+        <a class="btn primary" data-bot href="#">▶ Start on Telegram</a>
+        <div class="note">Questions before you start? Message <a data-support href="#">@suryaansh28</a> on Telegram.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="section alt">
+  <div class="wrap">
+    <div class="kicker center"><span class="eyebrow">Good to know</span><h2>Questions, answered</h2></div>
+    <div class="faq">
+      <details open><summary>How do I pay?</summary><p>Entirely in Telegram. After a quick setup the bot shows a PayNow QR / number — pay SGD 10, tap “I've paid”, and you're activated. No cards, no checkout pages.</p></details>
+      <details><summary>Do I get both editions?</summary><p>Yes — one subscription includes <b>both</b> Deep Tech and AI for Professionals. You choose which land in your morning digest, and can change anytime with /preferences.</p></details>
+      <details><summary>What makes the weekly report different from the daily?</summary><p>The daily keeps you current. The weekly is a <b>synthesis</b> tuned to your profile — it connects the week's stories into arcs, surfaces the one thing to watch, and gives a take relevant to your role. It's grounded only in real, cited items.</p></details>
+      <details><summary>Is it accurate / does it make things up?</summary><p>Summaries are link-first and source-cited, and the weekly report runs through an automated grounding check so claims trace back to real items. Links are always real.</p></details>
+      <details><summary>Can I cancel?</summary><p>Anytime — just stop renewing, or message support. It's a monthly push payment, so there's nothing to “unsubscribe” from a card.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- FINAL CTA -->
+<section class="section">
+  <div class="final">
+    <h2>Stay ahead of AI — in two minutes a morning.</h2>
+    <p>Join now and get your first digest tomorrow, plus your personalized weekly report.</p>
+    <a class="btn primary" data-bot href="#">▶ Start on Telegram</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap frow">
+    <div><span style="font-weight:800;color:var(--ink)">◆ AI Digest</span> — curated AI news, in your Telegram.</div>
+    <div>Questions? <a data-support href="#">@suryaansh28</a> · Made in Singapore 🇸🇬</div>
+  </div>
+</footer>
+
+<script>
+  // ---- set these two once ----
+  const BOT_URL = "https://t.me/YourBotUsername";   // TODO: your bot's t.me link
+  const SUPPORT_URL = "https://t.me/suryaansh28";   // support contact
+  document.querySelectorAll('[data-bot]').forEach(a=>a.href=BOT_URL);
+  document.querySelectorAll('[data-support]').forEach(a=>a.href=SUPPORT_URL);
+  // close mobile menu on link tap
+  document.querySelectorAll('#nav a').forEach(a=>a.addEventListener('click',()=>document.getElementById('nav').classList.remove('open')));
+</script>
+</body>
+</html>

@@ -15,6 +15,16 @@ def _item(**kw):
     return base
 
 
+# --- markdown -> telegram html ----------------------------------------------
+def test_md_to_tg_html_converts_bold_bullets_and_escapes():
+    out = P._md_to_tg_html("* **OLMo 3** — a 12B model & a <tag>\n- second bullet")
+    assert "<b>OLMo 3</b>" in out                    # **bold** -> <b>
+    assert "• <b>OLMo 3</b>" in out                  # leading * bullet -> •
+    assert "• second bullet" in out                  # leading - bullet -> •
+    assert "&amp;" in out and "&lt;tag&gt;" in out    # HTML-escaped (parse_mode=HTML safe)
+    assert "**" not in out and "<tag>" not in out     # no raw markdown / unescaped tag leaks
+
+
 # --- _source_group ----------------------------------------------------------
 def test_source_group_collapses_arxiv_and_medium():
     assert P._source_group("arXiv cs.AI") == "arXiv"
