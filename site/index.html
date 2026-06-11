@@ -33,12 +33,14 @@
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
+  html,body{overflow-x:hidden; max-width:100%;}
   body{
     margin:0; background:var(--paper); color:var(--ink);
     font-family:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
     font-size:17px; line-height:1.6; -webkit-font-smoothing:antialiased;
     text-rendering:optimizeLegibility;
   }
+  img{max-width:100%;}
   h1,h2,h3{font-family:"Fraunces",Georgia,serif; font-weight:600; line-height:1.08; letter-spacing:-.01em; margin:0;}
   h1{font-size:clamp(2.5rem,5.4vw,4.3rem); font-weight:600;}
   h2{font-size:clamp(1.9rem,3.4vw,2.8rem);}
@@ -110,7 +112,7 @@
   }
 
   /* generic framed screenshot */
-  .shot{background:var(--card); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow-lg); overflow:hidden; width:300px;}
+  .shot{background:var(--card); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow-lg); overflow:hidden; width:300px; max-width:100%;}
   .shot .bar{display:flex; align-items:center; gap:.45rem; padding:.6rem .8rem; border-bottom:1px solid var(--line); background:linear-gradient(var(--paper),var(--card));}
   .shot .bar i{width:9px; height:9px; border-radius:50%; background:var(--line-strong); display:block;}
   .shot .bar i:nth-child(1){background:#E6A23C88;} .shot .bar i:nth-child(2){background:#C2410C66;} .shot .bar i:nth-child(3){background:#0E5C5266;}
@@ -140,6 +142,9 @@
   .feature .pts li{display:flex; gap:.7rem; align-items:flex-start; font-size:1rem; color:var(--ink-soft);}
   .feature .pts li svg{flex:none; width:20px; height:20px; margin-top:1px; color:var(--accent);}
   .feature .media{display:flex; justify-content:center;}
+  .feature .media.wk{align-items:flex-start; gap:0;}
+  .wk-a{width:262px;}
+  .wk-b{width:230px; align-self:flex-end; margin-left:-46px; transform:rotate(3deg); box-shadow:var(--shadow-md);}
   @media(max-width:880px){ .feature{grid-template-columns:1fr; gap:30px;} .feature.rev .copy{order:1;} .feature.rev .media{order:2;} }
 
   /* editions cards */
@@ -223,6 +228,24 @@
   .foot-links a{color:var(--ink-soft); font-weight:500;}
   .foot-links a:hover{color:var(--accent);}
   .foot-bottom{margin-top:32px; padding-top:20px; border-top:1px solid var(--line); font-size:.84rem; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;}
+
+  /* phones */
+  @media(max-width:560px){
+    body{font-size:16px;}
+    .wrap{padding:0 18px;}
+    section{padding:58px 0;}
+    .hero{padding:42px 0 26px;}
+    .hero h1{font-size:2.3rem;}
+    .sec-head{margin-bottom:34px;}
+    .feature{padding:14px 0;}
+    .feature .media.wk{flex-direction:column; align-items:center; gap:16px;}
+    .wk-a,.wk-b{width:84%; max-width:300px;}
+    .wk-b{margin-left:0; transform:none; align-self:center; box-shadow:var(--shadow-lg);}
+    .cta-band{padding:42px 22px;}
+    .price{padding:30px 22px;}
+    .pay-region{flex-wrap:wrap;}
+    .foot-inner{flex-direction:column; gap:18px;}
+  }
 
   /* reveal */
   .reveal{opacity:0; transform:translateY(18px); transition:opacity .6s ease, transform .6s ease;}
@@ -391,12 +414,12 @@
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Every figure fact-checked against the sources</li>
           </ul>
         </div>
-        <div class="media">
-          <div class="shot" style="width:262px">
+        <div class="media wk">
+          <div class="shot wk-a">
             <div class="bar"><i></i><i></i><i></i><span>Weekly · Pro</span></div>
             <img src="/assets/weekly-pdf-pro.png" alt="The weekly AI for Professionals report as a PDF" loading="lazy" />
           </div>
-          <div class="shot" style="width:230px; align-self:flex-end; margin-left:-46px; transform:rotate(3deg); box-shadow:var(--shadow-md);">
+          <div class="shot wk-b">
             <div class="bar"><i></i><i></i><i></i><span>Weekly · Tech</span></div>
             <img src="/assets/weekly-pdf-tech.png" alt="The weekly Deep Tech report as a PDF" loading="lazy" />
           </div>
