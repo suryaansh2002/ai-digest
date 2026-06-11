@@ -478,8 +478,8 @@ async def alert_payment_pending(pay: dict) -> None:
     """Post a one-glance PENDING alert with [Activate]/[Cancel] to the admin chat (the guide's §7)."""
     pid = str(pay["_id"])
     price = f"{pay.get('currency')} {pay.get('amount'):g}"
-    txt = (f"💰 <b>PENDING</b> · {_html_escape(_payer_label(pay))} · "
-           f"{_html_escape(pay.get('email') or '—')} · {price} — they tapped “I've paid”.")
+    txt = (f"💰 <b>PENDING</b> · {html.escape(_payer_label(pay))} · "
+           f"{html.escape(pay.get('email') or '—')} · {price} — they tapped “I've paid”.")
     kb = {"inline_keyboard": [[
         {"text": "✅ Activate", "callback_data": f"pay:act:{pid}"},
         {"text": "✖ Cancel", "callback_data": f"pay:cancel:{pid}"}]]}
@@ -627,17 +627,22 @@ async def _handle_callback(cq: dict) -> dict:
     await answer_callback_query(cq.get("id"))
     if await _is_disabled(chat_id):  # banned accounts can't drive buttons either
         return {"ok": True}
-    if data.startswith("onb:"):
-        from app.bot import onboarding
-        await onboarding.handle_callback(chat_id, message_id, data)
-    elif data.startswith("acct:"):
-        await _handle_account_cb(chat_id, data)
-    elif data.startswith("pref:"):
-        await _handle_pref_cb(chat_id, data)
-    elif data.startswith("pay:"):
-        await _handle_pay_cb(chat_id, data)
-    elif data.startswith("read:"):
-        await _handle_deepread(chat_id, data)
+    # Always return 200, even if a handler throws — otherwise Telegram retries the SAME callback
+    # repeatedly (a handler bug once spammed "Thanks" in a loop). Log and move on.
+    try:
+        if data.startswith("onb:"):
+            from app.bot import onboarding
+            await onboarding.handle_callback(chat_id, message_id, data)
+        elif data.startswith("acct:"):
+            await _handle_account_cb(chat_id, data)
+        elif data.startswith("pref:"):
+            await _handle_pref_cb(chat_id, data)
+        elif data.startswith("pay:"):
+            await _handle_pay_cb(chat_id, data)
+        elif data.startswith("read:"):
+            await _handle_deepread(chat_id, data)
+    except Exception:
+        log.exception("callback handler failed for %r (chat %s)", data, chat_id)
     return {"ok": True}
 
 
