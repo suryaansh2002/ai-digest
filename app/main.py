@@ -3,8 +3,10 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.config import settings
+from app.config import REPO_ROOT, settings
 from app.db import articles, digests, init_indexes, users
 from app.digest.pipeline import run_pipeline, usage_summary
 from app.admin.admin_api import router as admin_router
@@ -77,6 +79,20 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="AI News Digest", lifespan=lifespan)
 # Admin API + dashboard (operator tooling; ADMIN_KEY-gated). Dashboard at /admin/ui.
 app.include_router(admin_router)
+
+# --- marketing landing page, served at the root URL ---
+SITE_DIR = REPO_ROOT / "site"
+(SITE_DIR / "assets").mkdir(parents=True, exist_ok=True)  # ensure the mount dir exists
+app.mount("/assets", StaticFiles(directory=str(SITE_DIR / "assets")), name="assets")
+
+
+@app.get("/", response_class=HTMLResponse)
+async def landing():
+    """Public marketing page. Auto-fills the bot link from TELEGRAM_BOT_USERNAME if set."""
+    html = (SITE_DIR / "index.html").read_text(encoding="utf-8")
+    if settings.telegram_bot_username:
+        html = html.replace("YourBotUsername", settings.telegram_bot_username.lstrip("@"))
+    return HTMLResponse(html)
 
 
 def _require_api_key(x_api_key: str | None) -> None:
