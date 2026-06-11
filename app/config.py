@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     # --- India / UPI (the user picks region before any QR is shown) ---
     upi_id: str | None = "suryaansh28@okhdfcbank"   # UPI VPA payers send to (India)
     upi_qr: str | None = "assets/ind-upi-qr.png"    # repo-relative path to the UPI QR image (or None)
-    upi_price: float | None = None        # optional INR amount to display; None → rely on the QR's amount
+    upi_price: float | None = 750         # INR amount shown in the UPI prompt (≈ SGD 10)
     upi_currency: str = "INR"
     # Comma-separated chat_ids that always bypass billing (internal users / friends).
     comp_chat_ids: str | None = None
