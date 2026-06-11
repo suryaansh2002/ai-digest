@@ -391,13 +391,14 @@ def _price_str() -> str:
     return f"{settings.sub_currency} {p:g}"
 
 
-def _qr_bytes() -> bytes | None:
-    if not settings.paynow_qr:
+def _qr_bytes(path: str | None = None) -> bytes | None:
+    path = path or settings.paynow_qr
+    if not path:
         return None
     try:
-        return (REPO_ROOT / settings.paynow_qr).read_bytes()
+        return (REPO_ROOT / path).read_bytes()
     except Exception as e:  # noqa: BLE001
-        log.warning("[onboarding] could not read PayNow QR %s: %s", settings.paynow_qr, e)
+        log.warning("[onboarding] could not read QR %s: %s", path, e)
         return None
 
 
@@ -437,7 +438,52 @@ async def send_pay_prompt(chat_id: int, acct: dict, *, intro: str) -> str:
     return pid
 
 
+async def send_upi_prompt(chat_id: int, acct: dict, *, intro: str) -> str:
+    """India/UPI counterpart to send_pay_prompt: create a pending payment (provider=upi) and DM the
+    UPI instructions (QR photo if available, else text) + an [✅ I've paid] button. Returns the pid."""
+    from app.users import payments
+
+    ref = str(chat_id)   # always the chat_id — stable + unique (it's the account _id you match on)
+    amount = settings.upi_price                       # may be None → rely on the QR's own amount
+    currency = settings.upi_currency or "INR"
+    pay = await payments.create_pending(
+        chat_id, handle=acct.get("telegram_username"), email=acct.get("email"),
+        amount=amount, currency=currency, provider="upi")
+    pid = str(pay["_id"])
+    upi = html.escape(settings.upi_id or "our UPI ID")
+    amt = f"<b>{currency} {amount:g}</b> " if amount is not None else ""
+    support = (f"\n\nQuestions or payment issues? Message {html.escape(settings.support_handle)}."
+               if settings.support_handle else "")
+    caption = (
+        f"{intro}\n\n"
+        f"Pay {amt}via UPI to <b>{upi}</b> — or scan the QR below.\n"
+        f"Reference: <b>{html.escape(ref)}</b>\n\n"
+        "Then tap <b>✅ I've paid</b> — we'll confirm and switch you on (usually within a few hours)."
+        f"{support}"
+    )
+    kb = {"inline_keyboard": [[{"text": "✅ I've paid", "callback_data": f"pay:paid:{pid}"}]]}
+
+    qr = _qr_bytes(settings.upi_qr)
+    sent = False
+    if qr:
+        sent = await telegram.send_photo(qr, caption=caption, chat_id=chat_id, reply_markup=kb)
+    if not sent:
+        await telegram.send(caption, chat_id=chat_id, reply_markup=kb)
+    return pid
+
+
+async def prompt_pay_region(chat_id: int, acct: dict, *, intro: str) -> None:
+    """Ask where the user wants to pay BEFORE showing any QR. Singapore → PayNow; India → UPI.
+    The matching instructions (and the pending `payments` row) are created when they tap a region
+    (telegram._handle_pay_cb → send_pay_prompt / send_upi_prompt). Shared by onboarding + renewals."""
+    kb = {"inline_keyboard": [
+        [{"text": "🇸🇬 Singapore — PayNow", "callback_data": "pay:rgn:sg"}],
+        [{"text": "🇮🇳 India — UPI", "callback_data": "pay:rgn:in"}],
+    ]}
+    await telegram.send(f"{intro}\n\nWhere would you like to pay?", chat_id=chat_id, reply_markup=kb)
+
+
 async def _to_payment(chat_id: int, acct: dict) -> None:
-    """Billing ON: park the account `pending_payment` and send the onboarding pay prompt."""
+    """Billing ON: park the account `pending_payment` and ask which region they'll pay from."""
     await accounts.start_pending_payment(chat_id)
-    await send_pay_prompt(chat_id, acct, intro=f"<b>Last step — subscribe for {_price_str()}/month.</b>")
+    await prompt_pay_region(chat_id, acct, intro=f"<b>Last step — subscribe for {_price_str()}/month.</b>")

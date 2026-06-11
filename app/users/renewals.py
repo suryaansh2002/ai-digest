@@ -51,15 +51,15 @@ async def run_renewals(preview: bool = False, now: datetime | None = None) -> di
             await accounts.set_paid(cid, False)        # → status paused, deliveries stop
             await telegram.send(
                 f"⏳ Your AI Digest subscription has expired — deliveries are paused. "
-                f"PayNow {price} to renew.", chat_id=cid)
-            await onboarding.send_pay_prompt(cid, a, intro="Renew to resume your digests:")
+                f"Renew ({price}) to resume.", chat_id=cid)
+            await onboarding.prompt_pay_region(cid, a, intro="Renew to resume your digests:")
         elif pe <= horizon and not a["paid"].get("renewal_nudged"):  # renewal nudge
             nudged += 1
             if preview:
                 continue
             days = max((pe - now).days, 0)
-            await onboarding.send_pay_prompt(
-                cid, a, intro=f"🔔 Your subscription renews in <b>{days} day(s)</b>. PayNow to keep it active:")
+            await onboarding.prompt_pay_region(
+                cid, a, intro=f"🔔 Your subscription renews in <b>{days} day(s)</b>. Renew to keep it active:")
             await acc_coll.update_one({"_id": cid}, {"$set": {"paid.renewal_nudged": True}})
 
     log.info("[renewals] preview=%s lapsed=%d nudged=%d", preview, lapsed, nudged)

@@ -332,7 +332,9 @@ async def list_payments(x_admin_key: str | None = Header(default=None),
 
     def fmt(p):
         return {"id": str(p["_id"]), "chat_id": p.get("chat_id"), "handle": p.get("handle"),
-                "email": p.get("email"), "amount": p.get("amount"), "currency": p.get("currency"),
+                "email": p.get("email"),
+                "amount": p.get("amount") if p.get("amount") is not None else "",
+                "currency": p.get("currency"), "provider": p.get("provider"),
                 "status": p.get("status"), "link_sent_at": p.get("link_sent_at"),
                 "paid_at": p.get("paid_at")}
     return {"pending": [fmt(p) for p in await payments.list_by_status("pending", 100)],
@@ -374,8 +376,8 @@ async def test_pay(x_admin_key: str | None = Header(default=None),
     if not cid:
         raise HTTPException(status_code=400, detail="no chat_id (set TELEGRAM_CHAT_ID or pass ?chat_id=)")
     acct = await accounts.ensure_account(cid)   # so a later Activate has an account to update
-    pid = await onboarding.send_pay_prompt(cid, acct, intro="🧪 <b>TEST</b> — sample subscription pay prompt.")
-    return {"ok": True, "chat_id": cid, "payment_id": pid}
+    await onboarding.prompt_pay_region(cid, acct, intro="🧪 <b>TEST</b> — choose a region to see the pay prompt.")
+    return {"ok": True, "chat_id": cid}
 
 
 @router.post("/run")

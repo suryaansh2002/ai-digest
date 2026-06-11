@@ -477,9 +477,12 @@ def _payer_label(pay: dict) -> str:
 async def alert_payment_pending(pay: dict) -> None:
     """Post a one-glance PENDING alert with [Activate]/[Cancel] to the admin chat (the guide's §7)."""
     pid = str(pay["_id"])
-    price = f"{pay.get('currency')} {pay.get('amount'):g}"
+    amt = pay.get("amount")
+    price = f"{pay.get('currency')} {amt:g}" if amt is not None else (pay.get("currency") or "—")
+    prov = (pay.get("provider") or "").upper()
+    prov_s = f" · {prov}" if prov else ""
     txt = (f"💰 <b>PENDING</b> · {html.escape(_payer_label(pay))} · "
-           f"{html.escape(pay.get('email') or '—')} · {price} — they tapped “I've paid”.")
+           f"{html.escape(pay.get('email') or '—')} · {price}{prov_s} — they tapped “I've paid”.")
     kb = {"inline_keyboard": [[
         {"text": "✅ Activate", "callback_data": f"pay:act:{pid}"},
         {"text": "✖ Cancel", "callback_data": f"pay:cancel:{pid}"}]]}
@@ -508,6 +511,18 @@ async def _handle_pay_cb(chat_id: int, data: str) -> None:
     parts = data.split(":")
     action = parts[1] if len(parts) > 1 else ""
     pid = parts[2] if len(parts) > 2 else ""
+
+    if action == "rgn":    # the SUBSCRIBER picked a pay region → show the matching instructions
+        from app.bot import onboarding
+        from app.users import accounts
+        acct = await accounts.get_account(chat_id)
+        if not acct:
+            return
+        if pid == "in":
+            await onboarding.send_upi_prompt(chat_id, acct, intro="<b>Pay with UPI (India):</b>")
+        else:
+            await onboarding.send_pay_prompt(chat_id, acct, intro="<b>Pay with PayNow (Singapore):</b>")
+        return
 
     if action == "paid":   # the SUBSCRIBER tapped "I've paid"
         await send("🙏 Thanks! We'll confirm your payment and switch you on shortly "

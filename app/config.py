@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     paynow_qr: str | None = "assets/paynow-10.jpeg"  # repo-relative path to a QR image (or None)
     pay_link: str | None = None           # optional clickable pay link (PayLah!/HitPay), shown as a button
     support_handle: str | None = None     # Telegram @handle shown for payment help, e.g. @suryaansh28
+    # --- India / UPI (the user picks region before any QR is shown) ---
+    upi_id: str | None = "suryaansh28@okhdfcbank"   # UPI VPA payers send to (India)
+    upi_qr: str | None = "assets/ind-upi-qr.png"    # repo-relative path to the UPI QR image (or None)
+    upi_price: float | None = None        # optional INR amount to display; None → rely on the QR's amount
+    upi_currency: str = "INR"
     # Comma-separated chat_ids that always bypass billing (internal users / friends).
     comp_chat_ids: str | None = None
 
