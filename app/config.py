@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     paynow_payee_name: str | None = None  # name shown in the pay instructions
     paynow_qr: str | None = "assets/paynow-10.jpeg"  # repo-relative path to a QR image (or None)
     pay_link: str | None = None           # optional clickable pay link (PayLah!/HitPay), shown as a button
+    support_handle: str | None = None     # Telegram @handle shown for payment help, e.g. @suryaansh28
     # Comma-separated chat_ids that always bypass billing (internal users / friends).
     comp_chat_ids: str | None = None
 

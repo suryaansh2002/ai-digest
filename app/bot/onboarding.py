@@ -415,11 +415,14 @@ async def send_pay_prompt(chat_id: int, acct: dict, *, intro: str) -> str:
     pid = str(pay["_id"])
     price = _price_str()
     payee = f" ({html.escape(settings.paynow_payee_name)})" if settings.paynow_payee_name else ""
+    support = (f"\n\nQuestions or payment issues? Message {html.escape(settings.support_handle)}."
+               if settings.support_handle else "")
     caption = (
         f"{intro}\n\n"
         f"PayNow <b>{price}</b> to <b>{html.escape(settings.paynow_id or 'our PayNow')}</b>{payee}\n"
         f"Reference: <b>{html.escape(ref)}</b>\n\n"
         "Then tap <b>✅ I've paid</b> — we'll confirm and switch you on (usually within a few hours)."
+        f"{support}"
     )
     kb = {"inline_keyboard": [[{"text": "✅ I've paid", "callback_data": f"pay:paid:{pid}"}]]}
     if settings.pay_link:
