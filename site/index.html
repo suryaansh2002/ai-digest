@@ -183,6 +183,10 @@
   .price{position:relative; width:100%; max-width:480px; background:var(--card); border:1px solid var(--line-strong); border-radius:var(--r-lg); padding:38px 36px; box-shadow:var(--shadow-md); overflow:hidden;}
   .price::before{content:""; position:absolute; top:0; left:0; right:0; height:4px; background:linear-gradient(90deg,var(--accent),var(--clay));}
   .price .plan{font-size:.8rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted);}
+  .price .pay-region{display:inline-flex; gap:4px; margin:.9rem 0 .2rem; padding:4px; background:var(--paper-2); border:1px solid var(--line); border-radius:999px;}
+  .price .pay-region .rg{cursor:pointer; border:0; background:transparent; font-family:inherit; font-size:.86rem; font-weight:600; color:var(--muted); padding:.42rem .9rem; border-radius:999px; transition:background .15s ease, color .15s ease;}
+  .price .pay-region .rg:hover{color:var(--ink);}
+  .price .pay-region .rg.active{background:var(--card); color:var(--accent); box-shadow:var(--shadow-sm);}
   .price .amt{display:flex; align-items:baseline; gap:.4rem; margin:.6rem 0 1.4rem;}
   .price .amt .cur{font-size:1.1rem; font-weight:600; color:var(--ink-soft);}
   .price .amt .num{font-family:"Fraunces",serif; font-size:3.6rem; font-weight:600; line-height:1;}
@@ -453,12 +457,16 @@
       <div class="price-wrap reveal">
         <div class="price">
           <div class="plan">Full access</div>
-          <div class="amt"><span class="cur">SGD</span><span class="num">10</span><span class="per">/ month</span></div>
+          <div class="pay-region" role="tablist" aria-label="Choose your region">
+            <button type="button" class="rg active" data-cur="SGD" data-num="10" data-pay="PayNow (Singapore)">🇸🇬 Singapore</button>
+            <button type="button" class="rg" data-cur="INR" data-num="750" data-pay="UPI (India)">🇮🇳 India</button>
+          </div>
+          <div class="amt"><span class="cur" id="pCur">SGD</span><span class="num" id="pNum">10</span><span class="per">/ month</span></div>
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Both daily editions — Deep Tech &amp; Professionals</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>The personalized weekly PDF report</li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Unlimited <b>/ask</b> &amp; article deep-reads</li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Pay by PayNow · cancel anytime</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>Pay by <span id="payVia">PayNow (Singapore)</span> · cancel anytime</li>
           </ul>
           <a class="btn btn-primary" data-bot href="#">Start in Telegram</a>
           <p class="fine">Questions about payment? Message <a data-support href="#">@suryaansh28</a> on Telegram.</p>
@@ -478,7 +486,7 @@
         <details><summary>How is this different from a newsletter?<span class="pm">+</span></summary><p>Every story is read and scored by AI, near-duplicates are collapsed, and only the handful that clear the bar make the cut — so you get signal, not a wall of links. And it's interactive: you can ask follow-ups and have it summarize any article right in the chat.</p></details>
         <details><summary>When does it arrive?<span class="pm">+</span></summary><p>Both daily editions land every morning at 7AM Singapore time. The personalized weekly report comes once a week as a PDF to Telegram and your email.</p></details>
         <details><summary>Do I have to read both editions?<span class="pm">+</span></summary><p>No — pick Deep Tech, AI for Professionals, or both during setup, and change it anytime with /preferences. Both are included in the one plan.</p></details>
-        <details><summary>How do I pay?<span class="pm">+</span></summary><p>SGD 10/month via PayNow — the bot sends you a QR with the amount pre-filled. No card needed, and you can cancel anytime by messaging us.</p></details>
+        <details><summary>How do I pay?<span class="pm">+</span></summary><p>Pick your region in the bot: <b>Singapore</b> pays SGD 10/month via PayNow, <b>India</b> pays INR 750/month via UPI. Either way the bot sends a QR with the amount pre-filled — no card needed, and you can cancel anytime by messaging us.</p></details>
         <details><summary>Where do the sources come from?<span class="pm">+</span></summary><p>Twenty-plus feeds — the major labs (OpenAI, DeepMind, Anthropic, Meta, Mistral), arXiv, and respected analysts and curators. Links in the digest always point to the original.</p></details>
       </div>
     </div>
@@ -530,6 +538,19 @@
   document.querySelectorAll("[data-bot]").forEach(function(a){ a.href = BOT_URL; });
   document.querySelectorAll("[data-support]").forEach(function(a){ a.href = SUPPORT_URL; });
   var yr = document.getElementById("yr"); if (yr) { yr.textContent = new Date().getFullYear(); }
+
+  // Pricing region toggle (Singapore PayNow / India UPI)
+  var rgBtns = document.querySelectorAll(".pay-region .rg");
+  var pCur = document.getElementById("pCur"), pNum = document.getElementById("pNum"), payVia = document.getElementById("payVia");
+  rgBtns.forEach(function(b){
+    b.addEventListener("click", function(){
+      rgBtns.forEach(function(x){ x.classList.remove("active"); });
+      b.classList.add("active");
+      if (pCur) pCur.textContent = b.dataset.cur;
+      if (pNum) pNum.textContent = b.dataset.num;
+      if (payVia) payVia.textContent = b.dataset.pay;
+    });
+  });
 
   // Nav border on scroll
   var nav = document.getElementById("nav");
