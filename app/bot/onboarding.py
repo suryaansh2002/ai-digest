@@ -408,7 +408,7 @@ async def send_pay_prompt(chat_id: int, acct: dict, *, intro: str) -> str:
     from app.users import payments
 
     handle = acct.get("telegram_username")
-    ref = f"@{handle}" if handle else str(chat_id)
+    ref = str(chat_id)   # always the chat_id — stable + unique (it's the account _id you match on)
     pay = await payments.create_pending(
         chat_id, handle=handle, email=acct.get("email"),
         amount=settings.sub_price, currency=settings.sub_currency)
