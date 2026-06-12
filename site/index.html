@@ -126,10 +126,12 @@
 
   /* sources strip */
   .strip{border-top:1px solid var(--line); border-bottom:1px solid var(--line); background:var(--paper-2);}
-  .strip-inner{display:flex; flex-wrap:wrap; gap:14px 30px; justify-content:center; padding:20px 24px; align-items:center;}
-  .strip-inner span{font-size:.84rem; font-weight:600; color:var(--ink-soft); letter-spacing:.02em;}
-  .strip-inner .src{color:var(--muted); font-weight:500;}
-  .strip-inner .sep{width:4px; height:4px; border-radius:50%; background:var(--line-strong);}
+  .strip-inner{padding:34px 24px; text-align:center;}
+  .strip-label{font-size:.78rem; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin-bottom:18px;}
+  .strip-chips{display:flex; flex-wrap:wrap; gap:10px; justify-content:center;}
+  .strip-chips .src{font-size:.9rem; font-weight:600; color:var(--ink-soft); background:var(--card); border:1px solid var(--line); border-radius:999px; padding:.5rem 1.05rem; box-shadow:var(--shadow-sm); transition:transform .15s ease, border-color .15s ease;}
+  .strip-chips .src:hover{transform:translateY(-2px); border-color:var(--accent);}
+  .strip-chips .more{background:transparent; border-style:dashed; color:var(--muted); box-shadow:none;}
 
   /* section scaffolding */
   section{padding:88px 0;}
@@ -208,6 +210,16 @@
   .price .fine{margin-top:1rem; text-align:center; font-size:.85rem; color:var(--muted);}
   .price .fine a{color:var(--accent); font-weight:600;}
 
+  /* upcoming */
+  .soon-wrap{display:flex; justify-content:center;}
+  .soon{position:relative; max-width:560px; width:100%; background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); padding:36px 32px; box-shadow:var(--shadow-sm); text-align:center; transition:transform .2s ease, box-shadow .2s ease;}
+  .soon:hover{transform:translateY(-3px); box-shadow:var(--shadow-md);}
+  .soon-badge{display:inline-block; font-size:.72rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); background:rgba(14,92,82,.10); padding:.32rem .75rem; border-radius:999px; margin-bottom:18px;}
+  .soon-ico{width:58px; height:58px; margin:0 auto 16px; display:grid; place-items:center; border-radius:16px; background:var(--paper-2); color:var(--accent);}
+  .soon-ico svg{width:28px; height:28px;}
+  .soon h3{font-size:1.5rem; margin-bottom:.6rem;}
+  .soon p{color:var(--ink-soft); max-width:44ch; margin:0 auto;}
+
   /* faq */
   .faq{max-width:760px; margin:0 auto;}
   details{border-bottom:1px solid var(--line); padding:18px 4px;}
@@ -267,6 +279,7 @@
       <a href="#editions">Editions</a>
       <a href="#features">What you get</a>
       <a href="#how">How it works</a>
+      <a href="#upcoming">What's next</a>
       <a href="#pricing">Pricing</a>
     </nav>
     <div class="nav-cta">
@@ -287,7 +300,7 @@
         <div class="hero-actions">
           <a class="btn btn-primary" data-bot href="#">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.8 16.3l-.4 4c.5 0 .8-.2 1-.5l2.4-2.3 5 3.7c.9.5 1.6.2 1.8-.8l3.3-15.4c.3-1.3-.5-1.8-1.4-1.5L1.2 9.6C-.1 10.1 0 10.8 1 11.1l5.1 1.6L18 5.2c.6-.4 1.1-.2.7.2z"/></svg>
-            Start free in Telegram
+            Start in Telegram
           </a>
           <a class="btn btn-ghost" href="#features">See what you get</a>
         </div>
@@ -308,16 +321,19 @@
 
   <!-- SOURCES STRIP -->
   <div class="strip">
-    <div class="wrap strip-inner">
-      <span>Reading from</span>
-      <span class="src">OpenAI</span><span class="sep"></span>
-      <span class="src">Google DeepMind</span><span class="sep"></span>
-      <span class="src">Anthropic</span><span class="sep"></span>
-      <span class="src">arXiv</span><span class="sep"></span>
-      <span class="src">Meta&nbsp;AI</span><span class="sep"></span>
-      <span class="src">Mistral</span><span class="sep"></span>
-      <span class="src">Stratechery</span><span class="sep"></span>
-      <span class="src">+&nbsp;20&nbsp;more</span>
+    <div class="wrap strip-inner reveal">
+      <div class="strip-label">Reading from 20+ trusted sources</div>
+      <div class="strip-chips">
+        <span class="src">OpenAI</span>
+        <span class="src">Google&nbsp;DeepMind</span>
+        <span class="src">Anthropic</span>
+        <span class="src">arXiv</span>
+        <span class="src">Meta&nbsp;AI</span>
+        <span class="src">Mistral</span>
+        <span class="src">Hugging&nbsp;Face</span>
+        <span class="src">Stratechery</span>
+        <span class="src more">+&nbsp;20&nbsp;more</span>
+      </div>
     </div>
   </div>
 
@@ -402,15 +418,10 @@
           </div>
         </div>
       </div>
-    </div>
-  </section>
 
-  <!-- WEEKLY REPORT -->
-  <section id="weekly">
-    <div class="wrap">
       <div class="feature reveal">
         <div class="copy">
-          <span class="eyebrow">The weekly report</span>
+          <span class="eyebrow" style="color:var(--clay)">The weekly report</span>
           <h3 style="font-family:'Fraunces';font-size:2.1rem">A personalized deep-dive, every week</h3>
           <p>Not a recap of the dailies — a fresh synthesis of the week's most relevant stories, weighted to <em>your</em> interests and delivered as a polished PDF to Telegram and your inbox.</p>
           <ul class="pts">
@@ -450,25 +461,22 @@
     </div>
   </section>
 
-  <!-- COMMANDS -->
-  <section id="commands">
-    <div class="wrap cmd-grid">
-      <div class="reveal">
-        <span class="eyebrow">At your fingertips</span>
-        <h2 style="margin:.6rem 0 1.4rem;">A few commands do a lot.</h2>
-        <div class="cmd-list">
-          <div class="cmd"><code>/start</code><span class="desc">Get started &amp; manage your account</span></div>
-          <div class="cmd"><code>/today</code><span class="desc">Today's digest, on demand</span></div>
-          <div class="cmd"><code>/weekly</code><span class="desc">Your latest weekly report</span></div>
-          <div class="cmd"><code>/ask</code><span class="desc">Ask about recent AI news, with sources</span></div>
-          <div class="cmd"><code>/summarise</code><span class="desc">Send a link — get the key points</span></div>
-          <div class="cmd"><code>/preferences</code><span class="desc">Editions &amp; topics, your way</span></div>
-        </div>
+  <!-- UPCOMING -->
+  <section id="upcoming" style="background:var(--paper-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="eyebrow">On the roadmap</span>
+        <h2>Coming soon.</h2>
+        <p>We're always building. Here's what's next for AI Digest.</p>
       </div>
-      <div class="reveal media" style="display:flex;justify-content:center;">
-        <div class="shot" style="width:100%;max-width:420px;">
-          <div class="bar"><i></i><i></i><i></i><span>Command menu</span></div>
-          <img src="/assets/available-commands.png" alt="The bot's command menu in Telegram" loading="lazy" />
+      <div class="soon-wrap reveal">
+        <div class="soon">
+          <span class="soon-badge">Coming soon</span>
+          <div class="soon-ico">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>
+          </div>
+          <h3>Podcast support</h3>
+          <p>Listen to your daily digest and weekly report as a natural-sounding audio briefing — on your commute, at the gym, or hands-free anywhere.</p>
         </div>
       </div>
     </div>
@@ -513,7 +521,6 @@
       <div class="faq reveal">
         <details><summary>How is this different from a newsletter?<span class="pm">+</span></summary><p>Every story is read and scored by AI, near-duplicates are collapsed, and only the handful that clear the bar make the cut — so you get signal, not a wall of links. And it's interactive: you can ask follow-ups and have it summarize any article right in the chat.</p></details>
         <details><summary>When does it arrive?<span class="pm">+</span></summary><p>Both daily editions land every morning at 7AM Singapore time. The personalized weekly report comes once a week as a PDF to Telegram and your email.</p></details>
-        <details><summary>Do I have to read both editions?<span class="pm">+</span></summary><p>No — pick Deep Tech, AI for Professionals, or both during setup, and change it anytime with /preferences. Both are included in the one plan.</p></details>
         <details><summary>How do I pay?<span class="pm">+</span></summary><p>Pick your region in the bot: <b>Singapore</b> pays SGD 10/month via PayNow, <b>India</b> pays INR 750/month via UPI. Either way the bot sends a QR with the amount pre-filled — no card needed, and you can cancel anytime by messaging us.</p></details>
         <details><summary>Where do the sources come from?<span class="pm">+</span></summary><p>Twenty-plus feeds — the major labs (OpenAI, DeepMind, Anthropic, Meta, Mistral), arXiv, and respected analysts and curators. Links in the digest always point to the original.</p></details>
       </div>
@@ -525,7 +532,7 @@
     <div class="wrap">
       <div class="cta-band reveal">
         <h2>Your morning AI briefing is one tap away.</h2>
-        <p>Start free, choose your editions, and see tomorrow's digest land in your chat.</p>
+        <p>Choose your editions and watch tomorrow's digest land in your chat.</p>
         <a class="btn btn-primary" data-bot href="#">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.8 16.3l-.4 4c.5 0 .8-.2 1-.5l2.4-2.3 5 3.7c.9.5 1.6.2 1.8-.8l3.3-15.4c.3-1.3-.5-1.8-1.4-1.5L1.2 9.6C-.1 10.1 0 10.8 1 11.1l5.1 1.6L18 5.2c.6-.4 1.1-.2.7.2z"/></svg>
           Open in Telegram
