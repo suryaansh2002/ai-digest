@@ -3,6 +3,7 @@ import hashlib
 import html
 import logging
 import re
+import time
 from datetime import datetime, timezone
 from time import mktime
 
@@ -287,8 +288,14 @@ def _strip_title_suffix(title: str) -> str:
 # blow the whole source's budget and zero it out (→ false "dead feed" — bit us on Anthropic's
 # Cloudflare-fronted pages from Render, where each page is slower than locally).
 SCRAPE_META_CONCURRENCY = 6
-SCRAPE_META_PER_ARTICLE_TIMEOUT = 8.0   # per article-page meta fetch
-SCRAPE_META_BUDGET = 15.0               # total budget for enriching ALL articles
+SCRAPE_META_PER_ARTICLE_TIMEOUT = 6.0   # per article-page meta fetch
+SCRAPE_META_BUDGET = 12.0               # max enrichment time when the listing was fast
+SCRAPE_META_MAX = 8                     # only enrich the N newest articles (rest stay slug-titled)
+SCRAPE_LISTING_TIMEOUT = 18.0           # listing-page fetch timeout (close to the total budget so a
+#                                         slow Cloudflare listing still returns slug-titled items)
+SCRAPE_TOTAL_BUDGET = 20.0              # hard ceiling for the whole scrape, safely < the 25s
+#                                         per-source fetch timeout, so slow pages can never let the
+#                                         outer timeout cancel us mid-enrichment and lose the items
 
 
 async def _fetch_article_meta(
@@ -319,10 +326,11 @@ async def fetch_scrape(
     base_url: str,
     limit: int | None = None,
 ) -> list[dict]:
+    t0 = time.monotonic()
     try:
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True,
                                      headers=_BROWSER_HEADERS) as http:
-            r = await http.get(listing_url)
+            r = await http.get(listing_url, timeout=SCRAPE_LISTING_TIMEOUT)
             r.raise_for_status()
             raw_paths = re.findall(link_pattern, r.text)
             seen: set[str] = set()
@@ -367,16 +375,27 @@ async def fetch_scrape(
                     it["summary"] = desc
                 it["published"] = published
 
-            try:
-                await asyncio.wait_for(
-                    asyncio.gather(*(_enrich(p) for p in paths)),
-                    timeout=SCRAPE_META_BUDGET,
-                )
-            except asyncio.TimeoutError:
-                enriched = sum(1 for it in items.values() if it["published"] or it["summary"])
-                log.warning("scrape %s: meta enrichment hit %.0fs budget; returning %d items "
-                            "(%d enriched, rest slug-titled)", name, SCRAPE_META_BUDGET,
-                            len(items), enriched)
+            # Only enrich the newest N (the listing is newest-first); the rest keep readable
+            # slug titles. This caps request volume so slow/Cloudflare-fronted sources (and the
+            # shared event loop) stay well inside budget. The enrichment budget is whatever time
+            # remains under SCRAPE_TOTAL_BUDGET after the listing fetch — so a slow listing shrinks
+            # enrichment instead of letting the outer 25s timeout cancel us and zero the source.
+            enrich_paths = paths[:SCRAPE_META_MAX]
+            budget = min(SCRAPE_META_BUDGET, SCRAPE_TOTAL_BUDGET - (time.monotonic() - t0))
+            if enrich_paths and budget > 0.5:
+                try:
+                    await asyncio.wait_for(
+                        asyncio.gather(*(_enrich(p) for p in enrich_paths)),
+                        timeout=budget,
+                    )
+                except asyncio.TimeoutError:
+                    enriched = sum(1 for it in items.values() if it["published"] or it["summary"])
+                    log.warning("scrape %s: meta enrichment hit %.1fs budget; returning %d items "
+                                "(%d enriched, rest slug-titled)", name, budget,
+                                len(items), enriched)
+            else:
+                log.warning("scrape %s: listing took %.1fs; skipping enrichment, returning %d "
+                            "slug-titled items", name, time.monotonic() - t0, len(items))
             return [items[p] for p in paths]
     except Exception as e:
         log.warning("Scrape failed for %s (%s): %s", name, listing_url, e)

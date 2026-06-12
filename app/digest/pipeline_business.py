@@ -207,18 +207,18 @@ def _business_source_names(cfg: dict) -> list[str]:
            [e["name"] for e in cfg.get("scrape") or []]
 
 
-async def gather_all() -> list[dict]:
+async def gather_all(errored: set | None = None) -> list[dict]:
     with open(SOURCES_FILE) as f:
         cfg = yaml.safe_load(f) or {}
     tasks = []
     for entry in cfg.get("rss") or []:
         tasks.append(_fetch_with_timeout(
-            fetch_rss(entry["url"], entry["name"], MAX_PER_SOURCE_FETCH), entry["name"]))
+            fetch_rss(entry["url"], entry["name"], MAX_PER_SOURCE_FETCH), entry["name"], errored))
     for entry in cfg.get("scrape") or []:
         tasks.append(_fetch_with_timeout(fetch_scrape(
             name=entry["name"], listing_url=entry["url"], link_pattern=entry["pattern"],
             base_url=entry["base"], limit=entry.get("limit", 10),
-        ), entry["name"]))
+        ), entry["name"], errored))
     results = await asyncio.gather(*tasks, return_exceptions=True)
     seen: dict[str, dict] = {}
     for batch in results:
@@ -631,7 +631,8 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     writes (no insert/bulk_write/upsert), recency anchored in-memory, and the
     digest is sent ONLY to the admin chat with a TEST header. Wrapped by
     run_pipeline(), which adds the run lock + abort handling."""
-    raw_items = await gather_all()
+    errored: set[str] = set()
+    raw_items = await gather_all(errored=errored)
     log.info("[business] gathered %d items (preview=%s)", len(raw_items), preview)
 
     if not preview:
@@ -641,7 +642,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
         alerts: list[str] = []
         if not raw_items:
             alerts.append("0 items gathered (all sources failed?)")
-        dead = await _check_source_health("business", _business_source_names(_cfg), present)
+        dead = await _check_source_health("business", _business_source_names(_cfg), present, errored)
         if dead:
             alerts.append("dead feeds: " + ", ".join(dead))
         if alerts:

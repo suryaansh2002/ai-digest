@@ -175,16 +175,22 @@ async def _chat(
     return _THINK_RE.sub("", content).strip()
 
 
-async def _fetch_with_timeout(coro, label: str) -> list[dict]:
+async def _fetch_with_timeout(coro, label: str, errored: set | None = None) -> list[dict]:
     """Run one source fetch under a hard timeout so a single slow/hung feed can't
-    stall the whole run. Returns [] on timeout or error (logged)."""
+    stall the whole run. Returns [] on timeout or error (logged). A timeout/error is a
+    TRANSIENT failure — recorded in `errored` (if given) so dead-feed detection won't count
+    it as a source that genuinely returned nothing (a slow fetch is not a dead feed)."""
     try:
         return await asyncio.wait_for(coro, timeout=SOURCE_FETCH_TIMEOUT)
     except asyncio.TimeoutError:
         log.warning("source fetch timed out after %ss: %s", SOURCE_FETCH_TIMEOUT, label)
+        if errored is not None:
+            errored.add(label)
         return []
     except Exception as e:
         log.warning("source fetch failed: %s: %s", label, e)
+        if errored is not None:
+            errored.add(label)
         return []
 
 
@@ -200,14 +206,14 @@ def _tech_source_names(cfg: dict) -> list[str]:
     return names
 
 
-async def gather_all() -> list[dict]:
+async def gather_all(errored: set | None = None) -> list[dict]:
     cfg = _load_sources()
     limit = settings.max_per_source
     tasks: list[asyncio.Task] = []
 
     for entry in cfg.get("rss") or []:
         tasks.append(asyncio.create_task(
-            _fetch_with_timeout(fetch_rss(entry["url"], entry["name"], limit), entry["name"])))
+            _fetch_with_timeout(fetch_rss(entry["url"], entry["name"], limit), entry["name"], errored)))
     for entry in cfg.get("scrape") or []:
         tasks.append(asyncio.create_task(_fetch_with_timeout(
             fetch_scrape(
@@ -217,16 +223,16 @@ async def gather_all() -> list[dict]:
                 base_url=entry["base"],
                 limit=entry.get("limit", 10),
             ),
-            entry["name"],
+            entry["name"], errored,
         )))
     for category in cfg.get("arxiv") or []:
         tasks.append(asyncio.create_task(
-            _fetch_with_timeout(fetch_arxiv(category, limit), f"arXiv {category}")))
+            _fetch_with_timeout(fetch_arxiv(category, limit), f"arXiv {category}", errored)))
     for tag in cfg.get("medium_tags") or []:
         tasks.append(asyncio.create_task(
-            _fetch_with_timeout(fetch_medium_tag(tag, limit), f"Medium #{tag}")))
+            _fetch_with_timeout(fetch_medium_tag(tag, limit), f"Medium #{tag}", errored)))
     if cfg.get("hn"):
-        tasks.append(asyncio.create_task(_fetch_with_timeout(fetch_hn(50), "Hacker News")))
+        tasks.append(asyncio.create_task(_fetch_with_timeout(fetch_hn(50), "Hacker News", errored)))
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -293,14 +299,21 @@ async def _alert_admin(text: str) -> None:
 
 
 async def _check_source_health(
-    edition: str, configured: list[str], present: set[str]
+    edition: str, configured: list[str], present: set[str], transient: set[str] | None = None
 ) -> list[str]:
     """Track per-source zero-streaks across runs; return sources that have returned
-    0 items for >= DEAD_FEED_DAYS consecutive runs (a likely dead/moved feed)."""
+    0 items for >= DEAD_FEED_DAYS consecutive runs (a likely dead/moved feed).
+
+    Sources in `transient` (this run's fetch timed out or errored) are SKIPPED — a slow or
+    momentarily-failed fetch is not a dead feed, so it neither resets nor advances the streak.
+    Only a source whose fetch SUCCEEDED but returned 0 items counts toward the streak."""
+    transient = transient or set()
     dead: list[str] = []
     ops: list[UpdateOne] = []
     for name in configured:
         key = f"{edition}:{name}"
+        if name in transient and name not in present:
+            continue  # transient failure — don't judge the feed's health on it
         if name in present:
             ops.append(UpdateOne({"_id": key},
                                  {"$set": {"zero_streak": 0, "source": name}}, upsert=True))
@@ -705,7 +718,8 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     in-memory, and the digest is sent ONLY to the admin chat with a TEST header
     (mirrors the business edition's preview). Used to test without broadcasting.
     Wrapped by run_pipeline(), which adds the run lock + abort handling."""
-    raw_items = await gather_all()
+    errored: set[str] = set()
+    raw_items = await gather_all(errored=errored)
     log.info("gathered %d items (preview=%s)", len(raw_items), preview)
 
     if not preview:
@@ -713,7 +727,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
         alerts: list[str] = []
         if not raw_items:
             alerts.append("0 items gathered (all sources failed?)")
-        dead = await _check_source_health("tech", _tech_source_names(_load_sources()), present)
+        dead = await _check_source_health("tech", _tech_source_names(_load_sources()), present, errored)
         if dead:
             alerts.append("dead feeds: " + ", ".join(dead))
         if alerts:
