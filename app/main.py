@@ -13,6 +13,12 @@ from app.admin.admin_api import router as admin_router
 from app.scheduler import make_scheduler
 from app.bot.telegram import handle_update, set_my_commands
 
+# --- co-hosted sibling bots (mounted sub-apps; see lifespan + mounts below) ---
+from dsa_bot.main import app as dsa_app
+from dsa_bot import db as dsa_db, scheduler as dsa_sched, telegram as dsa_tg
+from todo_bot.main import app as todo_app
+from todo_bot import db as todo_db, reminders as todo_reminders
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -53,6 +59,51 @@ async def _bootstrap_admin() -> None:
     log.info("[startup] bootstrap admin user chat_id=%s", admin_id)
 
 
+async def _start_sibling_bots() -> None:
+    """Boot the co-hosted bots (DSA, to-do) inside this process. Each is isolated:
+    a failure to start one must never crash the digest or the other. Their FastAPI
+    apps are mounted for routing; their startup (DB + scheduler) is driven here
+    because Starlette does not run a mounted sub-app's own lifespan."""
+    try:
+        await dsa_db.init_db()
+        dsa_sched.start_scheduler()
+        log.info("[startup] dsa-bot ready (webhook /dsa/telegram/webhook)")
+    except Exception:
+        log.exception("[startup] dsa-bot failed to start — continuing without it")
+    try:
+        await todo_db.connect()
+        try:
+            from todo_bot import telegram as todo_tg
+            await todo_tg.set_my_commands()
+        except Exception:
+            log.warning("[startup] todo-bot set_my_commands failed", exc_info=True)
+        todo_reminders.start_scheduler()
+        log.info("[startup] todo-bot ready (webhook /todo/telegram/webhook)")
+    except Exception:
+        log.exception("[startup] todo-bot failed to start — continuing without it")
+
+
+async def _stop_sibling_bots() -> None:
+    """Best-effort teardown of the co-hosted bots; never raises."""
+    for label, fn in (
+        ("dsa scheduler", lambda: dsa_sched.shutdown_scheduler()),
+        ("todo scheduler", lambda: todo_reminders.stop_scheduler()),
+    ):
+        try:
+            fn()
+        except Exception:
+            log.warning("[shutdown] %s failed", label, exc_info=True)
+    for label, coro in (
+        ("dsa telegram client", dsa_tg.close_client()),
+        ("dsa db", dsa_db.close_db()),
+        ("todo db", todo_db.close()),
+    ):
+        try:
+            await coro
+        except Exception:
+            log.warning("[shutdown] %s failed", label, exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info(
@@ -70,15 +121,23 @@ async def lifespan(app: FastAPI):
     log.info("[startup] scheduler running; tech %s; business %s; weekly %s",
              _next_run_iso("daily_digest"), _next_run_iso("daily_digest_business"),
              _next_run_iso("weekly_business"))
+    await _start_sibling_bots()
     try:
         yield
     finally:
         scheduler.shutdown(wait=False)
+        await _stop_sibling_bots()
 
 
 app = FastAPI(title="AI News Digest", lifespan=lifespan)
 # Admin API + dashboard (operator tooling; ADMIN_KEY-gated). Dashboard at /admin/ui.
 app.include_router(admin_router)
+
+# Co-hosted bots, mounted for routing. Each keeps its own webhook + endpoints under
+# its prefix (e.g. /dsa/telegram/webhook, /todo/telegram/webhook). Their startup is
+# driven from this app's lifespan (_start_sibling_bots), not their own.
+app.mount("/dsa", dsa_app)
+app.mount("/todo", todo_app)
 
 # --- marketing landing page, served at the root URL ---
 SITE_DIR = REPO_ROOT / "site"

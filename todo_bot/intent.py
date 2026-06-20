@@ -1,0 +1,327 @@
+"""Intent parsing: transcript + current list -> validated structured operations.
+
+This is the crux module. It builds a prompt from the user's current list (each
+item tagged with its short stable id) plus the transcript, calls the Groq LLM
+constrained to JSON, and validates the result against a pydantic schema.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import date
+from typing import Any, Literal, Optional, Union
+
+from groq import AsyncGroq
+from pydantic import BaseModel, Field, ValidationError
+
+from todo_bot.config import settings
+
+log = logging.getLogger(__name__)
+
+_client: AsyncGroq | None = None
+
+
+def _groq() -> AsyncGroq:
+    global _client
+    if _client is None:
+        _client = AsyncGroq(api_key=settings.groq_api_key)
+    return _client
+
+
+# --------------------------------------------------------------------------- #
+# Operation schema
+# --------------------------------------------------------------------------- #
+
+Priority = Literal["low", "normal", "high"]
+
+
+class AddOp(BaseModel):
+    action: Literal["add"]
+    text: str
+    due: Optional[str] = None
+    priority: Priority = "normal"
+    tags: list[str] = Field(default_factory=list)
+
+
+class CompleteOp(BaseModel):
+    action: Literal["complete"]
+    target_sid: str
+
+
+class UncompleteOp(BaseModel):
+    action: Literal["uncomplete"]
+    target_sid: str
+
+
+class EditOp(BaseModel):
+    action: Literal["edit"]
+    target_sid: str
+    text: Optional[str] = None
+    due: Optional[str] = None
+    priority: Optional[Priority] = None
+
+
+class DeleteOp(BaseModel):
+    action: Literal["delete"]
+    target_sid: str
+
+
+class ReorderOp(BaseModel):
+    action: Literal["reorder"]
+    target_sid: str
+    # "top" | "bottom" | {"before": "sid"} | {"after": "sid"}
+    position: Union[Literal["top", "bottom"], dict[str, str]]
+
+
+class ClearDoneOp(BaseModel):
+    action: Literal["clear_done"]
+
+
+class ListOp(BaseModel):
+    action: Literal["list"]
+
+
+Operation = Union[
+    AddOp,
+    CompleteOp,
+    UncompleteOp,
+    EditOp,
+    DeleteOp,
+    ReorderOp,
+    ClearDoneOp,
+    ListOp,
+]
+
+
+class IntentResult(BaseModel):
+    operations: list[Operation] = Field(default_factory=list)
+    needs_clarification: bool = False
+    clarification_question: Optional[str] = None
+    reply: str = ""
+
+
+# --------------------------------------------------------------------------- #
+# Prompt
+# --------------------------------------------------------------------------- #
+
+SYSTEM_PROMPT = """\
+You convert a user's natural-language note about their personal to-do list into \
+a strict JSON object describing list operations. Output JSON ONLY — no markdown \
+fences, no prose, no commentary.
+
+The JSON object has exactly these keys:
+- "operations": an array of operation objects (may be empty).
+- "needs_clarification": boolean.
+- "clarification_question": string or null.
+- "reply": a short, concrete natural-language summary of what you did.
+
+Allowed operation objects:
+- {"action": "add", "text": "...", "due": "YYYY-MM-DD"|null, "priority": "low"|"normal"|"high", "tags": [..]}
+- {"action": "complete", "target_sid": "<sid>"}
+- {"action": "uncomplete", "target_sid": "<sid>"}
+- {"action": "edit", "target_sid": "<sid>", "text": "...", "due": "YYYY-MM-DD"|null, "priority": "low"|"normal"|"high"}
+- {"action": "delete", "target_sid": "<sid>"}
+- {"action": "reorder", "target_sid": "<sid>", "position": "top"|"bottom"|{"before":"<sid>"}|{"after":"<sid>"}}
+- {"action": "clear_done"}
+- {"action": "list"}
+
+For "add", only "text" is required; "due", "priority", and "tags" are optional.
+For "edit", include only the fields that change. The "text" you provide REPLACES the
+task's entire text, so it must be the COMPLETE corrected task — never a fragment.
+
+RULES:
+- Reference resolution: the user refers to tasks EITHER by description ("the milk \
+one") OR by the position number shown in the CURRENT LIST ("item 3", "number 5", \
+"the third one", "the last one"). Each open task line begins with its position \
+number. Map the reference to the sid on that row. Only ever output sids that appear \
+in the CURRENT LIST. Never invent a sid. The "pos" number is only for resolving \
+references — never put it in "target_sid".
+- If a reference is ambiguous (matches several items, or matches none clearly), do \
+NOT guess. Set "needs_clarification": true, put a single specific question in \
+"clarification_question", and return an EMPTY "operations" array.
+- Partial corrections: when the user fixes only part of a task — e.g. "X not Y", \
+"it's X not Y", "change Y to X", "should say X", often correcting a mis-heard word — \
+apply that change to the task's EXISTING text and output the full corrected text in \
+"edit". Example: task "fix recall board scheduling issue" + note "bot not board" → \
+edit text "fix recall bot scheduling issue". Never set the text to just the fragment \
+("bot not board").
+- A single note may contain several instructions — emit one operation per \
+instruction, in the order spoken.
+- Treat anything that isn't clearly a complete/uncomplete/edit/delete/reorder/clear \
+/list/undo request as an "add".
+- Resolve relative dates ("tomorrow", "by Friday", "next week") against TODAY and \
+the user's TIMEZONE given below. Output "due" strictly as YYYY-MM-DD.
+- If the user asks to undo, emit no operations and set reply to indicate undo (the \
+host handles undo separately).
+- Keep "reply" short and concrete, e.g. "Added 'buy milk' and marked 'dentist' done."
+"""
+
+
+def render_list(tasks: list[dict[str, Any]]) -> str:
+    """Render tasks as `pos | sid | status | text (due, priority)` lines.
+
+    Open tasks get a 1-based position number that matches the numbered list the
+    user sees in replies, so positional references ("item 3", "the last one")
+    resolve to the right sid. Done tasks aren't in the numbered display, so they
+    get `-` for position.
+    """
+    if not tasks:
+        return "(the list is empty)"
+    lines = []
+    pos = 0
+    for t in tasks:
+        meta = []
+        if t.get("due"):
+            meta.append(f"due {t['due']}")
+        if t.get("priority") and t["priority"] != "normal":
+            meta.append(t["priority"])
+        suffix = f" ({', '.join(meta)})" if meta else ""
+        if t["status"] == "open":
+            pos += 1
+            num = str(pos)
+        else:
+            num = "-"
+        lines.append(f"{num} | {t['sid']} | {t['status']} | {t['text']}{suffix}")
+    return "\n".join(lines)
+
+
+def render_date_reference(today: date, days: int = 14) -> str:
+    """An explicit date↔weekday lookup table.
+
+    LLMs are unreliable at date arithmetic (counting forward to "Friday"), so we
+    hand them the answer: each of the next `days` dates with its weekday name.
+    The model resolves relative dates by lookup, not by counting.
+    """
+    from datetime import timedelta
+
+    lines = [f"- {today.isoformat()} = {today.strftime('%A')} (today)"]
+    for i in range(1, days + 1):
+        d = today + timedelta(days=i)
+        lines.append(f"- {d.isoformat()} = {d.strftime('%A')}" + (" (tomorrow)" if i == 1 else ""))
+    return "\n".join(lines)
+
+
+def build_user_prompt(transcript: str, tasks: list[dict[str, Any]], today: date, tz: str) -> str:
+    return (
+        f"TODAY: {today.isoformat()} ({today.strftime('%A')})\n"
+        f"TIMEZONE: {tz}\n\n"
+        f"DATE REFERENCE (resolve relative dates by looking up the exact date here, "
+        f"do not count days yourself):\n{render_date_reference(today)}\n\n"
+        f"CURRENT LIST (pos | sid | status | text):\n{render_list(tasks)}\n\n"
+        f"USER NOTE:\n{transcript}\n\n"
+        f"Return the JSON object now."
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Parsing
+# --------------------------------------------------------------------------- #
+
+def _strip_fences(raw: str) -> str:
+    s = raw.strip()
+    if s.startswith("```"):
+        # Drop the opening fence (optionally ```json) and the trailing fence.
+        s = s.split("\n", 1)[1] if "\n" in s else s
+        if s.rstrip().endswith("```"):
+            s = s.rstrip()[:-3]
+    return s.strip()
+
+
+def parse_result(raw: str, valid_sids: set[str]) -> IntentResult:
+    """Parse and validate the model output. Raises ValueError on hard failure.
+
+    Operations referencing sids not in `valid_sids` are dropped defensively.
+    """
+    cleaned = _strip_fences(raw)
+    data = json.loads(cleaned)
+    result = IntentResult.model_validate(data)
+
+    # Defensive: never act on a hallucinated sid.
+    kept: list[Operation] = []
+    for op in result.operations:
+        sid = getattr(op, "target_sid", None)
+        if sid is not None and sid not in valid_sids:
+            log.warning("Dropping op referencing unknown sid %r", sid)
+            continue
+        # A reorder position may reference another sid.
+        if isinstance(op, ReorderOp) and isinstance(op.position, dict):
+            ref = next(iter(op.position.values()), None)
+            if ref not in valid_sids:
+                log.warning("Dropping reorder with unknown position ref %r", ref)
+                continue
+        kept.append(op)
+    result.operations = kept
+    return result
+
+
+async def parse_intent(
+    transcript: str,
+    tasks: list[dict[str, Any]],
+    today: date,
+    tz: str,
+    user_id: int | None = None,
+) -> IntentResult:
+    """Call the LLM and return a validated IntentResult. Retries once on parse failure.
+
+    Token usage across all attempts is recorded for cost tracking (best-effort).
+    """
+    from todo_bot import usage  # local import to avoid an import cycle at module load
+
+    valid_sids = {t["sid"] for t in tasks}
+    user_prompt = build_user_prompt(transcript, tasks, today, tz)
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    # Mutable token tally so it's recorded no matter which path returns.
+    tally = {"prompt": 0, "completion": 0}
+    try:
+        return await _run_llm_loop(messages, valid_sids, tally)
+    finally:
+        if tally["prompt"] or tally["completion"]:
+            try:
+                await usage.record_llm(user_id, tally["prompt"], tally["completion"])
+            except Exception:  # noqa: BLE001 — never let cost logging break the bot
+                log.warning("Failed to record LLM usage", exc_info=True)
+
+
+async def _run_llm_loop(
+    messages: list[dict[str, str]], valid_sids: set[str], tally: dict[str, int]
+) -> IntentResult:
+    for attempt in range(2):
+        resp = await _groq().chat.completions.create(
+            model=settings.groq_llm_model,
+            messages=messages,
+            temperature=settings.llm_temperature,
+            response_format={"type": "json_object"},
+        )
+        u = getattr(resp, "usage", None)
+        if u is not None:
+            tally["prompt"] += getattr(u, "prompt_tokens", 0) or 0
+            tally["completion"] += getattr(u, "completion_tokens", 0) or 0
+
+        raw = resp.choices[0].message.content or ""
+        try:
+            return parse_result(raw, valid_sids)
+        except (json.JSONDecodeError, ValidationError, ValueError) as e:
+            log.warning("Intent parse failed (attempt %d): %s", attempt + 1, e)
+            if attempt == 0:
+                messages.append({"role": "assistant", "content": raw})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "That was not valid. Respond with ONLY the JSON object "
+                        "matching the schema — no markdown, no prose.",
+                    }
+                )
+                continue
+            # Give up gracefully.
+            return IntentResult(
+                needs_clarification=True,
+                clarification_question="Sorry, I couldn't understand that. Could you rephrase?",
+                reply="",
+            )
+    # Unreachable, but satisfies type checkers.
+    return IntentResult()
