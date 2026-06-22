@@ -1,4 +1,5 @@
 import logging
+import os
 from datetime import date, datetime, timezone as _tz
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -154,6 +155,20 @@ if settings.app_env not in ("dev", "prod"):
     raise ValueError(
         f"APP_ENV must be 'dev' or 'prod', got {settings.app_env!r}. "
         "Refusing to start to avoid an ambiguous database target."
+    )
+
+# Deployment guard: in a hosted environment, APP_ENV must be set EXPLICITLY. Otherwise it
+# defaults to "dev" and the service silently serves the dev DB — real users stop getting
+# anything with no error (this exact outage happened once: APP_ENV was missing on Render, so
+# prod ran against ai_digest_dev for days). Crash loudly instead of failing silent. Detected via
+# Render's injected env vars; local runs (no RENDER*) keep defaulting to dev as intended.
+_on_render = bool(os.environ.get("RENDER") or os.environ.get("RENDER_SERVICE_ID")
+                  or os.environ.get("RENDER_SERVICE_NAME"))
+if _on_render and not os.environ.get("APP_ENV"):
+    raise RuntimeError(
+        "APP_ENV is not set, but this looks like a Render deployment. Refusing to start on the "
+        "dev database and silently stop serving real users. Set APP_ENV=prod in the Render "
+        "environment (or APP_ENV=dev to intentionally run against ai_digest_dev)."
     )
 
 
