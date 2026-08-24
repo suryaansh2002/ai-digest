@@ -11,6 +11,7 @@ import logging
 from apscheduler.jobstores.mongodb import MongoDBJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from pymongo import MongoClient
 
 from . import db as dbmod
 from . import handlers, leetcode
@@ -120,3 +121,27 @@ def next_run_times() -> dict[str, str | None]:
         nrt = job.next_run_time
         out[job.id] = nrt.isoformat() if nrt else None
     return out
+
+
+JOBSTORE_COLLECTION = "apscheduler_jobs"
+
+
+def purge_persisted_jobs() -> int:
+    """Drop this bot's persisted APScheduler jobs (morning send / evening reminder).
+
+    Used when the host process has scheduling disabled — see ``app.main``. Without
+    it the job docs survive in Mongo and resume on the next enabled boot. Never raises.
+    """
+    settings = get_settings()
+    client = None
+    try:
+        client = MongoClient(settings.require_mongo())
+        deleted = client[settings.mongo_db][JOBSTORE_COLLECTION].delete_many({}).deleted_count
+        log.info("purged %d persisted job(s) from %s.%s", deleted, settings.mongo_db, JOBSTORE_COLLECTION)
+        return deleted
+    except Exception:
+        log.warning("could not purge persisted jobs", exc_info=True)
+        return 0
+    finally:
+        if client is not None:
+            client.close()

@@ -121,6 +121,27 @@ def start_scheduler() -> None:
     _scheduler.start()
 
 
+def purge_persisted_jobs() -> int:
+    """Drop this bot's persisted APScheduler reminder jobs. Never raises.
+
+    Used when the host process has scheduling disabled — see ``app.main``. The job
+    docs would otherwise survive in Mongo and resume on the next enabled boot.
+    """
+    client = None
+    try:
+        client = MongoClient(settings.mongo_url)
+        deleted = client[settings.mongo_db][JOBSTORE_COLLECTION].delete_many({}).deleted_count
+        log.info("Purged %d persisted reminder job(s) from %s.%s",
+                 deleted, settings.mongo_db, JOBSTORE_COLLECTION)
+        return deleted
+    except Exception:  # noqa: BLE001 — purging must never break startup
+        log.warning("Could not purge persisted reminder jobs", exc_info=True)
+        return 0
+    finally:
+        if client is not None:
+            client.close()
+
+
 def stop_scheduler() -> None:
     global _scheduler, _mongo_client
     if _scheduler is not None:

@@ -3,6 +3,7 @@ import logging
 from apscheduler.jobstores.mongodb import MongoDBJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from pymongo import MongoClient
 
 from app.config import settings
 from app.digest.pipeline import run_pipeline
@@ -76,3 +77,30 @@ def make_scheduler() -> AsyncIOScheduler:
         replace_existing=True,
     )
     return scheduler
+
+
+JOBSTORE_COLLECTION = "apscheduler_jobs"
+
+
+def purge_persisted_jobs() -> int:
+    """Delete every job doc from this app's APScheduler jobstore. Returns the count.
+
+    Called at startup when ``settings.scheduler_enabled`` is off. The scheduler is
+    never started in that case so nothing fires regardless, but a leftover job doc
+    would be picked straight back up (and, within its misfire grace window, could
+    fire once) the moment scheduling is re-enabled. Best-effort: startup must never
+    fail because the purge did.
+    """
+    client = None
+    try:
+        client = MongoClient(settings.mongo_url)
+        deleted = client[settings.effective_mongo_db][JOBSTORE_COLLECTION].delete_many({}).deleted_count
+        log.info("[scheduler] purged %d persisted job(s) from %s.%s",
+                 deleted, settings.effective_mongo_db, JOBSTORE_COLLECTION)
+        return deleted
+    except Exception:
+        log.warning("[scheduler] could not purge persisted jobs", exc_info=True)
+        return 0
+    finally:
+        if client is not None:
+            client.close()

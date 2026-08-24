@@ -10,7 +10,7 @@ from app.config import REPO_ROOT, settings
 from app.db import articles, digests, init_indexes, users
 from app.digest.pipeline import run_pipeline, usage_summary
 from app.admin.admin_api import router as admin_router
-from app.scheduler import make_scheduler
+from app.scheduler import make_scheduler, purge_persisted_jobs
 from app.bot.telegram import handle_update, set_my_commands
 
 # --- co-hosted sibling bots (mounted sub-apps; see lifespan + mounts below) ---
@@ -29,10 +29,17 @@ scheduler = make_scheduler()
 
 
 def _next_run_iso(job_id: str = "daily_digest") -> str | None:
+    """Next fire time for a job, or None when there isn't one.
+
+    With scheduling disabled the scheduler is never started, so its jobs are still
+    "pending" and have no ``next_run_time`` attribute at all (accessing it raises).
+    Short-circuit on a stopped scheduler so /health keeps answering.
+    """
+    if not scheduler.running:
+        return None
     job = scheduler.get_job(job_id)
-    if job and job.next_run_time:
-        return job.next_run_time.isoformat()
-    return None
+    next_run = getattr(job, "next_run_time", None) if job else None
+    return next_run.isoformat() if next_run else None
 
 
 async def _bootstrap_admin() -> None:
@@ -66,7 +73,11 @@ async def _start_sibling_bots() -> None:
     because Starlette does not run a mounted sub-app's own lifespan."""
     try:
         await dsa_db.init_db()
-        dsa_sched.start_scheduler()
+        if settings.scheduler_enabled:
+            dsa_sched.start_scheduler()
+        else:
+            dsa_sched.purge_persisted_jobs()
+            log.warning("[startup] dsa-bot cron DISABLED (scheduler_enabled=false)")
         log.info("[startup] dsa-bot ready (webhook /dsa/telegram/webhook)")
     except Exception:
         log.exception("[startup] dsa-bot failed to start — continuing without it")
@@ -77,7 +88,11 @@ async def _start_sibling_bots() -> None:
             await todo_tg.set_my_commands()
         except Exception:
             log.warning("[startup] todo-bot set_my_commands failed", exc_info=True)
-        todo_reminders.start_scheduler()
+        if settings.scheduler_enabled:
+            todo_reminders.start_scheduler()
+        else:
+            todo_reminders.purge_persisted_jobs()
+            log.warning("[startup] todo-bot reminders DISABLED (scheduler_enabled=false)")
         log.info("[startup] todo-bot ready (webhook /todo/telegram/webhook)")
     except Exception:
         log.exception("[startup] todo-bot failed to start — continuing without it")
@@ -117,15 +132,25 @@ async def lifespan(app: FastAPI):
     await load_flags()
     await _bootstrap_admin()
     await set_my_commands()
-    scheduler.start()
-    log.info("[startup] scheduler running; tech %s; business %s; weekly %s",
-             _next_run_iso("daily_digest"), _next_run_iso("daily_digest_business"),
-             _next_run_iso("weekly_business"))
+    if settings.scheduler_enabled:
+        scheduler.start()
+        log.info("[startup] scheduler running; tech %s; business %s; weekly %s",
+                 _next_run_iso("daily_digest"), _next_run_iso("daily_digest_business"),
+                 _next_run_iso("weekly_business"))
+    else:
+        # Cron is off across the whole process (config/config.yaml: scheduler_enabled).
+        # The scheduler object still exists (so /health and _next_run_iso keep working,
+        # reporting no next run) but is never started, and the persisted jobs are dropped
+        # so nothing can fire from the jobstore. Webhooks + on-demand runs are unaffected.
+        purge_persisted_jobs()
+        log.warning("[startup] scheduler DISABLED (scheduler_enabled=false) — no daily "
+                    "digest, weekly report, or renewals cron will run")
     await _start_sibling_bots()
     try:
         yield
     finally:
-        scheduler.shutdown(wait=False)
+        if scheduler.running:
+            scheduler.shutdown(wait=False)
         await _stop_sibling_bots()
 
 
