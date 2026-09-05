@@ -143,10 +143,13 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
   with `json_validate_failed` (and an empty `failed_generation`) when a model runs out of output
   budget mid-object — losing every item in that call. `_chat` catches that, retries once without
   `response_format`, and runs the text through `_extract_json`. Keep this: it fires on most runs.
-- **Summarize is chunked** (`SUMMARIZE_CHUNK = 3`) and the chunks run concurrently. One call for
-  all 10 items reliably blows the output budget. Items are numbered LOCALLY (0..n-1) inside each
-  chunk and mapped back via the chunk list — numbering them globally looked tidier but the model
-  returns local numbers regardless, which silently put every brief on the wrong item.
+- **Summarize is chunked** (`SUMMARIZE_CHUNK = 2`), the chunks run concurrently, and any item
+  still missing a brief afterwards is re-run ON ITS OWN. One call for all 10 items reliably blows
+  the output budget; a truncated chunk returns nothing, and because the abort guard only trips
+  when EVERY brief is empty, a partial failure would otherwise ship brief-less items (a real run
+  persisted 7/10 before this). Items are numbered LOCALLY (0..n-1) inside each chunk and mapped
+  back via the chunk list — numbering them globally looked tidier but the model returns local
+  numbers regardless, which silently put every brief on the wrong item.
 - **Bounded Groq retries.** `_chat` builds the client with `max_retries=0` and retries via
   `_completion_with_retry`: 3 attempts, exp backoff + jitter, ONLY on transient errors
   (timeouts/conn/429/5xx); 4xx raises immediately. Model fallback still wraps this.
@@ -201,10 +204,9 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **There is still no feedback loop.** Nothing records whether a delivered item was useful, so the
   ranker cannot converge on the reader's taste — it scores against a fixed prompt written in May.
   This is the highest-leverage missing piece if the digest is meant to get better with use.
-- **Dedup across the merged sources isn't proving itself.** `duplicates_merged` came back 0 on
-  every preview run even though both feed sets cover the same launches. `_detect_duplicates` only
-  examines the top `DEDUP_CANDIDATES` (30) items, and its call is one of the ones that trips the
-  JSON-mode fallback. Worth checking against a day with obvious cross-coverage.
+- **Word counts drift outside the 70-95 target** (observed 68-107). `_voice_violations` flags it
+  and spends one regeneration on it, which is mostly wasted effort for a cosmetic miss. Consider
+  widening the band rather than paying for a repair call.
 - **Brief quality on thin scraped pages is mediocre.** When `fetch_article_text` 403s (OpenAI's
   pages do), the model summarizes the RSS excerpt and produces hedgy filler ("positioned as the
   most intelligent to date"). The grounding check catches invented specifics but not vagueness.

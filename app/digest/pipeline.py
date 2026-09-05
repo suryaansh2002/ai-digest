@@ -675,8 +675,9 @@ async def _fetch_article_bodies(items: list[dict]) -> dict[int, str]:
 # Items per summarize call. Small on purpose: one call covering all 10 items exhausts the
 # model's output budget and Groq rejects the whole response with json_validate_failed (an
 # empty failed_generation), losing EVERY brief at once. Small chunks run concurrently, and a
-# chunk that fails costs only its own items.
-SUMMARIZE_CHUNK = 3
+# chunk that fails costs only its own items — and _retry_missing_briefs then re-runs those
+# items ONE at a time, which is the size that reliably completes.
+SUMMARIZE_CHUNK = 2
 
 _SUMMARIZE_PROMPT = (
     "Write a 4-sentence brief (70-95 words) for each AI/ML item, for an engineer building AI "
@@ -766,13 +767,24 @@ async def summarize(items: list[dict]) -> list[dict]:
     for r in results:
         merged.update(r)
 
+    # A chunk whose output was truncated returns nothing, and its items would otherwise ship
+    # brief-less: the abort guard only trips when EVERY brief is empty, so a partial failure
+    # sails through. Re-run the stragglers one at a time — the smallest prompt that completes.
+    missing = [(i, it) for i, it in indexed if not (merged.get(i, ("", ""))[0] or "").strip()]
+    if missing:
+        log.info("summarize: retrying %d item(s) individually", len(missing))
+        retries = await asyncio.gather(*[_summarize_chunk([pair]) for pair in missing])
+        for r in retries:
+            merged.update(r)
+
     for i, it in enumerate(items):
         text, cat = merged.get(i, ("", ""))
         it["brief"] = text or ""
         cat = (cat or "").strip().capitalize()
         it["category"] = cat if cat in VALID_CATEGORIES else ""
-    got = sum(1 for it in items if it.get("brief"))
-    log.info("summarize: %d/%d briefs across %d chunks", got, len(items), len(chunks))
+    got = sum(1 for it in items if (it.get("brief") or "").strip())
+    log.info("summarize: %d/%d briefs (%d chunks, %d single retries)",
+             got, len(items), len(chunks), len(missing))
     return await _validate_and_fix(items)
 
 
@@ -975,7 +987,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
         if dead:
             alerts.append("dead feeds: " + ", ".join(dead))
         if alerts:
-            await _alert_admin("⚠️ <b>Tech digest</b>\n" + "\n".join(alerts))
+            await _alert_admin("⚠️ Digest\n" + "\n".join(alerts))
 
     new_items = await dedupe_against_db(raw_items)
     log.info("%d new after dedupe", len(new_items))
@@ -1203,7 +1215,7 @@ async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
         return await _run_pipeline(title_suffix, preview=False)
     except PipelineAbort as e:
         log.error("tech digest aborted: %s", e)
-        await _alert_admin(f"⚠️ Tech digest ABORTED (not broadcast): {e}")
+        await _alert_admin(f"⚠️ Digest ABORTED (nothing delivered): {e}")
         return {"status": "aborted", "reason": str(e)}
     finally:
         await _release_run_lock(key)
