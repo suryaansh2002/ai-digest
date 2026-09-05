@@ -35,6 +35,33 @@ def make_scheduler() -> AsyncIOScheduler:
 
 JOBSTORE_COLLECTION = "apscheduler_jobs"
 
+# Every job id this build defines. Anything else found in the jobstore is stale.
+EXPECTED_JOB_IDS = {"daily_digest"}
+
+
+def prune_unknown_jobs(scheduler: AsyncIOScheduler) -> list[str]:
+    """Remove persisted jobs this build no longer defines. Returns the ids dropped.
+
+    The Mongo jobstore outlives the code. A job whose callable was deleted — `weekly_business`
+    and `renewals` both were, in the 2026-09 strip — is happily reloaded on the next enabled
+    boot and then blows up at fire time with an import error, which is a miserable way to find
+    out. `replace_existing=True` only covers ids we still register, so sweep the rest.
+    Best-effort: a failure here must never stop the scheduler.
+    """
+    removed: list[str] = []
+    for job in scheduler.get_jobs():
+        if job.id in EXPECTED_JOB_IDS:
+            continue
+        try:
+            job.remove()
+            removed.append(job.id)
+        except Exception:
+            log.warning("[scheduler] could not remove stale job %s", job.id, exc_info=True)
+    if removed:
+        log.warning("[scheduler] removed %d stale persisted job(s): %s",
+                    len(removed), ", ".join(removed))
+    return removed
+
 
 def purge_persisted_jobs() -> int:
     """Delete every job doc from this app's APScheduler jobstore. Returns the count.

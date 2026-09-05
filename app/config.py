@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     # Startup also purges the persisted APScheduler jobstores so a stale job can't fire
     # later. Flip to true here (config/config.yaml) + redeploy to bring the crons back.
     scheduler_enabled: bool = False
+    # Separate switch for the co-hosted to-do bot's reminder cron, because scheduler_enabled
+    # alone would resume the old fixed-time "still pending" nags — the behaviour that got the
+    # bot ignored — before its rebuild lands. Requires scheduler_enabled too.
+    todo_reminders_enabled: bool = False
     cron_hour: int = 23
     cron_minute: int = 0
     business_cron_hour: int = 23

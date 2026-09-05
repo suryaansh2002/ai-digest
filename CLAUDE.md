@@ -81,12 +81,19 @@ A revived signup flow could still read them. `app/db.py` says so in a comment; k
 - **Tuning → `config/config.yaml`** (committed): models, cron, thresholds, scoring weights,
   recency overrides, source penalties. **`config/config.yaml` overrides env** (passed as init
   kwargs). Add new tuning as a `Settings` field + a `config/config.yaml` entry.
-- **Master cron switch → `config/config.yaml: scheduler_enabled`** (default **false** as of
-  2026-08-25 — all scheduled jobs are off). It gates every scheduler in the process from
-  `app/main.py`'s lifespan: the digest dailies and the co-hosted voice-todo reminders. When off,
-  startup also calls each module's `purge_persisted_jobs()` so no doc survives in the
-  `apscheduler_jobs` collections to fire on a later boot. Webhooks, on-demand commands, `POST /run`
-  are unaffected. Re-enable = set `true` + redeploy.
+- **Master cron switch → `config/config.yaml: scheduler_enabled`** — **`true` since 2026-09-06**;
+  the daily digest fires at `cron_hour`/`cron_minute` UTC. It gates every scheduler in the process
+  from `app/main.py`'s lifespan. When off, startup calls each module's `purge_persisted_jobs()` so
+  no doc survives in the `apscheduler_jobs` collections to fire on a later boot. Webhooks,
+  on-demand commands and `POST /run` are unaffected either way.
+- **`todo_reminders_enabled`** — the to-do bot's reminder cron, gated SEPARATELY (it also needs
+  `scheduler_enabled`). Deliberately **false**: `scheduler_enabled` alone would resume the fixed
+  08:00/21:00 "still pending" nags, which is the design that got the bot ignored in the first
+  place. Turn it on when the rebuild lands, not before.
+- **Stale jobs are pruned on start.** `prune_unknown_jobs()` drops any persisted job whose id is
+  not in `EXPECTED_JOB_IDS`. The Mongo jobstore outlives the code, and `replace_existing=True`
+  only covers ids still registered — a job whose callable was deleted (`weekly_business`,
+  `renewals`) would otherwise reload and fail at fire time with an import error.
   Caveat: the gate lives in `app/main.py` (the deployed entry). Running the to-do bot standalone
   (`uvicorn todo_bot.main:app`) still starts its own cron via its own lifespan.
 - Models: default `openai/gpt-oss-20b`; reasoning `openai/gpt-oss-120b` (`/ask`,

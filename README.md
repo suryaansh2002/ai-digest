@@ -78,9 +78,12 @@ Tests: `.venv/bin/python -m pytest` (selection math + resilience/retry).
 Models, cron times, score thresholds, source weights, recency overrides, diversity caps.
 **This file overrides env** — it's passed as init kwargs to `Settings`. Restart after editing.
 
-`scheduler_enabled` is the master cron switch and is currently **false**: nothing is scheduled,
-and startup purges the persisted APScheduler jobs so nothing can fire from a stale job. Webhooks,
-bot commands and `POST /run` still work. Set it to `true` and redeploy to resume the dailies.
+`scheduler_enabled` is the master cron switch, **on since 2026-09-06** — the daily digest fires at
+`cron_hour`:`cron_minute` UTC (23:00 UTC = 07:00 SGT). Set it to `false` and redeploy to stop
+everything; startup then purges the persisted jobs so nothing can fire from a stale entry.
+
+`todo_reminders_enabled` gates the co-hosted to-do bot's reminder cron separately and is **off**,
+so enabling the digest doesn't also resume that bot's fixed-time nags.
 
 ---
 

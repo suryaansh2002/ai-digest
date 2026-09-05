@@ -6,7 +6,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from app.config import settings
 from app.db import articles, digests, init_indexes
 from app.digest.pipeline import run_pipeline, usage_summary
-from app.scheduler import make_scheduler, purge_persisted_jobs
+from app.scheduler import make_scheduler, prune_unknown_jobs, purge_persisted_jobs
 from app.bot.telegram import handle_update, set_my_commands
 
 # --- co-hosted sibling bot (mounted sub-app; see lifespan + mount below) ---
@@ -48,11 +48,13 @@ async def _start_sibling_bots() -> None:
             await todo_tg.set_my_commands()
         except Exception:
             log.warning("[startup] todo-bot set_my_commands failed", exc_info=True)
-        if settings.scheduler_enabled:
+        if settings.scheduler_enabled and settings.todo_reminders_enabled:
             todo_reminders.start_scheduler()
         else:
             todo_reminders.purge_persisted_jobs()
-            log.warning("[startup] todo-bot reminders DISABLED (scheduler_enabled=false)")
+            log.warning("[startup] todo-bot reminders DISABLED "
+                        "(scheduler_enabled=%s, todo_reminders_enabled=%s)",
+                        settings.scheduler_enabled, settings.todo_reminders_enabled)
         log.info("[startup] todo-bot ready (webhook /todo/telegram/webhook)")
     except Exception:
         log.exception("[startup] todo-bot failed to start — continuing without it")
@@ -88,6 +90,7 @@ async def lifespan(app: FastAPI):
     await set_my_commands()
     if settings.scheduler_enabled:
         scheduler.start()
+        prune_unknown_jobs(scheduler)   # drop jobs from builds that defined more than this one
         log.info("[startup] scheduler running; next digest %s", _next_run_iso())
     else:
         # Cron is off across the whole process (config/config.yaml: scheduler_enabled).

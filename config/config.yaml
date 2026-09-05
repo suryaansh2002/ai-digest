@@ -18,7 +18,13 @@ mongo_db: ai_digest
 # Startup purges the persisted APScheduler jobstores too, so nothing fires from a stale
 # job. Webhooks / on-demand commands / the admin API are unaffected. Set true + redeploy
 # to resume the schedules.
-scheduler_enabled: false
+scheduler_enabled: true
+
+# The to-do bot's reminder cron, gated separately (it also needs scheduler_enabled).
+# Kept OFF: the current reminders are fixed 08:00/21:00 "still pending" nags, which is the
+# design that got ignored. Turn on once the rebuild (propose 2-3 things, ask for a commit)
+# is in — otherwise this just resumes the thing that didn't work.
+todo_reminders_enabled: false
 
 # --- Cron schedule (UTC) --- (only used when scheduler_enabled is true)
 # 23:00 UTC = 7:00 AM Singapore (SGT is UTC+8)
