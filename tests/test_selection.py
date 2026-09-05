@@ -4,7 +4,6 @@ shipping a bad digest (NEXT_STEPS §4)."""
 from datetime import datetime, timedelta, timezone
 
 from app.digest import pipeline as P
-from app.digest import pipeline_business as B
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
 
@@ -112,55 +111,38 @@ def test_dedupe_clusters_ignores_singletons():
     assert dropped == 0 and len(kept) == 2
 
 
-# --- business two-tier selection (_select) ----------------------------------
-def _bitem(score, source, cat):
-    return {"llm_score": score, "source": source, "category": cat}
+# --- merged source list ------------------------------------------------------
+def test_load_sources_merges_both_files_and_dedupes_by_name():
+    """One digest, two source files. The labs appear in BOTH, so a shared name must be
+    fetched once — a duplicate entry would double-fetch that feed every run."""
+    cfg = P._load_sources()
+    names = [e["name"] for e in cfg["rss"]] + [e["name"] for e in cfg["scrape"]]
+    assert len(names) == len(set(names)), "duplicate source names across the merged files"
+    # sources.yaml contributes arXiv/HN; sources_business.yaml contributes the trade press.
+    assert cfg["hn"] is True
+    assert "cs.AI" in cfg["arxiv"]
+    assert any("TechCrunch" in n for n in names)
+    assert any("Anthropic" in n for n in names)
 
 
-def test_select_strong_always_weak_pads_when_scarce():
-    # 3 strong (< MIN_STRONG=5) -> weak is allowed to pad toward TOP_N.
-    strong = [_bitem(90, f"S{i}", f"Cat{i}") for i in range(3)]
-    weak = [_bitem(72, f"W{i}", f"WCat{i}") for i in range(2)]
-    chosen = B._select(strong, weak)
-    assert len(chosen) == 5
-    for s in strong:
-        assert s in chosen
-    for w in weak:
-        assert w in chosen
+# --- brief validation (ported from the business edition) ---------------------
+def test_voice_violations_flags_banned_phrasing_and_second_person():
+    issues = P._voice_violations("You should consider how this game-changer works. " + "x " * 70)
+    assert "second-person" in issues
+    assert "phrase:you should" in issues
+    assert "phrase:game-changer" in issues
 
 
-def test_select_enough_strong_excludes_weak():
-    # 5 strong (== MIN_STRONG) -> weak must NOT pad.
-    strong = [_bitem(90, f"S{i}", f"Cat{i}") for i in range(5)]
-    weak = [_bitem(72, f"W{i}", f"WCat{i}") for i in range(2)]
-    chosen = B._select(strong, weak)
-    assert len(chosen) == 5
-    for w in weak:
-        assert w not in chosen
+def test_voice_violations_clean_brief_passes():
+    text = " ".join(["word"] * 75)
+    assert P._voice_violations(text) == []
 
 
-def test_select_source_cap_hard_for_weak_padding():
-    # 1 strong, 5 weak all from the same source -> weak source cap stays HARD at 3.
-    strong = [_bitem(90, "SrcA", "Cat0")]
-    weak = [_bitem(72, "SrcB", f"WCat{i}") for i in range(5)]
-    chosen = B._select(strong, weak)
-    assert len(chosen) == 4                                # 1 strong + 3 capped weak
-    assert sum(1 for it in chosen if it["source"] == "SrcB") == 3
+def test_grounding_flags_numbers_absent_from_source():
+    src = "a" * 200 + " the model reached 12 percent on the benchmark"
+    assert "number:47" in P._grounding_issues("It hit 47 percent.", src)
 
 
-def test_select_source_cap_relaxes_for_strong():
-    # 5 strong all from one source -> cap relaxes so strong content isn't discarded.
-    strong = [_bitem(90, "SrcA", f"Cat{i}") for i in range(5)]
-    chosen = B._select(strong, [])
-    assert len(chosen) == 5
-    assert all(it in chosen for it in strong)
-
-
-# --- business _brank_score (additive, like tech) ----------------------------
-def test_brank_score_additive():
-    it = _bitem(70, "Nobody", "Launch")
-    it["published"] = None
-    assert B._brank_score(it, NOW) == 70                   # no weight match, no recency
-    it2 = _bitem(70, "Stratechery", "Analysis")
-    it2["published"] = None
-    assert B._brank_score(it2, NOW) == 82                  # Stratechery weight +12
+def test_grounding_skips_when_source_too_thin_to_verify():
+    """Better to let a brief through than to flag every specific against a stub of text."""
+    assert P._grounding_issues("It hit 47 percent.", "short") == []

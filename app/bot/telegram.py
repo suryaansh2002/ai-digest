@@ -64,9 +64,10 @@ async def send(
     payload: dict = {
         "chat_id": target,
         "text": text,
-        "parse_mode": parse_mode,
         "disable_web_page_preview": True,
     }
+    if parse_mode:   # falsy => send as plain text (alerts interpolate raw '<' from errors)
+        payload["parse_mode"] = parse_mode
     if reply_markup is not None:
         payload["reply_markup"] = reply_markup
     try:
@@ -221,73 +222,64 @@ def _owner_chat_id() -> int | None:
         return None
 
 
-def deepread_kb(edition: str, date: str | None, n_items: int) -> dict | None:
+def deepread_kb(date: str | None, n_items: int) -> dict | None:
     """Inline deep-read row for a digest: one button per item labelled '🔎 N', callback
-    `read:<edition>:<date>:<idx>`. None if we lack a date or a count."""
+    `read:<date>:<idx>`. None if we lack a date or a count."""
     if not date or n_items <= 0:
         return None
-    btns = [{"text": f"🔎 {i}", "callback_data": f"read:{edition}:{date}:{i}"}
+    btns = [{"text": f"🔎 {i}", "callback_data": f"read:{date}:{i}"}
             for i in range(1, n_items + 1)]
     rows = [btns[i:i + 5] for i in range(0, len(btns), 5)]
     return {"inline_keyboard": rows}
 
 
-async def deliver_daily(edition: str, markdown: str, *, date: str | None = None,
-                        n_items: int = 0) -> int:
+async def deliver_daily(markdown: str, *, date: str | None = None, n_items: int = 0) -> int:
     """Deliver the daily digest to the owner with the 🔎 deep-read keyboard. Returns 1 on a
     confirmed send and 0 otherwise — the pipeline's deliver-then-mark-sent guard depends on
     this being a REAL delivery count, so never return an optimistic 1."""
     owner = _owner_chat_id()
     if owner is None:
-        log.warning("deliver_daily[%s]: TELEGRAM_CHAT_ID unset — nothing delivered", edition)
+        log.warning("deliver_daily: TELEGRAM_CHAT_ID unset — nothing delivered")
         return 0
-    kb = deepread_kb(edition, date, n_items)
-    ok = await send_long(markdown, chat_id=owner, reply_markup=kb)
-    log.info("deliver_daily[%s]: delivered=%d", edition, int(ok))
+    ok = await send_long(markdown, chat_id=owner, reply_markup=deepread_kb(date, n_items))
+    log.info("deliver_daily: delivered=%d", int(ok))
     return int(ok)
 
 
 async def _handle_deepread(chat_id: int, data: str) -> None:
-    """🔎 Deep-read button: `read:<edition>:<date>:<idx>` → edition-aware deep-read of that item."""
+    """🔎 Deep-read button: `read:<date>:<idx>` → deep-read of that item. Also accepts the old
+    4-part `read:<edition>:<date>:<idx>` so buttons sent before the editions merged still work."""
     from app.digest.pipeline import deepread_digest_item
     parts = data.split(":")
-    if len(parts) != 4:
+    if len(parts) == 4:          # legacy: read:<edition>:<date>:<idx>
+        _, _, date, idx = parts
+    elif len(parts) == 3:
+        _, date, idx = parts
+    else:
         return
-    _, edition, date, idx = parts
     try:
         n = int(idx)
     except ValueError:
         return
     await send("<i>Reading the article…</i>", chat_id=chat_id)
-    await send_long(await deepread_digest_item(edition, date, n, user=chat_id), chat_id=chat_id)
+    await send_long(await deepread_digest_item(date, n, user=chat_id), chat_id=chat_id)
 
 
-async def _latest_digest_ref():
-    """(edition, date) of the most-recent digest across both editions; business wins same-day
-    ties. Used by typed `/summarise N`, which has no button to carry the edition."""
-    from app.db import digests, digests_business
-    cands = []
-    for edition, coll in (("tech", digests), ("business", digests_business)):
-        d = await coll.find_one({}, sort=[("date", -1)])
-        if d:
-            cands.append((edition, d))
-    if not cands:
-        return None
-    edition, d = max(cands, key=lambda x: (x[1]["_id"], 1 if x[0] == "business" else 0))
-    return edition, d["_id"]
+async def _latest_digest_date() -> str | None:
+    """Date of the most-recent digest. Used by typed `/summarise N`, which carries no date."""
+    from app.db import digests
+    d = await digests.find_one({}, sort=[("date", -1)])
+    return d["_id"] if d else None
 
 
-async def _send_digests_for(chat_id: int, date: str, *, label: str) -> None:
-    """Send every edition's digest for `date`, each with its own deep-read keyboard."""
-    from app.db import digests, digests_business
-    sent_any = False
-    for edition, coll in (("tech", digests), ("business", digests_business)):
-        doc = await coll.find_one({"_id": date})
-        if doc and doc.get("markdown"):
-            kb = deepread_kb(edition, date, len(doc.get("article_ids", [])))
-            await send_long(doc["markdown"], chat_id=chat_id, reply_markup=kb)
-            sent_any = True
-    if not sent_any:
+async def _send_digest_for(chat_id: int, date: str, *, label: str) -> None:
+    """Send the digest for `date` with its deep-read keyboard."""
+    from app.db import digests
+    doc = await digests.find_one({"_id": date})
+    if doc and doc.get("markdown"):
+        kb = deepread_kb(date, len(doc.get("article_ids", [])))
+        await send_long(doc["markdown"], chat_id=chat_id, reply_markup=kb)
+    else:
         await send(f"<i>No digest {label}.</i>", chat_id=chat_id)
 
 
@@ -352,18 +344,18 @@ async def handle_update(update: dict) -> dict:
     cmd = _strip_command(text)
 
     if cmd in ("/today", "/start"):
-        await _send_digests_for(sender_id, local_today().isoformat(), label="yet today")
+        await _send_digest_for(sender_id, local_today().isoformat(), label="yet today")
     elif cmd == "/yesterday":
         iso = (local_today() - timedelta(days=1)).isoformat()
-        await _send_digests_for(sender_id, iso, label="for yesterday")
+        await _send_digest_for(sender_id, iso, label="for yesterday")
     elif cmd in ("/summarise", "/summarize"):
         n = _parse_int_arg(text, default=1)
-        ref = await _latest_digest_ref()
-        if not ref:
+        date = await _latest_digest_date()
+        if not date:
             await send("<i>No digest available yet.</i>", chat_id=sender_id)
         else:
             await send("<i>Reading the article…</i>", chat_id=sender_id)
-            result = await deepread_digest_item(ref[0], ref[1], n, user=sender_id)
+            result = await deepread_digest_item(date, n, user=sender_id)
             await send_long(result, chat_id=sender_id)
     elif cmd in ("/summariseurl", "/summarizeurl"):
         url = _command_args(text)

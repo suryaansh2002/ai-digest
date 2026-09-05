@@ -9,10 +9,10 @@ articles = db["articles"]
 digests = db["digests"]
 llm_usage = db["llm_usage"]
 
-# "AI for Professionals" edition — separate collections so its dedup/state is
-# fully independent of the deep-tech pipeline.
+# Legacy: the "AI for Professionals" edition had its own collections until the two dailies
+# merged (2026-09-05). Nothing writes these any more — `articles_business` is still READ by
+# /ask and search so months of already-scored items stay answerable.
 articles_business = db["articles_business"]
-digests_business = db["digests_business"]
 
 # Per-(edition, date) run locks (idempotency: stop overlapping scheduled + manual
 # runs from double-broadcasting) and per-source zero-streak tracking (dead-feed
@@ -42,8 +42,5 @@ async def init_indexes() -> None:
     await digests.create_index("date")
     await llm_usage.create_index("ts")
     await llm_usage.create_index("task")
-    await articles_business.create_index("fetched_at")
-    await articles_business.create_index([("score", -1), ("fetched_at", -1)])
-    await digests_business.create_index("date")
     await messages.create_index([("chat_id", 1), ("ts", 1)])
     await deepreads.create_index("created_at", expireAfterSeconds=DEEPREAD_TTL_DAYS * 86400)

@@ -14,11 +14,11 @@ product (paid accounts, two editions, a weekly PDF, billing, a dashboard); that 
 ## How it works
 
 ```
-sources.yaml ──► gather (RSS / arXiv / scrape / Reddit / HN)
+sources.yaml + sources_business.yaml ──► gather (RSS / arXiv / scrape / Reddit / HN)
                    │
                    ├─► dedupe against DB (sent-based)   ──► insert new articles
                    ├─► per-source recency filter
-                   ├─► rank: batched LLM scoring @ temp 0  (batches of ~40)
+                   ├─► rank: batched LLM scoring @ temp 0  (batches of 20)
                    ├─► source penalty + weight + recency boost
                    ├─► duplicate clustering (top candidates)
                    ├─► two-tier select + per-source diversity cap
@@ -29,10 +29,11 @@ sources.yaml ──► gather (RSS / arXiv / scrape / Reddit / HN)
 **Deliver, then mark sent** — never the other way round. Dedup is sent-based, so marking before a
 failed delivery would lose those items forever.
 
-Two editions still run as separate pipelines: **Deep Tech** (`app/digest/pipeline.py`,
-`config/sources.yaml`) and **AI for Professionals** (`app/digest/pipeline_business.py`,
-`config/sources_business.yaml`). Merging them into one prioritised daily is the next planned
-change — see [Known gaps](CLAUDE.md#known-gaps--todo).
+**One digest, two source files.** `config/sources.yaml` (research/deep-tech) and
+`config/sources_business.yaml` (product, industry, analysis) are unioned into a single pool —
+deduped by source name, since the labs appear in both — and everything is scored on ONE scale:
+*how much does this change what I should build, how I should build it, or how I should think
+about where this is heading?* A paper and a product launch compete directly.
 
 ---
 
@@ -140,15 +141,18 @@ out of 7.
 
 ## Scoring & prioritization
 
-The biggest quality lever is the `INTERESTS` rubric in each pipeline — it tells the model what to
-upweight and (aggressively) downweight. On top of that:
+The biggest quality lever is the `INTERESTS` rubric and `_SCORE_RUBRIC` in
+[`app/digest/pipeline.py`](app/digest/pipeline.py) — one scale, anchored on what changes what you
+would build. On top of that:
 
-1. **Relevance (0–100), batched** at ~40 items per call, temperature 0. One giant call made the
-   model saturate at 100; batching restores discrimination. Low-substance content (listicles,
+1. **Relevance (0–100), batched** at 20 items per call, temperature 0. One giant call made the
+   model saturate at 100; batching restores discrimination (and 40-item batches made the current
+   model fail JSON validation on a whole batch). Low-substance content (listicles,
    tutorials, prompt tips, hype) is hard-capped at 30.
 2. **Source quality penalty**, subtracted *before* the bar (Medium −30 → padding-only).
 3. **Two-tier quality bar.** Strong items (≥ `strong_score × 10`) always qualify; weak items only
-   pad toward `top_n` when fewer than `min_strong` strong ones exist.
+   pad toward `top_n` when fewer than `min_strong` strong ones exist. `min_strong` is **0**, so
+   weak items never pad: `top_n` is a ceiling, not a quota, and a quiet day ships fewer.
 4. **Ordering score** = relevance + source weight + recency boost.
 5. **Duplicate clustering** over the top candidates — a launch plus its commentary counts once,
    keeping the strongest representative.
@@ -161,7 +165,7 @@ Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback
 | Symptom | Knob |
 |---|---|
 | Too noisy | raise `min_score` / `strong_score` |
-| Too sparse | lower `strong_score` or `min_strong`, or widen `lookback_hours` |
+| Too sparse | lower `strong_score`, raise `min_strong` above 0 to allow padding, or widen `lookback_hours` |
 | A source class never appears | give it a wider window in `lookback_overrides` |
 | One source dominates | lower `max_per_source_digest` |
 | A source consistently over/under-rated | adjust `source_weights` / `source_quality_penalties` |
@@ -173,8 +177,9 @@ Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback
 
 | Collection | Holds |
 |---|---|
-| `articles` / `articles_business` | every fetched item: `_id` (URL hash), title, url, source, `published`, `fetched_at`, `score` (0–10), `llm_score` (0–100), `rank_score`, `brief`, `category`, `sent` |
-| `digests` / `digests_business` | one doc per date: `_id` = ISO date, rendered `markdown`, `article_ids`, `stats` |
+| `articles` | every fetched item: `_id` (URL hash), title, url, source, `published`, `fetched_at`, `score` (0–10), `llm_score` (0–100), `rank_score`, `brief`, `category`, `sent` |
+| `digests` | one doc per date: `_id` = ISO date, rendered `markdown`, `article_ids`, `stats` |
+| `articles_business` | legacy, read-only: the old business edition's archive, still searched by `/ask` |
 | `llm_usage` | one doc per Groq call: task, model, tokens, estimated cost |
 | `runs` | per-`(edition, date)` run locks — stops overlapping scheduled + manual runs double-sending |
 | `source_health` | per-source zero-streaks, for dead-feed alerting |
@@ -182,14 +187,15 @@ Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback
 | `deepreads` | deep-read cache, 14-day TTL |
 | `apscheduler_jobs` | the cron jobstore (empty while `scheduler_enabled` is false) |
 
-`accounts`, `payments`, `app_settings`, `bot_state`, `reports` and `users` still exist in Mongo
-from the product era. The code that wrote them was deleted; **the data was deliberately kept.**
+`accounts`, `payments`, `app_settings`, `bot_state`, `reports`, `users` and `digests_business`
+still exist in Mongo from the product era. The code that wrote them was deleted; **the data was
+deliberately kept.**
 
 ---
 
 ## Cost
 
-A digest is ~4–6 Groq calls. On the free tier the real cost is **$0**; the notional paid-tier
+A digest is ~20 Groq calls (scoring in batches of 20, dedup, then summarize in chunks of 3). On the free tier the real cost is **$0**; the notional paid-tier
 figures (from `GROQ_PRICING` in `app/digest/pipeline.py`) are ≈ **$0.012–0.018 per digest**, or
 about **$0.40/month** for a daily. Deep-read and `/ask` use the reasoning model and add a little
 when used. Live numbers: `GET /usage?days=30`.
@@ -219,8 +225,7 @@ app/
   db.py                      Mongo collections + indexes
   scheduler.py               APScheduler cron (Mongo jobstore), gated by scheduler_enabled
   digest/
-    pipeline.py              Deep Tech edition + all on-demand bot commands
-    pipeline_business.py     AI for Professionals edition
+    pipeline.py              the whole digest + all on-demand bot commands
     sources.py               RSS / scrape / arXiv / Reddit / HN fetchers
   bot/telegram.py            send helpers, deliver_daily, webhook dispatch, deep-read buttons
 todo_bot/                    co-hosted voice to-do bot, mounted at /todo

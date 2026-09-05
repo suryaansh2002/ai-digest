@@ -88,8 +88,7 @@ async def lifespan(app: FastAPI):
     await set_my_commands()
     if settings.scheduler_enabled:
         scheduler.start()
-        log.info("[startup] scheduler running; tech %s; business %s",
-                 _next_run_iso("daily_digest"), _next_run_iso("daily_digest_business"))
+        log.info("[startup] scheduler running; next digest %s", _next_run_iso())
     else:
         # Cron is off across the whole process (config/config.yaml: scheduler_enabled).
         # The scheduler object still exists (so /health and _next_run_iso keep working,

@@ -46,21 +46,51 @@ MIN_SCORE_COVERAGE = 0.5        # below this fraction of items scored -> abort (
 RUN_LOCK_LEASE_SECONDS = 1800   # a run holds its (edition, date) lock this long
 DEAD_FEED_DAYS = 3              # alert when a source returns 0 items this many runs running
 
-INTERESTS = """- LLM research: model releases, training methods, scaling laws, RLHF/DPO/GRPO, evaluation, mechanistic interpretability
-- Applied AI engineering: agent frameworks, RAG, inference optimization, serving infrastructure, tooling
-- AI safety and alignment research
-- Notable open-source releases — especially those with code, benchmarks, or reproducible results
-- Major lab moves from OpenAI, Anthropic, Google DeepMind, Meta, Mistral, xAI, DeepSeek
+INTERESTS = """You are curating for ONE reader: an engineer building AI products. What matters is
+whether an item changes what they should BUILD, how they should build it, or how they should think
+about where this is heading.
 
-DOWNWEIGHT: VC/funding announcements, hype takes, celebrity AI opinions,
-basic tutorials, listicles, low-substance blog posts, generic productivity AI content."""
+- Model & capability releases — what is newly possible, and what it lets you actually build
+- Research that bears on an engineering choice: training methods, inference/serving, evaluation,
+  agents, retrieval, interpretability — especially with reproducible results or real numbers
+- Applied AI engineering: agent frameworks, RAG, inference optimization, serving infra, tooling, evals
+- Notable open-source releases, especially with code, weights, or benchmarks
+- Strategic moves by the labs (OpenAI, Anthropic, Google DeepMind, Meta, Mistral, xAI, DeepSeek,
+  Nvidia) that change the competitive board, pricing, or availability
+- Policy, regulation and safety work that actually constrains or changes what can be shipped
+- Sharp analysis that reframes a live debate about where AI is going
 
-SOURCES_FILE = CONFIG_DIR / "sources.yaml"
+DOWNWEIGHT: prompt-tip listicles, hype and clickbait, celebrity or pundit takes, funding news with
+no strategic consequence, beginner tutorials, tool-comparison spam, generic productivity content,
+and stories already covered to death."""
+
+# Both source lists feed the one digest. They overlap (the labs appear in both), so rss/scrape
+# entries are deduped by name — otherwise a shared source would be fetched twice.
+SOURCES_FILES = (CONFIG_DIR / "sources.yaml", CONFIG_DIR / "sources_business.yaml")
 
 
 def _load_sources() -> dict:
-    with open(SOURCES_FILE, "r") as f:
-        return yaml.safe_load(f) or {}
+    """Union of every configured source across SOURCES_FILES."""
+    merged: dict = {"rss": [], "scrape": [], "arxiv": [], "medium_tags": [], "hn": False}
+    seen_names: set[str] = set()
+    for path in SOURCES_FILES:
+        if not path.exists():
+            log.warning("sources file missing: %s", path)
+            continue
+        with open(path, "r") as f:
+            cfg = yaml.safe_load(f) or {}
+        for key in ("rss", "scrape"):
+            for entry in cfg.get(key) or []:
+                name = entry.get("name")
+                if name and name not in seen_names:
+                    seen_names.add(name)
+                    merged[key].append(entry)
+        for key in ("arxiv", "medium_tags"):
+            for value in cfg.get(key) or []:
+                if value not in merged[key]:
+                    merged[key].append(value)
+        merged["hn"] = merged["hn"] or bool(cfg.get("hn"))
+    return merged
 
 
 # --- Groq call wrapper: usage logging + cost estimate + reasoning model -------
@@ -69,11 +99,9 @@ def _load_sources() -> dict:
 # published rates: https://groq.com/pricing. Free tier bills $0, so these are
 # notional figures for tracking what the workload *would* cost.
 GROQ_PRICING: dict[str, tuple[float, float]] = {
-    "llama-3.3-70b-versatile": (0.59, 0.79),
-    "llama-3.1-8b-instant": (0.05, 0.08),
-    "deepseek-r1-distill-llama-70b": (0.75, 0.99),
     "openai/gpt-oss-120b": (0.15, 0.60),
     "openai/gpt-oss-20b": (0.10, 0.40),
+    "qwen/qwen3.8-27b": (0.29, 0.59),
 }
 _DEFAULT_PRICE = (0.60, 0.80)
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
@@ -137,6 +165,24 @@ async def _completion_with_retry(client: AsyncGroq, kwargs: dict, *, task: str):
             await asyncio.sleep(sleep_s)
 
 
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
+
+
+def _extract_json(text: str) -> str:
+    """Best-effort: return the JSON object inside `text` (it may be fenced or wrapped in prose).
+    Falls back to the outermost {...} span, then to the raw text so callers still see a parse
+    error rather than a silent empty result."""
+    if not text:
+        return text
+    m = _JSON_FENCE_RE.search(text)
+    if m:
+        text = m.group(1).strip()
+    if text.startswith("{"):
+        return text
+    i, j = text.find("{"), text.rfind("}")
+    return text[i:j + 1] if 0 <= i < j else text
+
+
 async def _chat(
     messages: list[dict],
     *,
@@ -159,6 +205,21 @@ async def _chat(
     try:
         resp = await _completion_with_retry(client, kwargs, task=task)
     except Exception as e:
+        # Groq's strict JSON mode rejects the WHOLE response with json_validate_failed (and an
+        # empty failed_generation) when the model runs out of output budget mid-object. The model
+        # usually still writes valid JSON without the strict wrapper, so drop response_format and
+        # try once more rather than losing every item in the call. _extract_json handles fences.
+        if response_format and "json_validate_failed" in str(e):
+            log.warning("json mode rejected for %s (%s); retrying without response_format", task, e)
+            retry_kwargs = {k: v for k, v in kwargs.items() if k != "response_format"}
+            try:
+                resp = await _completion_with_retry(client, retry_kwargs, task=task)
+                await _record_usage(task, primary, getattr(resp, "usage", None), user=user)
+                content = resp.choices[0].message.content or ""
+                return _extract_json(_THINK_RE.sub("", content).strip())
+            except Exception as e2:
+                log.warning("json-mode fallback also failed for %s: %s", task, e2)
+                raise
         if primary != settings.groq_model:
             log.warning(
                 "model %s failed for %s (%s); falling back to %s",
@@ -194,7 +255,7 @@ async def _fetch_with_timeout(coro, label: str, errored: set | None = None) -> l
         return []
 
 
-def _tech_source_names(cfg: dict) -> list[str]:
+def _source_names(cfg: dict) -> list[str]:
     """The source names gather_all is expected to produce — used for dead-feed
     detection (a configured source that returns 0 items won't appear in results)."""
     names = [e["name"] for e in cfg.get("rss") or []]
@@ -260,7 +321,7 @@ async def dedupe_against_db(items: list[dict]) -> list[dict]:
     return [it for it in items if it["_id"] not in sent]
 
 
-# --- run lock / alerting / dead-feed tracking (shared by both editions) -------
+# --- run lock / alerting / dead-feed tracking -------------------------------
 async def _acquire_run_lock(key: str) -> bool:
     """Atomically take a per-(edition, date) lease so overlapping scheduled +
     manual runs can't double-broadcast. Returns False if another run holds it.
@@ -291,9 +352,13 @@ async def _release_run_lock(key: str) -> None:
 
 
 async def _alert_admin(text: str) -> None:
-    """Best-effort anomaly alert to the admin chat. Never raises."""
+    """Best-effort anomaly alert to the admin chat. Never raises.
+
+    Sends as PLAIN TEXT, not HTML. Alert bodies interpolate error strings that routinely contain
+    '<' (e.g. "only 0/295 items scored (0% < 50%)"), and Telegram rejected the whole message with
+    "can't parse entities" — so the alert about a broken run was itself silently lost."""
     try:
-        await telegram.send(text, chat_id=settings.telegram_chat_id)
+        await telegram.send(text, chat_id=settings.telegram_chat_id, parse_mode="")
     except Exception as e:
         log.warning("admin alert failed: %s", e)
 
@@ -435,20 +500,37 @@ def _cap_fill(
     return chosen, leftover, counts
 
 
-RANK_BATCH = 40          # items per scoring call — small enough to score finely
+RANK_BATCH = 20          # items per scoring call. 40 made gpt-oss-20b fail JSON
+                         # validation on a whole batch; 20 scores finely and holds.
 DEDUP_CANDIDATES = 30    # only the top-scored items are checked for duplicates
 
 _SCORE_RUBRIC = (
-    "You are scoring AI/ML news items for inclusion in a personal daily digest.\n"
-    "Score each item 0-100 for relevance against the interests below. Use the FULL range and "
-    "spread scores out — do NOT cluster many items at 100 or round numbers; differentiate them. "
-    "Judge on substance, not how verbose the title is — a major model release or lab announcement "
-    "with a terse title still rates highly if it matters. Reserve 85-100 for genuinely "
-    "substantive items (real research with results, model/tool releases, notable lab moves).\n"
-    "HARD CAP at 30 (no matter how polished the writing) for low-substance content: listicles and "
-    "'N ways / N tips / N prompts' posts, how-to tutorials and beginner guides, prompt-engineering "
-    "tips, opinion/hype/'the first AI that...' clickbait, productivity/marketing/career content, "
-    "tool comparisons, and personal musings without new technical results. Be ruthless here.\n\n"
+    "You are scoring AI/ML news items for a personal daily digest read by ONE person: an "
+    "engineer building AI products.\n\n"
+    "Score each item 0-100 by ONE question: how much does this change what this reader should "
+    "BUILD, how they should build it, or how they should think about where AI is heading? Judge "
+    "consequence and importance — NOT mere topical relevance. Being about AI is not enough. Use "
+    "the FULL range and spread scores out; do NOT cluster many items at 100 or at round "
+    "numbers.\n\n"
+    "Research and product news compete on the SAME scale. A paper and a launch are judged by the "
+    "same question, so do not privilege either kind of source — judge each by what it changes. "
+    "Judge on substance, not how verbose the title is: a major release with a terse title still "
+    "rates highly if it matters.\n\n"
+    "HARD CAP at 30 (however polished the writing): 'N tips/prompts/tools' listicles, beginner "
+    "tutorials and explainers of long-known concepts, prompt-engineering tips, hype and 'the "
+    "first AI that...' clickbait, celebrity or pundit hot takes, marketing/career/SEO content, "
+    "tool-comparison spam, and personal musings with no new result. Be ruthless here.\n\n"
+    "Calibration examples (guides, not exact targets):\n"
+    "- A frontier lab ships a model or agent capability that changes what products can do -> ~90\n"
+    "- A result that changes a real engineering choice (training, inference, serving, evaluation), "
+    "with reproducible numbers -> ~85\n"
+    "- A major open-source release with code, weights, or benchmarks -> ~80\n"
+    "- A strategic move that redraws the competitive board (M&A, pricing, availability, a pivot) -> ~75\n"
+    "- Analysis that genuinely reframes a live debate -> ~70\n"
+    "- A deployment write-up with concrete outcomes and real numbers -> ~65\n"
+    "- An incremental feature tweak, or a story already covered to death this week -> ~45\n"
+    "- A dense paper with no bearing on anything this reader would build -> ~40\n"
+    "- A '10 ChatGPT prompts to 10x your productivity' listicle -> ~20\n\n"
 )
 
 
@@ -590,47 +672,58 @@ async def _fetch_article_bodies(items: list[dict]) -> dict[int, str]:
     return {i: b for i, b in res if len(b) >= 400}
 
 
-async def summarize(items: list[dict]) -> list[dict]:
-    if not items:
-        return []
+# Items per summarize call. Small on purpose: one call covering all 10 items exhausts the
+# model's output budget and Groq rejects the whole response with json_validate_failed (an
+# empty failed_generation), losing EVERY brief at once. Small chunks run concurrently, and a
+# chunk that fails costs only its own items.
+SUMMARIZE_CHUNK = 3
 
-    bodies = await _fetch_article_bodies(items)
-    listing_lines = []
-    for i, it in enumerate(items):
-        title = (it.get("title") or "").strip()
-        # Prefer the full article body; fall back to the RSS excerpt.
-        src = (bodies.get(i) or it.get("summary") or "").replace("\n", " ").strip()
-        listing_lines.append(f"[{i}] ({it['source']}) {title}\n    text: {src[:1800]}")
-    listing = "\n".join(listing_lines)
+_SUMMARIZE_PROMPT = (
+    "Write a 4-sentence brief (70-95 words) for each AI/ML item, for an engineer building AI "
+    "products. Be substantive and specific — you have the article text, so use it.\n"
+    "Sentence 1: the concrete substance — lead with the specific result, number, method, "
+    "model, or claim (e.g. '34% fewer KV-cache reads', 'a 4B MoE that runs on 16GB').\n"
+    "Sentence 2: how it works or what's genuinely new — the mechanism, approach, or design.\n"
+    "Sentence 3: the scale, benchmark, or concrete result that backs it up.\n"
+    "Sentence 4: the so-what for someone BUILDING with this — what it changes about what you "
+    "could build, how you'd build it, or where things are heading.\n"
+    "Write all four sentences fully; a 2-sentence brief is too thin and fails.\n"
+    "Also classify each item into exactly ONE category:\n"
+    "  Research  — papers, studies, empirical findings\n"
+    "  Release   — model / dataset / product / tool releases\n"
+    "  Safety    — alignment, interpretability, evals, AI safety\n"
+    "  Tooling   — libraries, frameworks, inference/serving infra, eng tooling\n"
+    "  Industry  — funding, M&A, lab strategy, adoption, policy, regulation\n"
+    "  Analysis  — argument or synthesis that reframes how to think about something\n\n"
+    "RULES:\n"
+    "- Be specific and factual; pull real details from the text. No vague filler.\n"
+    "- BANNED phrasing: 'This matters to...', 'is notable for...', 'interests researchers', "
+    "'demonstrates the potential of', 'highlights the importance of'. Write like a sharp "
+    "colleague, not a press release.\n"
+    "- Don't restate the title. Don't hedge with 'could'/'may' unless genuinely uncertain.\n"
+    "- If the text is thin, say what's known plainly rather than padding.\n\n"
+)
 
-    prompt = (
-        "Write a 4-sentence brief (70-95 words) for each AI/ML item, for a technical reader. "
-        "Be substantive and specific — you have the full article text, so use it.\n"
-        "Sentence 1: the concrete substance — lead with the specific result, number, method, "
-        "model, or claim (e.g. '34% fewer KV-cache reads', 'a 4B MoE that runs on 16GB').\n"
-        "Sentence 2: how it works or what's genuinely new — the mechanism, approach, or design.\n"
-        "Sentence 3: the scale, benchmark, or concrete result that backs it up.\n"
-        "Sentence 4: the so-what — the concrete implication or why it's notable to a researcher/engineer.\n"
-        "Write all four sentences fully; a 2-sentence brief is too thin and fails.\n"
-        "Also classify each item into exactly ONE category:\n"
-        "  Research  — papers, studies, empirical findings\n"
-        "  Release   — model / dataset / product / tool releases\n"
-        "  Safety    — alignment, interpretability, evals, AI safety\n"
-        "  Tooling   — libraries, frameworks, inference/serving infra, eng tooling\n"
-        "  Industry  — funding, business, lab moves, adoption, policy\n\n"
-        "RULES:\n"
-        "- Be specific and factual; pull real details from the excerpt. No vague filler.\n"
-        "- BANNED phrasing: 'This matters to...', 'is notable for...', 'interests "
-        "researchers', 'demonstrates the potential of', 'highlights the importance of'. "
-        "Write like a sharp colleague, not a press release.\n"
-        "- Don't restate the title. Don't hedge with 'could'/'may' unless genuinely uncertain.\n"
-        "- If the excerpt is thin, say what's known plainly rather than padding.\n\n"
-        f"ITEMS:\n{listing}\n\n"
-        'Respond as JSON: {"summaries": [{"i": 0, "text": "...", "category": "Research"}, ...]} '
-        "with an entry for every item."
+
+async def _summarize_chunk(chunk: list[tuple[int, dict]]) -> dict[int, tuple[str, str]]:
+    """Summarize a few items in one call, returning {original index: (brief, category)}.
+
+    Items are numbered 0..n-1 LOCALLY in the prompt and mapped back through `chunk`. Numbering
+    them by their global index instead looked tidier but the model returned local numbers anyway,
+    so every brief landed on the wrong item or was dropped. If the model omits `i` entirely we
+    fall back to response order, which is right far more often than it is wrong.
+    """
+    listing = "\n".join(
+        f"[{k}] ({it['source']}) {(it.get('title') or '').strip()}\n"
+        f"    text: {(it.get('_src_text') or '')[:1800]}"
+        for k, (_, it) in enumerate(chunk)
     )
-
-    valid_cats = {"Research", "Release", "Safety", "Tooling", "Industry"}
+    prompt = (
+        _SUMMARIZE_PROMPT
+        + f"ITEMS:\n{listing}\n\n"
+        + 'Respond as JSON: {"summaries": [{"i": 0, "text": "...", "category": "Research"}, ...]} '
+        "with one entry per item, where i is the item's number in square brackets."
+    )
     try:
         raw = await _chat(
             [{"role": "user", "content": prompt}],
@@ -639,16 +732,167 @@ async def summarize(items: list[dict]) -> list[dict]:
             temperature=0.3,
         )
         data = json.loads(raw or "{}")
-        briefs = {int(s["i"]): s.get("text", "") for s in data.get("summaries", [])}
-        cats = {int(s["i"]): s.get("category", "") for s in data.get("summaries", [])}
+        out: dict[int, tuple[str, str]] = {}
+        for pos, entry in enumerate(data.get("summaries", [])):
+            try:
+                local = int(entry.get("i", pos))
+            except (TypeError, ValueError):
+                local = pos
+            if not 0 <= local < len(chunk):
+                local = pos
+            if 0 <= local < len(chunk):
+                out[chunk[local][0]] = (entry.get("text", ""), entry.get("category", ""))
+        return out
     except Exception as e:
-        log.warning("summarize() failed, leaving briefs empty: %s", e)
-        briefs, cats = {}, {}
+        log.warning("summarize chunk %s failed: %s", [i for i, _ in chunk], e)
+        return {}
+
+
+async def summarize(items: list[dict]) -> list[dict]:
+    if not items:
+        return []
+
+    bodies = await _fetch_article_bodies(items)
+    for i, it in enumerate(items):
+        # Prefer the full article body; fall back to the RSS excerpt. Kept on the item so
+        # _validate_and_fix can check the brief against its source. Not persisted — the
+        # article/digest writes list their fields explicitly.
+        it["_src_text"] = (bodies.get(i) or it.get("summary") or "").replace("\n", " ").strip()
+
+    indexed = list(enumerate(items))
+    chunks = [indexed[i:i + SUMMARIZE_CHUNK] for i in range(0, len(indexed), SUMMARIZE_CHUNK)]
+    results = await asyncio.gather(*[_summarize_chunk(c) for c in chunks])
+    merged: dict[int, tuple[str, str]] = {}
+    for r in results:
+        merged.update(r)
 
     for i, it in enumerate(items):
-        it["brief"] = briefs.get(i, "")
-        cat = (cats.get(i) or "").strip().capitalize()
-        it["category"] = cat if cat in valid_cats else ""
+        text, cat = merged.get(i, ("", ""))
+        it["brief"] = text or ""
+        cat = (cat or "").strip().capitalize()
+        it["category"] = cat if cat in VALID_CATEGORIES else ""
+    got = sum(1 for it in items if it.get("brief"))
+    log.info("summarize: %d/%d briefs across %d chunks", got, len(items), len(chunks))
+    return await _validate_and_fix(items)
+
+
+VALID_CATEGORIES = {"Research", "Release", "Safety", "Tooling", "Industry", "Analysis"}
+
+# --- brief validation: voice + grounding, with ONE targeted regeneration ------
+# The sharp models occasionally invent a specific (a number, a product name). These checks
+# catch that cheaply and deterministically before it reaches the digest.
+VALIDATE_BRIEFS = True
+
+_BANNED_PHRASES = [
+    "matters because", "you should", "consider how", "stay up to date",
+    "keep an eye", "explore how ai", "game-changer", "game changer",
+    "revolutionary", "groundbreaking", "unprecedented", "seismic",
+    "in today's fast-paced world",
+]
+_SECOND_PERSON = re.compile(r"\b(you|your|you're|yours|yourself)\b", re.I)
+_IMPERATIVE_START = re.compile(
+    r"^(evaluate|assess|consider|reflect|review|watch|explore|remember|think|"
+    r"leverage|adopt|prepare)\b", re.I)
+_NUM_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_PROPER_RE = re.compile(r"\b[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+){1,2}\b")
+
+
+def _voice_violations(text: str) -> list[str]:
+    issues = []
+    low = text.lower()
+    for b in _BANNED_PHRASES:
+        if b in low:
+            issues.append(f"phrase:{b}")
+    if _SECOND_PERSON.search(text):
+        issues.append("second-person")
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text.strip()) if x.strip()]
+    if sents and _IMPERATIVE_START.match(sents[-1]):
+        issues.append("imperative-closer")
+    wc = len(text.split())
+    if wc < 60 or wc > 100:
+        issues.append(f"wordcount:{wc}")
+    return issues
+
+
+def _grounding_issues(text: str, src: str) -> list[str]:
+    """Conservative: flag specific numbers / multi-word proper nouns in the brief that don't
+    appear in the source text. Skips entirely if the source is too thin to verify against."""
+    if not src or len(src) < 200:
+        return []
+    issues = []
+    src_nums = {n.replace(",", "").rstrip(".") for n in _NUM_RE.findall(src)}
+    for n in _NUM_RE.findall(text):
+        nn = n.replace(",", "").rstrip(".")
+        if len(nn.replace(".", "")) < 2:   # ignore tiny numbers to avoid noise
+            continue
+        if nn not in src_nums:
+            issues.append(f"number:{n}")
+    src_low = src.lower()
+    for phrase in _PROPER_RE.findall(text):
+        words = [w for w in phrase.split() if len(w) >= 4]
+        if words and not any(w.lower() in src_low for w in words):
+            issues.append(f"name:{phrase}")
+    return issues
+
+
+async def _regenerate_one(it: dict, reasons: list[str]) -> tuple[str, str]:
+    """Re-write ONE brief, telling the model exactly which checks the last draft failed."""
+    src = (it.get("_src_text") or "").strip()
+    prompt = (
+        "Rewrite the 4-sentence brief (70-95 words) for this AI/ML item, for an engineer "
+        "building AI products. Be specific and factual; use only details present in the text.\n"
+        "The previous draft failed these checks: " + "; ".join(reasons) + ".\n"
+        "BANNED phrasing: 'This matters to...', 'is notable for...', 'demonstrates the potential "
+        "of', 'highlights the importance of'. No second person. Don't close with an instruction.\n"
+        f"Classify it into exactly ONE of: {', '.join(sorted(VALID_CATEGORIES))}.\n\n"
+        f"({it['source']}) {it.get('title', '')}\n    text: {src[:1800]}\n\n"
+        'Respond as JSON: {"text": "...", "category": "..."}'
+    )
+    try:
+        raw = await _chat(
+            [{"role": "user", "content": prompt}],
+            task="summarize_repair",
+            response_format={"type": "json_object"},
+            temperature=0.3,
+        )
+        data = json.loads(raw or "{}")
+        return (data.get("text") or ""), (data.get("category") or "").strip().capitalize()
+    except Exception as e:
+        log.warning("brief regeneration failed: %s", e)
+        return "", ""
+
+
+async def _validate_and_fix(items: list[dict]) -> list[dict]:
+    """Flag briefs that break voice/format or grounding, attempt ONE regeneration each, and keep
+    whichever version has fewer issues. Never loops, never raises."""
+    if not VALIDATE_BRIEFS:
+        return items
+    to_fix = []
+    for it in items:
+        brief = (it.get("brief") or "").strip()
+        if not brief:
+            continue
+        issues = _voice_violations(brief) + _grounding_issues(brief, it.get("_src_text", ""))
+        if issues:
+            to_fix.append((it, issues))
+    if not to_fix:
+        return items
+
+    async def fix(it: dict, issues: list[str]) -> bool:
+        new_text, new_cat = await _regenerate_one(it, issues)
+        if not new_text:
+            return False
+        new_issues = _voice_violations(new_text) + _grounding_issues(new_text, it.get("_src_text", ""))
+        if len(new_issues) < len(issues):           # keep the better of the two
+            it["brief"] = new_text
+            if new_cat in VALID_CATEGORIES:
+                it["category"] = new_cat
+            return True
+        return False
+
+    results = await asyncio.gather(*[fix(it, iss) for it, iss in to_fix], return_exceptions=True)
+    improved = sum(1 for r in results if r is True)
+    log.info("brief validation: %d flagged, %d improved", len(to_fix), improved)
     return items
 
 
@@ -690,9 +934,9 @@ def _freshness(published) -> str:
 def render_md(items: list[dict], title_suffix: str = "") -> str:
     today = local_today().isoformat()
     if not items:
-        return f"<b>AI Digest for Deep Tech — {today}{title_suffix}</b>\n\n<i>Quiet morning.</i>"
+        return f"<b>AI Digest — {today}{title_suffix}</b>\n\n<i>Quiet morning.</i>"
 
-    out = [f"<b>AI Digest for Deep Tech — {today}{title_suffix}</b>", ""]
+    out = [f"<b>AI Digest — {today}{title_suffix}</b>", ""]
     for idx, it in enumerate(items, 1):
         title = (it.get("title") or "").strip() or it["url"]
         meta = []
@@ -716,7 +960,7 @@ def render_md(items: list[dict], title_suffix: str = "") -> str:
 async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     """preview=True is the safe admin-only mode: NO DB writes, recency anchored
     in-memory, and the digest is sent ONLY to the admin chat with a TEST header
-    (mirrors the business edition's preview). Used to test without broadcasting.
+    Used to test without delivering for real.
     Wrapped by run_pipeline(), which adds the run lock + abort handling."""
     errored: set[str] = set()
     raw_items = await gather_all(errored=errored)
@@ -727,7 +971,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
         alerts: list[str] = []
         if not raw_items:
             alerts.append("0 items gathered (all sources failed?)")
-        dead = await _check_source_health("tech", _tech_source_names(_load_sources()), present, errored)
+        dead = await _check_source_health("digest", _source_names(_load_sources()), present, errored)
         if dead:
             alerts.append("dead feeds: " + ", ".join(dead))
         if alerts:
@@ -892,11 +1136,11 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     # would lose these items forever (sent-based dedup never resurfaces them);
     # the accepted tradeoff is a small re-send risk over a silent-loss risk.
     # Personal tool: delivery is the owner's chat (TELEGRAM_CHAT_ID) + deep-read buttons.
-    delivered = await telegram.deliver_daily("tech", md, date=today_iso, n_items=len(top))
+    delivered = await telegram.deliver_daily(md, date=today_iso, n_items=len(top))
     if delivered == 0:
         log.error("delivery failed; NOT marking sent "
                   "(items stay eligible for the next run)")
-        await _alert_admin("⚠️ Tech digest: delivery failed; items kept eligible.")
+        await _alert_admin("⚠️ Digest: delivery failed; items kept eligible.")
         return {"status": "delivery_failed", "count": len(top),
                 "delivered_to": 0, "stats": stats}
 
@@ -947,11 +1191,11 @@ async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
         try:
             return await _run_pipeline(title_suffix, preview=True)
         except PipelineAbort as e:
-            log.error("tech preview aborted: %s", e)
-            await _alert_admin(f"⚠️ Tech PREVIEW aborted: {e}")
+            log.error("preview aborted: %s", e)
+            await _alert_admin(f"⚠️ PREVIEW aborted: {e}")
             return {"status": "aborted", "reason": str(e), "preview": True}
 
-    key = f"tech:{local_today().isoformat()}"
+    key = f"digest:{local_today().isoformat()}"
     if not await _acquire_run_lock(key):
         log.warning("run_pipeline: lock held for %s; skipping to avoid double-broadcast", key)
         return {"status": "locked", "key": key}
@@ -1120,22 +1364,19 @@ async def summarise_digest_item(n: int = 1, user=None) -> str:
     return await _groq_breakdown(title, source, url, prompt, task="summarise", user=user)
 
 
-async def deepread_digest_item(edition: str, date: str, n: int, user=None) -> str:
-    """Edition-aware deep-read (the 🔎 button callback): item `n` of the `edition` digest dated
-    `date`. Reads the correct collection pair, then returns a cached breakdown if one exists for
-    that article, otherwise fetches the full article + one LLM call and caches the result so
-    repeat taps (by anyone) are instant and free. The breakdown is NOT personalized."""
-    from app.db import articles_business, deepreads, digests_business
-    digs = digests_business if edition == "business" else digests
-    arts = articles_business if edition == "business" else articles
-    d = await digs.find_one({"_id": date})
+async def deepread_digest_item(date: str, n: int, user=None) -> str:
+    """Deep-read (the 🔎 button callback): item `n` of the digest dated `date`. Returns a cached
+    breakdown if one exists for that article, otherwise fetches the full article + one LLM call
+    and caches the result so repeat taps are instant and free."""
+    from app.db import deepreads
+    d = await digests.find_one({"_id": date})
     ids = (d or {}).get("article_ids") or []
     if not ids:
         return "<i>That digest is no longer available.</i>"
     if n < 1 or n > len(ids):
         return f"<i>Item {n} is out of range — that digest has {len(ids)} items.</i>"
     aid = ids[n - 1]
-    art = await arts.find_one({"_id": aid})
+    art = await articles.find_one({"_id": aid})
     if not art:
         return "<i>That article is no longer in the database.</i>"
 
@@ -1250,8 +1491,9 @@ async def search_articles(query: str, limit: int = 10) -> str:
 
 
 async def _ask_retrieve(query: dict, sort: list) -> list[dict]:
-    """Search BOTH editions' archives (tech `articles` + `articles_business`), merge, dedupe by
-    _id, and return the top items by score — so /ask answers across whichever editions exist."""
+    """Search the live archive AND the legacy `articles_business` archive (kept read-only after
+    the editions merged, so months of scored items stay answerable), merge, dedupe by _id, and
+    return the top items by score."""
     from app.db import articles_business
     rows: list[dict] = []
     for coll in (articles, articles_business):

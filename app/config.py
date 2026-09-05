@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     # (verified writable), so local development can never mutate the live DB.
     mongo_db_dev: str = "ai_digest_dev"
     # --- tuning: config.yaml (defaults here are the fallback if the file omits a key) ---
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-20b"
     groq_model_reasoning: str | None = None
     mongo_db: str = "ai_digest"
     # Master cron switch for the whole process. OFF = nothing is scheduled: no daily

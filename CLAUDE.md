@@ -30,11 +30,10 @@ Still non-negotiable:
 - **Never** call a non-preview `run_pipeline()` to "test" — it delivers for real. Use `preview=True`.
 
 ## How to test safely (preview mode)
-Both editions have a built-in `preview=True` mode: it sends ONLY to the admin chat with a
-`🧪 TEST` header, makes NO digest/article DB writes, and never delivers normally.
+`preview=True` sends ONLY to the admin chat with a `🧪 TEST` header, makes NO digest/article DB
+writes, and never delivers normally.
 ```python
-from app.digest.pipeline import run_pipeline             # tech edition
-# from app.digest.pipeline_business import run_pipeline   # business edition
+from app.digest.pipeline import run_pipeline
 await run_pipeline(preview=True)
 ```
 Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage to `llm_usage`.
@@ -50,8 +49,8 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
 ## Repo structure
 - **`app/`** — `main.py` (FastAPI entry, `uvicorn app.main:app`), `config.py` (settings),
   `db.py` (Mongo collections), `scheduler.py` (APScheduler cron, Mongo jobstore).
-- **`app/digest/`** — `pipeline.py` (tech edition + all the on-demand bot commands),
-  `pipeline_business.py` (business edition), `sources.py` (RSS, scrape, arXiv, Reddit, HN).
+- **`app/digest/`** — `pipeline.py` (the whole digest + all the on-demand bot commands),
+  `sources.py` (RSS, scrape, arXiv, Reddit, HN).
 - **`app/bot/telegram.py`** — the Telegram surface: send helpers, `deliver_daily`, the webhook
   dispatcher, deep-read buttons. Owner-gated (see below).
 - **`todo_bot/`** — the co-hosted voice to-do bot, mounted at `/todo`. Its startup is driven from
@@ -85,8 +84,11 @@ A revived signup flow could still read them. `app/db.py` says so in a comment; k
   are unaffected. Re-enable = set `true` + redeploy.
   Caveat: the gate lives in `app/main.py` (the deployed entry). Running the to-do bot standalone
   (`uvicorn todo_bot.main:app`) still starts its own cron via its own lifespan.
-- Models: default `llama-3.3-70b-versatile`; reasoning `openai/gpt-oss-120b` (used by `/ask`,
-  `/summarisemath` and the business summarizer; auto-falls back to default on error).
+- Models: default `openai/gpt-oss-20b`; reasoning `openai/gpt-oss-120b` (`/ask`,
+  `/summarisemath`; auto-falls back to the default on error). **Groq decommissioned
+  `llama-3.3-70b-versatile`**, which had been the default — every scoring and summarize call was
+  404ing. Verify a model against `GET https://api.groq.com/openai/v1/models` before configuring
+  it, and check it supports JSON mode (`_score_batch` and `summarize` need it).
 
 ## Pipeline shape (app/digest/pipeline.py)
 `gather_all → dedupe_against_db → insert new → recency filter → rank (batched) →
@@ -95,8 +97,13 @@ summarize → deliver → store digest + mark sent`. Key functions: `run_pipelin
 `summarize`, `render_md`, `_rank_score`, `_dedupe_clusters`, `_cap_fill`, the source helpers.
 
 Public `run_pipeline(preview=False)` is a thin **wrapper** around `_run_pipeline`: it takes the
-per-`(edition, date)` run lock, and converts a `PipelineAbort` into an admin alert + `aborted`
-status (no delivery). The business edition mirrors this exactly in `pipeline_business.py`.
+per-date run lock, and converts a `PipelineAbort` into an admin alert + `aborted` status (no
+delivery).
+
+**One digest, two source files.** `_load_sources()` unions `sources.yaml` and
+`sources_business.yaml`, deduping rss/scrape entries by name (the labs appear in both). Research
+and product news are then scored on ONE scale by the single rubric in `_SCORE_RUBRIC` — the whole
+point of the merge, so don't reintroduce per-audience scoring.
 
 ## Non-obvious decisions (don't "fix" these without understanding)
 - **Dedup is sent-based, not storage-based.** `dedupe_against_db` skips only `sent:true` items.
@@ -104,7 +111,7 @@ status (no delivery). The business edition mirrors this exactly in `pipeline_bus
 - **Recency is per-source.** `_lookback_hours_for` gives slow quality sources (labs, safety,
   weekly curators) a 7-day window; the firehose stays 72h. Date-less scraped items use
   `fetched_at` (first-seen) as the recency anchor.
-- **Scoring is batched at temp 0** (`RANK_BATCH=40`). One giant rank call made the model
+- **Scoring is batched at temp 0** (`RANK_BATCH=20`). One giant rank call made the model
   saturate at 100; batching restores discrimination. Dedup is a separate focused pass over the
   top `DEDUP_CANDIDATES`.
 - **Two-tier selection.** Strong items (`>= strong_score*10`) always included; weak items
@@ -120,6 +127,10 @@ status (no delivery). The business edition mirrors this exactly in `pipeline_bus
 
 ## Reliability invariants (don't regress these)
 Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
+- **Alerts send as PLAIN TEXT.** `_alert_admin` passes `parse_mode=""`. Alert bodies interpolate
+  error strings containing `<` (e.g. "only 0/295 items scored (0% < 50%)") and Telegram rejected
+  the whole message with "can't parse entities" — so the alert about a broken run was itself
+  silently lost. That is how the decommissioned model went unnoticed.
 - **Deliver, THEN mark sent.** `_run_pipeline` renders → delivers → and only on success does
   `bulk_write(sent:True)` + upsert the digest. Marking sent before a failed send would lose items
   forever (sent-based dedup never resurfaces them). `telegram.send/send_long` return `bool` and
@@ -128,6 +139,14 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
 - **Run lock (idempotency).** `_acquire_run_lock("edition:YYYY-MM-DD")` uses an atomic upsert +
   `DuplicateKeyError` on the `runs` collection with a 30-min lease; overlapping scheduled + manual
   runs can't double-send (second run returns `{"status":"locked"}`). Preview skips the lock.
+- **JSON mode degrades, it doesn't fail.** Groq's strict JSON mode rejects the WHOLE response
+  with `json_validate_failed` (and an empty `failed_generation`) when a model runs out of output
+  budget mid-object — losing every item in that call. `_chat` catches that, retries once without
+  `response_format`, and runs the text through `_extract_json`. Keep this: it fires on most runs.
+- **Summarize is chunked** (`SUMMARIZE_CHUNK = 3`) and the chunks run concurrently. One call for
+  all 10 items reliably blows the output budget. Items are numbered LOCALLY (0..n-1) inside each
+  chunk and mapped back via the chunk list — numbering them globally looked tidier but the model
+  returns local numbers regardless, which silently put every brief on the wrong item.
 - **Bounded Groq retries.** `_chat` builds the client with `max_retries=0` and retries via
   `_completion_with_retry`: 3 attempts, exp backoff + jitter, ONLY on transient errors
   (timeouts/conn/429/5xx); 4xx raises immediately. Model fallback still wraps this.
@@ -174,25 +193,21 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **2026-09-05**: the DSA bot deleted outright (code, Telegram webhook, both Mongo DBs). The
   digest stripped back to a personal tool: billing, accounts, entitlement, onboarding, admin
   dashboard, weekly PDF + QA judges, mailer, marketing site and their tests all deleted
-  (~10k lines). Delivery is now the owner's chat only.
+  (~10k lines). Delivery is now the owner's chat only. The two daily editions were then merged
+  into ONE digest scored on a single builder-anchored scale, and `min_strong` set to 0 so a quiet
+  day ships fewer items instead of padding to 10.
 
 ## Known gaps / TODO
-- **The two daily pipelines are not yet merged.** The plan is ONE daily digest that gathers from
-  both `sources.yaml` and `sources_business.yaml`, prioritises them on a single scale, caps at 10
-  items and sends only to the owner. Not a mechanical refactor: a 2026-06 audit found the forks
-  diverge in *behaviour*, not just config — business has a `_validate_and_fix` brief
-  voice/grounding-validation + regenerate stage that tech lacks, summarizes from full article text
-  in tiny batches (vs tech's excerpt pass), assigns category in `_score_batch` (vs tech in
-  summarize), and keeps tuning in module constants (vs tech's `config/config.yaml`). Merging means
-  choosing which behaviour wins. The generic helpers (`_chat`, `_detect_duplicates`,
-  `_fetch_with_timeout`, `_freshness`, `_html_escape`, run lock, `_alert_admin`,
-  `_check_source_health`, `_source_group`) are ALREADY shared.
 - **There is still no feedback loop.** Nothing records whether a delivered item was useful, so the
   ranker cannot converge on the reader's taste — it scores against a fixed prompt written in May.
   This is the highest-leverage missing piece if the digest is meant to get better with use.
-- **Selection pads to a quota.** `top_n: 10` with `min_strong: 5` means a quiet day still produces
-  10 items, because weak items fill the gap. Letting a run deliver fewer (or nothing) is the other
-  half of making it worth opening.
+- **Dedup across the merged sources isn't proving itself.** `duplicates_merged` came back 0 on
+  every preview run even though both feed sets cover the same launches. `_detect_duplicates` only
+  examines the top `DEDUP_CANDIDATES` (30) items, and its call is one of the ones that trips the
+  JSON-mode fallback. Worth checking against a day with obvious cross-coverage.
+- **Brief quality on thin scraped pages is mediocre.** When `fetch_article_text` 403s (OpenAI's
+  pages do), the model summarizes the RSS excerpt and produces hedgy filler ("positioned as the
+  most intelligent to date"). The grounding check catches invented specifics but not vagueness.
 - Scrape-only sources still wanted: Transformer Circuits, vLLM (no clean feed).
 - Test coverage is intentionally narrow (selection math + resilience). The bot surface and the LLM
   generation paths are validated by preview runs, not unit tests.

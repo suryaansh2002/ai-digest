@@ -2,8 +2,11 @@
 # Secrets (API keys, tokens, connection strings) live in .env, not here.
 
 # --- LLM models ---
-groq_model: llama-3.3-70b-versatile
-# Reasoning model for /summarisemath and /ask; falls back to groq_model if it errors.
+# Groq DECOMMISSIONED llama-3.3-70b-versatile (2026: /v1/models 404s on it), which silently
+# broke every scoring and summarize call. Checked against the live model list on 2026-09-05;
+# both of these support JSON mode, which _score_batch and summarize require.
+groq_model: openai/gpt-oss-20b
+# Reasoning model for /summarisemath, /ask and brief repair; falls back to groq_model on error.
 groq_model_reasoning: openai/gpt-oss-120b
 
 # --- Database ---
@@ -21,11 +24,6 @@ scheduler_enabled: false
 # 23:00 UTC = 7:00 AM Singapore (SGT is UTC+8)
 cron_hour: 23
 cron_minute: 0
-
-# "AI for Professionals" (business) edition — runs 30 min after the tech digest.
-# 23:30 UTC = 7:30 AM Singapore. Delivers to admins only (built into that pipeline).
-business_cron_hour: 23
-business_cron_minute: 30
 
 # Timezone used to LABEL and look up digests by date (the cron above stays in
 # UTC). 23:00 UTC fires at 07:00 the next day in Asia/Singapore, so that digest
@@ -45,6 +43,9 @@ lookback_overrides:
   - match: ["AI Alignment Forum", "Latent Space", "Together", "Import AI",
             "The Sequence", "Sebastian"]
     hours: 168   # 7 days — weekly-ish safety / applied / curators
+  - match: ["One Useful Thing", "Exponential View", "Stratechery", "Lenny", "MIT Tech",
+            "Big Technology", "AI Snake Oil", "Interconnects", "ChinAI", "Google Keyword"]
+    hours: 168   # 7 days — weekly-cadence analysts / newsletters
 top_n: 10            # max items per digest
 min_score: 7         # floor quality threshold (0-10); items below this never appear
 max_per_source: 30   # per-feed fetch cap
@@ -54,7 +55,9 @@ max_per_source: 30   # per-feed fetch cap
 # top_n when there are fewer than min_strong strong ones — so quiet days ship
 # fewer-but-great rather than padding with mediocre fillers.
 strong_score: 8      # 0-10; items at/above this are "strong" and always included
-min_strong: 5        # if at least this many strong items exist, don't pad with weak ones
+min_strong: 0        # 0 = NEVER pad with weak items. top_n is a ceiling, not a quota: a quiet
+                     # day ships 3 good items (or none) instead of 10 with 7 fillers. Raise this
+                     # if the digest gets too sparse to be worth opening.
 
 # --- Scoring / prioritization ---
 # The LLM scores each item 0-100 for relevance (quality bar = min_score x 10).
@@ -65,8 +68,15 @@ source_weights:
   - match: ["Anthropic", "OpenAI", "DeepMind", "Google Research", "Microsoft Research",
             "Meta AI", "Mistral", "xAI", "DeepSeek", "Hugging Face"]
     weight: 12   # frontier labs & research orgs
+  - match: ["One Useful Thing", "Exponential View", "Stratechery", "Platformer",
+            "MIT Tech", "Big Technology", "AI Snake Oil", "Interconnects", "ChinAI",
+            "Google Keyword"]
+    weight: 12   # weekly analysts whose pieces reframe things
   - match: ["arXiv"]
     weight: 6    # papers
+  - match: ["TechCrunch", "The Verge", "Wired", "Ars Technica", "The Decoder",
+            "The Guardian", "VentureBeat"]
+    weight: 6    # trade press
   - match: ["Medium"]
     weight: 3
 # Max points added for the freshest item, decaying linearly to 0 across the
