@@ -55,6 +55,11 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
   dispatcher, deep-read buttons. Owner-gated (see below).
 - **`todo_bot/`** — the co-hosted voice to-do bot, mounted at `/todo`. Its startup is driven from
   `app/main.py`'s lifespan, because Starlette does not run a mounted sub-app's own lifespan.
+  **⚠️ It is NOT `APP_ENV`-isolated.** Its database comes from `TODO_MONGO_DB` (`voice_todo`)
+  regardless of `APP_ENV`, so booting the combined app locally touches the to-do bot's PROD data —
+  a local start already purged its live `apscheduler_jobs`. A `voice_todo_dev` database exists in
+  the cluster but nothing selects it. Same class of bug the digest was hardened against in
+  2026-06; worth fixing when the to-do bot is next touched.
 - **`config/`** — committed tuning: `config.yaml`, `sources.yaml`, `sources_business.yaml`.
   Modules resolve these via **`config.CONFIG_DIR`** (a stable repo-root anchor) — never via their
   own `__file__`/`parent.parent`, which breaks when a module moves (it bit us in the 2026-06 reorg).
