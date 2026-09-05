@@ -19,7 +19,7 @@ from pymongo import UpdateOne
 
 from app.bot import telegram
 from app.config import CONFIG_DIR, local_now, local_today, settings
-from app.db import articles_business, digests_business, users
+from app.db import articles_business, digests_business
 from app.digest.pipeline import (
     DEDUP_CANDIDATES,
     MIN_SCORE_COVERAGE,
@@ -734,14 +734,12 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     # Deliver FIRST, then persist. If we marked sent before delivery and the send
     # failed, sent-based dedup would never resurface these items — they'd be lost.
     # The accepted tradeoff is a small re-send risk over a silent-loss risk.
-    # Account-based routing: entitled business accounts + admins (trial). Supersedes the
-    # old admin-only path while keeping the admin reachable during the trial.
-    from app.users.delivery import deliver_daily
-    delivered = await deliver_daily("business", md, date=today_iso, n_items=len(top))
+    # Personal tool: delivery is the owner's chat (TELEGRAM_CHAT_ID).
+    delivered = await telegram.deliver_daily("business", md, date=today_iso, n_items=len(top))
     if delivered == 0:
-        log.error("[business] delivery reached 0 recipients; NOT marking sent "
+        log.error("[business] delivery failed; NOT marking sent "
                   "(items stay eligible for the next run)")
-        await _alert_admin("⚠️ AI-for-Professionals digest: delivery reached 0 recipients; "
+        await _alert_admin("⚠️ AI-for-Professionals digest: delivery failed; "
                            "items kept eligible.")
         return {"status": "delivery_failed", "count": len(top),
                 "delivered_to_admins": 0, "edition": "business", "stats": stats}

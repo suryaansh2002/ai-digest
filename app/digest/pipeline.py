@@ -891,13 +891,12 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     # Deliver FIRST, then persist + mark sent. Marking sent before a failed send
     # would lose these items forever (sent-based dedup never resurfaces them);
     # the accepted tradeoff is a small re-send risk over a silent-loss risk.
-    # Account-based routing (entitled accounts ∪ legacy subscribers during grace) + deep-read buttons.
-    from app.users.delivery import deliver_daily
-    delivered = await deliver_daily("tech", md, date=today_iso, n_items=len(top))
+    # Personal tool: delivery is the owner's chat (TELEGRAM_CHAT_ID) + deep-read buttons.
+    delivered = await telegram.deliver_daily("tech", md, date=today_iso, n_items=len(top))
     if delivered == 0:
-        log.error("delivery reached 0 users; NOT marking sent "
+        log.error("delivery failed; NOT marking sent "
                   "(items stay eligible for the next run)")
-        await _alert_admin("⚠️ Tech digest: delivery reached 0 users; items kept eligible.")
+        await _alert_admin("⚠️ Tech digest: delivery failed; items kept eligible.")
         return {"status": "delivery_failed", "count": len(top),
                 "delivered_to": 0, "stats": stats}
 
@@ -909,7 +908,7 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
                 "llm_score": it.get("llm_score"),
                 "rank_score": round(it.get("rank_score", 0), 2),
                 "brief": it.get("brief"),
-                "category": it.get("category"),   # Research/Release/Safety/Tooling/Industry — for the weekly + analytics
+                "category": it.get("category"),   # Research/Release/Safety/Tooling/Industry
                 "sent": True,
             }},
         )
