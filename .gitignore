@@ -12,7 +12,8 @@ __pycache__/
 dist/
 build/
 
-# Vendored-bot source repos: the runtime copies live in dsa_bot/ and todo_bot/.
+# Vendored-bot source repos: the runtime copy lives in todo_bot/. tele-dsa/ is a
+# leftover of the removed DSA bot — kept ignored so it can never be committed.
 # The original directories keep their own .git and are excluded from this repo + the build.
 /tele-dsa/
 /to-do/

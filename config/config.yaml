@@ -11,7 +11,7 @@ mongo_db: ai_digest
 
 # --- Master cron switch ---
 # false = ALL scheduled jobs are off across this process (daily tech + business digests,
-# weekly PDF report, renewals sweep, DSA morning/evening sends, voice-todo reminders).
+# weekly PDF report, renewals sweep, voice-todo reminders).
 # Startup purges the persisted APScheduler jobstores too, so nothing fires from a stale
 # job. Webhooks / on-demand commands / the admin API are unaffected. Set true + redeploy
 # to resume the schedules.

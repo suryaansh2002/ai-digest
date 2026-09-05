@@ -8,6 +8,6 @@ __pycache__/
 .DS_Store
 *.md
 !README.md
-# Original vendored-bot repos — only dsa_bot/ and todo_bot/ ship in the image.
+# Original vendored-bot repos — only todo_bot/ ships in the image.
 tele-dsa/
 to-do/

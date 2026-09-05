@@ -1,22 +1,21 @@
-"""Register the Telegram webhook for all three co-hosted bots at the merged service.
+"""Register the Telegram webhook for both co-hosted bots at the merged service.
 
 After the consolidated app is deployed on Render, each bot's webhook must point at its
 own path on the ONE public URL:
 
     digest  ->  {BASE}/telegram/webhook
-    dsa     ->  {BASE}/dsa/telegram/webhook
     todo    ->  {BASE}/todo/telegram/webhook
 
 Each setWebhook call also registers the bot's `secret_token`; the app rejects any webhook
 POST whose `X-Telegram-Bot-Api-Secret-Token` header doesn't match. Those secrets MUST be the
-same values configured on Render (digest: TELEGRAM_WEBHOOK_SECRET, dsa: DSA_TELEGRAM_WEBHOOK_SECRET,
+same values configured on Render (digest: TELEGRAM_WEBHOOK_SECRET,
 todo: TODO_TELEGRAM_WEBHOOK_SECRET).
 
 Usage:
     python scripts/set_webhooks.py [BASE_URL]      # default: $WEBHOOK_BASE_URL or the Render URL
 
 Credentials are read from the process environment first; for convenience when run locally,
-missing values fall back to the legacy per-bot .env files (.env, tele-dsa/.env, to-do/.env).
+missing values fall back to the legacy per-bot .env files (.env, to-do/.env).
 Tokens/secrets are never printed.
 """
 from __future__ import annotations
@@ -46,7 +45,6 @@ def _load_env_file(path: Path) -> dict[str, str]:
 # Per-bot .env fallbacks (only used when an env var is absent in the process).
 _FALLBACK = {
     "digest": _load_env_file(REPO / ".env"),
-    "dsa": _load_env_file(REPO / "tele-dsa" / ".env"),
     "todo": _load_env_file(REPO / "to-do" / ".env"),
 }
 
@@ -55,9 +53,6 @@ BOTS = [
     ("digest", "/telegram/webhook",
      "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET",
      "digest", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"),
-    ("dsa", "/dsa/telegram/webhook",
-     "DSA_TELEGRAM_BOT_TOKEN", "DSA_TELEGRAM_WEBHOOK_SECRET",
-     "dsa", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"),
     ("todo", "/todo/telegram/webhook",
      "TODO_TELEGRAM_BOT_TOKEN", "TODO_TELEGRAM_WEBHOOK_SECRET",
      "todo", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"),

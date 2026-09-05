@@ -91,12 +91,12 @@ it to "test".)
 - **Master cron switch → `config/config.yaml: scheduler_enabled`** (default **false** as of
   2026-08-25 — ALL scheduled jobs are off). It gates every scheduler in the process from
   `app/main.py`'s lifespan: the digest scheduler (daily tech + business, weekly report,
-  renewals) and both sibling bots (DSA morning/evening, voice-todo reminders). When off,
+  renewals) and the co-hosted voice-todo reminders. When off,
   startup also calls each module's `purge_persisted_jobs()` so no doc survives in the
   `apscheduler_jobs` collections to fire on a later boot. Webhooks, on-demand commands,
   `POST /run`, and the admin API are unaffected. Re-enable = set `true` + redeploy.
-  Caveat: the gate lives in `app/main.py` (the deployed entry). Running a sibling standalone
-  (`uvicorn dsa_bot.main:app`) still starts that bot's own cron via its own lifespan.
+  Caveat: the gate lives in `app/main.py` (the deployed entry). Running the to-do bot standalone
+  (`uvicorn todo_bot.main:app`) still starts its own cron via its own lifespan.
 - Models: default `llama-3.3-70b-versatile`; reasoning `openai/gpt-oss-120b` (used only by
   `/ask` and `/summarisemath`, auto-falls back to default on error).
 

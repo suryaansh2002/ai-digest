@@ -4,7 +4,6 @@
       "Bash(python3 -m compileall -q app/)",
       "Bash(APP_ENV=prod .venv/bin/python -c ' *)",
       "Bash(DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib APP_ENV=prod .venv/bin/python -c ' *)",
-      "Bash(curl -s --max-time 30 https://ai-digest-ahn5.onrender.com/dsa/health)",
       "Bash(curl -s --max-time 30 https://ai-digest-ahn5.onrender.com/todo/health)",
       "Bash(python3 -c ' *)",
       "Bash(.venv/bin/python scripts/set_webhooks.py)"

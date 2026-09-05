@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     groq_model_reasoning: str | None = None
     mongo_db: str = "ai_digest"
     # Master cron switch for the whole process. OFF = nothing is scheduled: no daily
-    # digests, no weekly report, no renewals sweep, and no DSA / to-do reminder sends.
+    # digests, no weekly report, no renewals sweep, and no to-do reminder sends.
     # Startup also purges the persisted APScheduler jobstores so a stale job can't fire
     # later. Flip to true here (config/config.yaml) + redeploy to bring the crons back.
     scheduler_enabled: bool = False
