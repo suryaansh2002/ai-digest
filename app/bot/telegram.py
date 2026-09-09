@@ -212,14 +212,31 @@ def _parse_n_or_url(text: str, default: int = 1) -> str | int:
         return default
 
 
-# --- digest access (personal tool: owner-only) --------------------------------
+# --- digest access (personal tool: owner + a short comped-friends list) -------
 def _owner_chat_id() -> int | None:
-    """The one chat this bot serves. Accounts/entitlement were removed when the digest
-    went back to being a personal tool — TELEGRAM_CHAT_ID is the whole access model."""
+    """The primary chat this bot serves. Accounts/entitlement were removed when the digest
+    went back to being a personal tool — TELEGRAM_CHAT_ID is the owner's access, full stop
+    (commands, buttons). `_extra_recipient_ids` below is the one narrow exception: a few
+    comped friends who get the daily push but no bot access."""
     try:
         return int(settings.telegram_chat_id)
     except (TypeError, ValueError):
         return None
+
+
+async def _extra_recipient_ids() -> set[int]:
+    """Comped friends who still get the daily digest push, re-enabled 2026-09-10. Reads the
+    `accounts` collection — the accounts/entitlement SYSTEM was deleted, but these rows were
+    kept deliberately (see app/db.py's note), so this re-uses them instead of introducing a
+    second place to list the same people. Add/remove someone by editing their account doc's
+    `status`/`comp` fields directly in Mongo — no redeploy needed. Delivery-only: they are NOT
+    exempt from PAUSED_NOTICE below, so bot commands still only work for the owner."""
+    from app.db import accounts
+    owner = _owner_chat_id()
+    return {
+        a["_id"] async for a in accounts.find({"status": "active", "comp": True}, {"_id": 1})
+        if a["_id"] != owner
+    }
 
 
 def deepread_kb(date: str | None, n_items: int) -> dict | None:
@@ -234,16 +251,25 @@ def deepread_kb(date: str | None, n_items: int) -> dict | None:
 
 
 async def deliver_daily(markdown: str, *, date: str | None = None, n_items: int = 0) -> int:
-    """Deliver the daily digest to the owner with the 🔎 deep-read keyboard. Returns 1 on a
-    confirmed send and 0 otherwise — the pipeline's deliver-then-mark-sent guard depends on
-    this being a REAL delivery count, so never return an optimistic 1."""
+    """Deliver the daily digest to the owner + any comped friends, each with the 🔎 deep-read
+    keyboard. Returns the number of REAL confirmed sends — the pipeline's deliver-then-mark-sent
+    guard depends on this being a real count (delivered==0 means nothing went out, so items must
+    stay eligible), not an optimistic one."""
     owner = _owner_chat_id()
     if owner is None:
         log.warning("deliver_daily: TELEGRAM_CHAT_ID unset — nothing delivered")
         return 0
-    ok = await send_long(markdown, chat_id=owner, reply_markup=deepread_kb(date, n_items))
-    log.info("deliver_daily: delivered=%d", int(ok))
-    return int(ok)
+    kb = deepread_kb(date, n_items)
+    delivered = 0
+    if await send_long(markdown, chat_id=owner, reply_markup=kb):
+        delivered += 1
+    extras = await _extra_recipient_ids()
+    for cid in extras:
+        if await send_long(markdown, chat_id=cid, reply_markup=kb):
+            delivered += 1
+    log.info("deliver_daily: delivered=%d (owner + %d extra recipient(s))",
+             delivered, len(extras))
+    return delivered
 
 
 async def _handle_deepread(chat_id: int, data: str) -> None:
@@ -285,13 +311,17 @@ async def _send_digest_for(chat_id: int, date: str, *, label: str) -> None:
 
 async def _handle_callback(cq: dict) -> dict:
     """Handle an inline-button tap. Only the deep-read buttons remain; onboarding, account,
-    preference and payment callbacks went with the product scaffolding."""
+    preference and payment callbacks went with the product scaffolding.
+
+    Extra recipients (see `_extra_recipient_ids`) are let through HERE — the 🔎 button rides
+    along on the digest they were sent, so leaving it dead for them would look broken — but
+    typed commands below stay owner-only."""
     data = cq.get("data") or ""
     msg = cq.get("message") or {}
     chat_id = (msg.get("chat") or {}).get("id")
     await log_message(chat_id, "in", data, kind="callback")
     await answer_callback_query(cq.get("id"))
-    if chat_id != _owner_chat_id():
+    if chat_id != _owner_chat_id() and chat_id not in await _extra_recipient_ids():
         return {"ok": True}
     # Always return 200, even if a handler throws — otherwise Telegram retries the SAME
     # callback repeatedly (a handler bug once spammed "Thanks" in a loop). Log and move on.
@@ -303,8 +333,10 @@ async def _handle_callback(cq: dict) -> dict:
     return {"ok": True}
 
 
-# Anyone who is not the owner gets this once per command instead of silence — the digest had
-# real subscribers before it went personal, and they deserve an explanation, not a dead bot.
+# Anyone who is not the owner and not a comped extra recipient gets this once per command
+# instead of silence — the digest had real subscribers before it went personal, and they
+# deserve an explanation, not a dead bot. (Extra recipients DO receive the digest, so telling
+# them it's "paused" would be false — they instead get no reply; see handle_update.)
 PAUSED_NOTICE = "This digest is paused and is no longer sending. Sorry for the noise!"
 
 
@@ -338,7 +370,8 @@ async def handle_update(update: dict) -> dict:
         return {"ok": True}
 
     if sender_id != _owner_chat_id():
-        await send(PAUSED_NOTICE, chat_id=sender_id)
+        if sender_id not in await _extra_recipient_ids():
+            await send(PAUSED_NOTICE, chat_id=sender_id)
         return {"ok": True}
 
     cmd = _strip_command(text)

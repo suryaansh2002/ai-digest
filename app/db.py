@@ -30,9 +30,15 @@ messages = db["messages"]
 deepreads = db["deepreads"]
 DEEPREAD_TTL_DAYS = 14
 
-# NOTE: the accounts / payments / app_settings / bot_state / reports / users collections still
-# exist in Mongo — the product scaffolding that wrote them was removed, not their data, so a
-# revived signup flow could still read the five real accounts that were registered.
+# Accounts — READ-ONLY here. The signup/entitlement/billing SYSTEM that wrote this collection
+# was deleted (2026-09-05); nothing in this codebase writes to it any more. Re-opened 2026-09-10
+# so app/bot/telegram.py's `_extra_recipient_ids` can deliver the daily digest to the comped
+# friends who were already active+comp in here (Shivansh, Rishabh, Shekhar) — see that function's
+# docstring. Edit a person's `status`/`comp` fields directly in Mongo to add/remove a recipient.
+accounts = db["accounts"]
+
+# NOTE: payments / app_settings / bot_state / reports / users still exist in Mongo too — the
+# product scaffolding that wrote them was removed, not their data.
 
 
 async def init_indexes() -> None:

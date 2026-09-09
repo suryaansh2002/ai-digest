@@ -64,16 +64,23 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
   Modules resolve these via **`config.CONFIG_DIR`** (a stable repo-root anchor) — never via their
   own `__file__`/`parent.parent`, which breaks when a module moves (it bit us in the 2026-06 reorg).
 
-## Access model: one owner
-There is no account system. `settings.telegram_chat_id` is the whole thing:
-- `deliver_daily` sends the digest to that chat and nowhere else.
-- `handle_update` answers commands only from that chat; everyone else gets `PAUSED_NOTICE`.
-- `_handle_callback` ignores button taps from any other chat.
+## Access model: owner + a short comped-friends delivery list
+There is no account SYSTEM (no signup, no entitlement, no billing) — but as of 2026-09-10,
+delivery is not owner-only either:
+- `settings.telegram_chat_id` is the owner: full bot access (all commands, deep-read buttons).
+- `_extra_recipient_ids()` in `app/bot/telegram.py` additionally reads the `accounts` collection
+  for `{status: "active", comp: True}` docs — currently Shivansh, Rishabh, Shekhar, all comped
+  pre-strip subscribers. `deliver_daily` pushes the daily digest to them too, and they can tap
+  🔎 deep-read on what they were sent. They get NO other bot access: a typed command from them
+  is silently dropped (not `PAUSED_NOTICE` — that would be false, since they DO receive digests).
+- Add or remove a recipient by editing their account doc's `status`/`comp` fields directly in
+  Mongo. No redeploy needed — `_extra_recipient_ids` queries live on every send.
 
-The digest had **5 other real subscribers** before the strip (3 comped colleagues, 1 paused, 1
-abandoned onboarding). Their rows still exist in Mongo — the code that wrote `accounts`,
-`payments`, `app_settings`, `bot_state`, `reports` and `users` was deleted, **the data was not**.
-A revived signup flow could still read them. `app/db.py` says so in a comment; keep it true.
+The digest had **5 other real subscribers** before the 2026-09-05 strip (3 comped colleagues, now
+re-enabled per above; 1 paused; 1 abandoned onboarding). Their rows still exist in Mongo — the
+code that wrote `accounts`, `payments`, `app_settings`, `bot_state`, `reports` and `users` was
+deleted, **the data was not**, and `app/db.py`'s `accounts` binding is now read (never written)
+by the delivery list above. A revived signup flow could still read the rest.
 
 ## Config model
 - **Secrets → `.env`** (gitignored): `GROQ_API_KEY`, `MONGO_URL`, `TELEGRAM_BOT_TOKEN`,

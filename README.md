@@ -1,13 +1,15 @@
 # AI Digest
 
 A personal AI/ML news digest. Fetches from a curated source list, scores every item with Groq,
-ranks and dedupes them, stores everything in MongoDB, and delivers a short digest to one Telegram
-chat. The same archive backs an on-demand bot: ask questions of recent news, deep-read any item or
-URL, and get the maths in a paper explained.
+ranks and dedupes them, stores everything in MongoDB, and delivers a short digest to Telegram.
+The same archive backs an on-demand bot: ask questions of recent news, deep-read any item or URL,
+and get the maths in a paper explained.
 
-Single user by design — `TELEGRAM_CHAT_ID` is the entire access model. It was briefly built as a
-product (paid accounts, two editions, a weekly PDF, billing, a dashboard); that was all removed on
-2026-09-05. See [CLAUDE.md](CLAUDE.md#history).
+Owner-run by design — `TELEGRAM_CHAT_ID` drives everything (all bot commands, all decisions). A
+short list of comped friends (re-enabled 2026-09-10, see [CLAUDE.md](CLAUDE.md#access-model-owner--a-short-comped-friends-delivery-list))
+also gets the daily push and can tap 🔎 deep-read, but no other bot access. It was briefly built
+as a full product (paid accounts, two editions, a weekly PDF, billing, a dashboard); that was
+removed on 2026-09-05. See [CLAUDE.md](CLAUDE.md#history).
 
 ---
 
@@ -68,7 +70,7 @@ Tests: `.venv/bin/python -m pytest` (selection math + resilience/retry).
 | `GROQ_API_KEY` | scoring, summarizing, `/ask`, deep-read |
 | `MONGO_URL` | MongoDB Atlas connection string |
 | `TELEGRAM_BOT_TOKEN` | the bot |
-| `TELEGRAM_CHAT_ID` | **the owner** — the only chat that receives digests or can drive the bot |
+| `TELEGRAM_CHAT_ID` | **the owner** — full bot access. A few comped friends also get the daily push (see `_extra_recipient_ids` in `app/bot/telegram.py`) but no other access |
 | `TELEGRAM_WEBHOOK_SECRET` | verifies inbound webhook posts |
 | `API_KEY` | guards `POST /run` (open if unset) |
 | `APP_ENV` | `prod` selects the live DB; anything else uses `ai_digest_dev` |
@@ -99,7 +101,9 @@ so enabling the digest doesn't also resume that bot's fixed-time nags.
 | `/help` | the list above |
 
 Deep-read results are cached per article (`deepreads`, 14-day TTL), so a repeat tap is free.
-Anyone who is not the owner gets a short "this digest is paused" reply.
+Commands are owner-only: anyone else gets a short "this digest is paused" reply — except the
+comped extra recipients, who get no reply at all (that message would be false for them, since
+they do receive the digest).
 
 ---
 
