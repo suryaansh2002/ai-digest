@@ -190,7 +190,12 @@ async def fetch_rss(url: str, name: str, limit: int | None = None) -> list[dict]
         return await asyncio.to_thread(_parse_rss_blocking, r.content, name, limit)
     except Exception as e:
         log.warning("RSS fetch failed for %s (%s): %s", name, url, e)
-        return []
+        # Re-raise (don't swallow into a bare []) so _fetch_with_timeout's except clause sees
+        # it and records the source as TRANSIENT. Swallowing it here made a 403/429/5xx look
+        # identical to "fetched fine, feed is just empty" — which is exactly what feeds a false
+        # dead-feed streak: /r/LocalLLaMA, MIT Tech Review AI and VentureBeat AI all built up
+        # zero_streak from ordinary blocked/rate-limited fetches, not from an actually dead feed.
+        raise
 
 
 def _parse_arxiv_blocking(text: str, category: str, limit: int | None) -> list[dict]:
@@ -232,7 +237,7 @@ async def fetch_arxiv(category: str, limit: int | None = None) -> list[dict]:
         return await asyncio.to_thread(_parse_arxiv_blocking, r.text, category, limit)
     except Exception as e:
         log.warning("arXiv fetch failed for %s: %s", category, e)
-        return []
+        raise  # let _fetch_with_timeout classify this as transient — see fetch_rss's comment
 
 
 async def fetch_medium_tag(tag: str, limit: int | None = None) -> list[dict]:
@@ -399,7 +404,7 @@ async def fetch_scrape(
             return [items[p] for p in paths]
     except Exception as e:
         log.warning("Scrape failed for %s (%s): %s", name, listing_url, e)
-        return []
+        raise  # let _fetch_with_timeout classify this as transient — see fetch_rss's comment
 
 
 async def fetch_hn(limit: int = 50) -> list[dict]:
@@ -417,7 +422,7 @@ async def fetch_hn(limit: int = 50) -> list[dict]:
             data = r.json()
     except Exception as e:
         log.warning("HN fetch failed: %s", e)
-        return []
+        raise  # let _fetch_with_timeout classify this as transient — see fetch_rss's comment
 
     items: list[dict] = []
     for hit in data.get("hits", []):

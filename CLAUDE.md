@@ -181,6 +181,17 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
   runs is flagged. **`present` is measured from `gather_all()` (fetch success), NOT post-recency** —
   so a dead-feed flag means the FETCH returned nothing. When one fires, diagnose the fetch
   (timeout/block), don't assume the feed is gone.
+- **Every fetcher in `sources.py` must RAISE on failure, not swallow into `[]`.** Each of
+  `fetch_rss`/`fetch_arxiv`/`fetch_scrape`/`fetch_hn` logs its own warning (with the URL — more
+  useful than `_fetch_with_timeout`'s generic message) and then `raise`s the same exception, so
+  `_fetch_with_timeout`'s except clause is the ONE place that classifies a failure as transient.
+  Until 2026-09-10 they instead caught their own errors and returned `[]`, which made a 403/429/5xx
+  indistinguishable from "fetched fine, the feed is just empty" — `errored` (the transient set)
+  could never be populated for an RSS/arXiv/scrape/HN failure, only for a genuine
+  `asyncio.TimeoutError`. That silently fed real dead-feed alerts from ordinary blocked/rate-limited
+  fetches (`/r/LocalLLaMA`, MIT Tech Review AI, VentureBeat AI all built multi-day streaks this
+  way — the exact false-positive class the 2026-06 Anthropic incident was supposed to have fixed,
+  just via a different code path). If you add a new fetcher, it MUST re-raise, not swallow.
 
 ## Source reading quirks (on-demand commands)
 - arXiv `abs` → fetched as `/html/` full text (for `/summarisemath` equations).

@@ -61,9 +61,9 @@ max_per_source: 30   # per-feed fetch cap
 # top_n when there are fewer than min_strong strong ones — so quiet days ship
 # fewer-but-great rather than padding with mediocre fillers.
 strong_score: 8      # 0-10; items at/above this are "strong" and always included
-min_strong: 0        # 0 = NEVER pad with weak items. top_n is a ceiling, not a quota: a quiet
-                     # day ships 3 good items (or none) instead of 10 with 7 fillers. Raise this
-                     # if the digest gets too sparse to be worth opening.
+min_strong: 5        # if fewer than 5 strong (>=8/10) items exist, weak (7-7.9) items pad toward
+                     # top_n. top_n is still a ceiling, not a guarantee — a day with 2 strong and
+                     # 1 weak ships 3, not 10. Set to 0 to never pad with weak items.
 
 # --- Scoring / prioritization ---
 # The LLM scores each item 0-100 for relevance (quality bar = min_score x 10).

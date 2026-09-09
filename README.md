@@ -154,8 +154,8 @@ would build. On top of that:
    tutorials, prompt tips, hype) is hard-capped at 30.
 2. **Source quality penalty**, subtracted *before* the bar (Medium −30 → padding-only).
 3. **Two-tier quality bar.** Strong items (≥ `strong_score × 10`) always qualify; weak items only
-   pad toward `top_n` when fewer than `min_strong` strong ones exist. `min_strong` is **0**, so
-   weak items never pad: `top_n` is a ceiling, not a quota, and a quiet day ships fewer.
+   pad toward `top_n` when fewer than `min_strong` strong ones exist. `top_n` is still a ceiling,
+   not a guarantee — a day with fewer qualifying items than `min_strong` + padding ships fewer.
 4. **Ordering score** = relevance + source weight + recency boost.
 5. **Duplicate clustering** over the top candidates — a launch plus its commentary counts once,
    keeping the strongest representative.
@@ -168,7 +168,7 @@ Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback
 | Symptom | Knob |
 |---|---|
 | Too noisy | raise `min_score` / `strong_score` |
-| Too sparse | lower `strong_score`, raise `min_strong` above 0 to allow padding, or widen `lookback_hours` |
+| Too sparse | lower `strong_score`, raise `min_strong` to allow more padding, or widen `lookback_hours` |
 | A source class never appears | give it a wider window in `lookback_overrides` |
 | One source dominates | lower `max_per_source_digest` |
 | A source consistently over/under-rated | adjust `source_weights` / `source_quality_penalties` |
