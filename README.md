@@ -125,20 +125,26 @@ The co-hosted voice to-do bot is mounted at `/todo`.
 
 ## Sources
 
-Defined in [`config/sources.yaml`](config/sources.yaml) (and `sources_business.yaml`). Five kinds:
+Defined in [`config/sources.yaml`](config/sources.yaml) (and `sources_business.yaml`) — 32 sources
+as of the 2026-09-12 quality review. Five kinds:
 
 - **`rss`** — labs/research orgs (OpenAI, DeepMind, Hugging Face, Google Research, Microsoft
   Research), applied AI eng (Latent Space, Together AI), safety (AI Alignment Forum), curators
-  (Simon Willison, Sebastian Raschka, Import AI, The Sequence), Reddit via `.rss`
-- **`arxiv`** — `cs.AI`, `cs.LG`, `cs.CL` via the export API
+  (Simon Willison, Sebastian Raschka, Import AI, Exponential View, TLDR AI, Interconnects), Reddit
+  via `.rss`, trade press (TechCrunch, The Verge, Wired, MIT Tech Review, Ars Technica, The
+  Decoder, VentureBeat, The Guardian)
+- **`arxiv`** — `cs.AI`, `cs.CL` via the export API
 - **`medium_tags`** — kept lean; Medium is noisy and heavily penalized in scoring
 - **`scrape`** — sites with no working feed (Anthropic, Meta AI, Mistral): article links scraped
   from the listing HTML by regex. Article metadata is fetched **concurrently** — a sequential loop
   blew the 25s per-source timeout on Cloudflare-fronted pages and caused false "dead feed" alerts
-- **`hn: true`** — Hacker News AI/LLM/ML stories above 30 points
+- **`hn: true`** — Hacker News AI stories above 30 points (query fixed 2026-09-12 — see CLAUDE.md)
 
 Add or remove entries and restart; no code changes needed. Verify a feed URL when adding it — lab
-blogs move or drop feeds (which is why Anthropic, Meta and Mistral are scraped).
+blogs move or drop feeds (which is why Anthropic, Meta and Mistral are scraped). **Before adding a
+new source, check it actually converts** — a source that's fetched but never selected for a week
+or two is pure scoring overhead; `arXiv cs.LG` and 10 low-yield newsletters/subreddits were
+dropped 2026-09-12 on exactly that evidence (see CLAUDE.md's History).
 
 **Per-source recency.** Low-cadence sources get a 7-day window via `lookback_overrides`; the daily
 firehose stays at `lookback_hours` (72h). Without this a weekly source would only surface ~3 days

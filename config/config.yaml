@@ -46,11 +46,9 @@ lookback_overrides:
   - match: ["Anthropic", "OpenAI", "DeepMind", "Meta AI", "Google Research",
             "Microsoft Research", "Hugging Face", "Mistral", "xAI", "DeepSeek"]
     hours: 168   # 7 days — labs / research orgs publish a few times a week
-  - match: ["AI Alignment Forum", "Latent Space", "Together", "Import AI",
-            "The Sequence", "Sebastian"]
+  - match: ["AI Alignment Forum", "Latent Space", "Together", "Import AI", "Sebastian"]
     hours: 168   # 7 days — weekly-ish safety / applied / curators
-  - match: ["One Useful Thing", "Exponential View", "Stratechery", "Lenny", "MIT Tech",
-            "Big Technology", "AI Snake Oil", "Interconnects", "ChinAI", "Google Keyword"]
+  - match: ["Exponential View", "MIT Tech", "Interconnects", "Google Keyword"]
     hours: 168   # 7 days — weekly-cadence analysts / newsletters
 top_n: 10            # max items per digest
 min_score: 7         # floor quality threshold (0-10); items below this never appear
@@ -74,9 +72,7 @@ source_weights:
   - match: ["Anthropic", "OpenAI", "DeepMind", "Google Research", "Microsoft Research",
             "Meta AI", "Mistral", "xAI", "DeepSeek", "Hugging Face"]
     weight: 12   # frontier labs & research orgs
-  - match: ["One Useful Thing", "Exponential View", "Stratechery", "Platformer",
-            "MIT Tech", "Big Technology", "AI Snake Oil", "Interconnects", "ChinAI",
-            "Google Keyword"]
+  - match: ["Exponential View", "MIT Tech", "Interconnects", "Google Keyword"]
     weight: 12   # weekly analysts whose pieces reframe things
   - match: ["arXiv"]
     weight: 6    # papers

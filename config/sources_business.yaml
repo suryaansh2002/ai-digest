@@ -22,28 +22,18 @@ scrape:
 
 rss:
   # --- Curated high-signal newsletters / analysis ---
-  - name: "One Useful Thing"
-    url: "https://www.oneusefulthing.org/feed"        # Ethan Mollick — practical AI, evidence-based
+  # Dropped 2026-09-12 (zero-yield): One Useful Thing, Stratechery, Platformer, Lenny's
+  # Newsletter, Ben's Bites, Big Technology, AI Snake Oil, ChinAI — 8 sources, ~180 items
+  # fetched over one week, 0 ever selected on the builder-anchored rubric. Not a fetch
+  # problem (all live) — this is the rubric correctly deciding general industry/business
+  # commentary loses every time to build-relevant substance, so keeping them was pure
+  # fetch/scoring overhead. Re-add any of them if what you want from the digest changes.
   - name: "Exponential View"
     url: "https://www.exponentialview.co/feed"        # Azeem Azhar — strategy/society
-  - name: "Stratechery"
-    url: "https://stratechery.com/feed/"              # Ben Thompson — business strategy (some paywalled)
-  - name: "Platformer"
-    url: "https://www.platformer.news/rss/"           # Casey Newton — industry + policy
-  - name: "Lenny's Newsletter"
-    url: "https://www.lennysnewsletter.com/feed"      # product / AI-at-work
   - name: "TLDR AI"
     url: "https://tldr.tech/api/rss/ai"               # concise daily roundup
-  - name: "Ben's Bites"
-    url: "https://www.bensbites.com/feed"             # daily business-friendly AI news
-  - name: "Big Technology"
-    url: "https://www.bigtechnology.com/feed"         # Alex Kantrowitz — accessible business analysis
-  - name: "AI Snake Oil"
-    url: "https://www.aisnakeoil.com/feed"            # Narayanan/Kapoor — grounded, anti-hype
   - name: "Interconnects"
     url: "https://www.interconnects.ai/feed"          # Nathan Lambert — technical-industry analysis
-  - name: "ChinAI"
-    url: "https://chinai.substack.com/feed"           # Jeff Ding — China AI (international lens)
 
   # --- Industry journalism ---
   - name: "TechCrunch AI"

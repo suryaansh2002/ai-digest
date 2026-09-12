@@ -199,6 +199,13 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
   fetches (`/r/LocalLLaMA`, MIT Tech Review AI, VentureBeat AI all built multi-day streaks this
   way — the exact false-positive class the 2026-06 Anthropic incident was supposed to have fixed,
   just via a different code path). If you add a new fetcher, it MUST re-raise, not swallow.
+- **`fetch_hn`'s query was silently broken since the source was added, fixed 2026-09-12.**
+  Algolia's `query` param is plain free-text, not boolean — the old query
+  `'AI OR LLM OR "language model" OR "machine learning"'` was matched close to literally and
+  returned **2 hits in ALL of HN's history** (verified directly against the API). Now queries the
+  single broad term `"AI"` + the existing `points>30` filter; the LLM scoring rubric (not a
+  pre-filter) separates signal from noise, same as every other high-volume source. If this source
+  goes quiet again, suspect the query syntax before the feed.
 
 ## Source reading quirks (on-demand commands)
 - arXiv `abs` → fetched as `/html/` full text (for `/summarisemath` equations).
@@ -229,17 +236,45 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   (~10k lines). Delivery is now the owner's chat only. The two daily editions were then merged
   into ONE digest scored on a single builder-anchored scale, and `min_strong` set to 0 so a quiet
   day ships fewer items instead of padding to 10.
+- **2026-09-12**: full week-1 quality review (Sep 6-12, 54 delivered items, all raw gathered
+  articles, source-health streaks, and LLM usage cross-checked). Found and fixed two real bugs
+  that predate the merge — see the fetcher list below and `fetch_hn`'s comment — and pruned 10
+  zero-yield sources + arXiv cs.LG (43 configured sources -> 32). Full findings in the session
+  that did this; the durable ones are captured below.
 
 ## Known gaps / TODO
 - **There is still no feedback loop.** Nothing records whether a delivered item was useful, so the
   ranker cannot converge on the reader's taste — it scores against a fixed prompt written in May.
   This is the highest-leverage missing piece if the digest is meant to get better with use.
-- **Word counts drift outside the 70-95 target** (observed 68-107). `_voice_violations` flags it
-  and spends one regeneration on it, which is mostly wasted effort for a cosmetic miss. Consider
-  widening the band rather than paying for a repair call.
+- **Word-count band: checked 2026-09-12, working as intended — do NOT "fix" this again without
+  re-checking.** An earlier note here claimed briefs drift outside a 70-95 target and recommended
+  widening the band. Actual code check: the enforced band is 60-100 (`_voice_violations`), wider
+  than the prompt's stated 70-95 target already. A full week's data showed 44% of delivered items
+  (24/54) triggered a `summarize_repair` call — sounds bad, but every FINAL delivered brief that
+  week landed at 64-97 words, inside the target range. The repair mechanism is catching genuinely
+  off-target first drafts from a small model and fixing them, at ~$0.01/week total cost. Widening
+  the band further would cut repair calls but let worse (too-short/rambling) first drafts through
+  uncorrected — a real quality regression for a cosmetic-sounding win. Leave it.
 - **Brief quality on thin scraped pages is mediocre.** When `fetch_article_text` 403s (OpenAI's
   pages do), the model summarizes the RSS excerpt and produces hedgy filler ("positioned as the
   most intelligent to date"). The grounding check catches invented specifics but not vagueness.
+- **Anthropic's `_extract_published` returns `None` for every item now** (checked 2026-09-12, 5/5
+  sampled) — their site no longer has a "Month D, YYYY" text date anywhere in the rendered HTML,
+  and a search for common replacement JSON keys (`publishedAt`, `datePublished`, etc.) found
+  nothing. Recency silently falls back to `fetched_at` (graceful, not breaking selection) but the
+  small `_recency_boost` ordering nudge is lost for this source. Low value to chase further — real
+  fix needs reverse-engineering Anthropic's current page schema for an ordering-only win.
+- **xAI and DeepSeek have no source, investigated 2026-09-12, not straightforward to add:**
+  `x.ai` 403s every request even with full browser headers (Cloudflare challenge, not just a UA
+  check like Anthropic/Meta) — would need headless-browser infra this project doesn't have.
+  `deepseek.com` has no stable public blog/news listing; their releases surface as new per-model
+  GitHub repos (`deepseek-ai/DeepSeek-V3`, `-R1`, etc.), whose Atom release feeds work fine
+  individually but require manually adding each new repo as it's created — real ongoing
+  maintenance, not a wire-once fix. Softens the gap: TLDR AI and Latent Space (both already
+  configured, both productive) already surface major DeepSeek/Grok news via their roundup
+  coverage most weeks — checked, they mentioned both multiple times the week of 2026-09-06.
+  Revisit if either lab ships a real feed, or if the roundup coverage turns out to be missing
+  something specific.
 - Scrape-only sources still wanted: Transformer Circuits, vLLM (no clean feed).
 - Test coverage is intentionally narrow (selection math + resilience). The bot surface and the LLM
   generation paths are validated by preview runs, not unit tests.
