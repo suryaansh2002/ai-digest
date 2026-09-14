@@ -1,4 +1,10 @@
-# AI Digest
+# AI Digest + Voice To-Do Bot
+
+Two Telegram bots in one FastAPI process, sharing a container and a MongoDB cluster and nothing
+else. **[AI Digest](#how-it-works)** is personal; the **[voice to-do bot](#voice-to-do-bot-todo)**
+is open to anyone.
+
+## AI Digest
 
 A personal AI/ML news digest. Fetches from a curated source list, scores every item with Groq,
 ranks and dedupes them, stores everything in MongoDB, and delivers a short digest to Telegram.
@@ -204,6 +210,19 @@ Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback
 still exist in Mongo from the product era. The code that wrote them was deleted; **the data was
 deliberately kept.**
 
+The to-do bot uses a **separate database** (`TODO_MONGO_DB`, not `APP_ENV`-isolated):
+
+| Collection | Holds |
+|---|---|
+| `users` | one doc per Telegram user: names, `tz`, `onboarded`, reminder prefs |
+| `tasks` | tasks, unique `(user_id, sid)`; `status` open/done, float `order` |
+| `habits` | one per habit: `hid`, `name`, `created_at`, `archived` |
+| `habit_logs` | one per check-in, unique `(user_id, hid, date)` — `date` is the user's LOCAL day |
+| `undo` | single-level undo snapshot per user (tasks only; habit ticks toggle instead) |
+| `usage` | per-call Groq usage for the dashboard |
+| `processed_updates` | webhook de-duplication, 24h TTL |
+| `apscheduler_jobs` | habit-card cron jobstore |
+
 ---
 
 ## Cost
@@ -229,6 +248,60 @@ Render blocks outbound SMTP ports (25/465/587) — relevant only if email is eve
 
 ---
 
+## Voice To-Do Bot (`/todo`)
+
+A second bot ([@to_do_2002_bot](https://t.me/to_do_2002_bot)) co-hosted in the same process,
+mounted at `/todo`. **Open to anyone** — no allowlist, no invite, no approval. Send it a voice
+note and it keeps your list; tick things off with a button.
+
+```
+voice note ──► Whisper transcribe ──► LLM intent parse ──► operations ──► list + buttons
+                                            │
+text ───────────────────────────────────────┘
+```
+
+**Tasks.** "add buy milk, call the landlord, and book a dentist for Friday" in one breath.
+Then "mark the milk one done", "move the dentist to the top", "undo". Every list carries
+numbered ✅ / 🗑️ buttons, so the common case is a tap and the message rewrites itself in place.
+Single-level undo covers both voice and button actions.
+
+**Habits.** Things you want to do *every* day, tracked separately from tasks:
+
+```
+🌱 Habits — Mon 14 Sep        │  📊 Your habits
+                              │
+✅ 1. Meditate  ·  83%        │  Meditate
+⬜ 2. Workout  ·  60%         │    ✅✅✅⬜✅✅✅   83%  (25/30 days)
+✅ 3. Read 20 pages  ·  100%  │
+                              │  Workout
+2 of 3 done today             │    ✅⬜✅✅⬜⬜⬜   60%  (18/30 days)
+[✅ 1][⬜ 2][✅ 3]            │
+[📊 Stats][✏️ Manage]         │  last 7 days · consistency since you added it
+```
+
+No streaks — 30-day consistency and a 7-day pattern strip instead. A streak is one number that
+goes to zero on a single bad day; a percentage degrades gracefully and still tells the truth
+after a rough week. Consistency is measured from the day you added the habit, so a new one is
+never reported as a failure on day one. Removing a habit archives it, so re-adding resumes it.
+
+A habit day is **your** day: check-ins are stamped with the local date from your timezone.
+
+**Commands:** `/start` `/help` `/list` `/habits` `/done` `/undo` `/clear` `/reminders`
+(`/tz` and `/cost` work but are unlisted; `/users` is owner-only.)
+
+**Daily cards.** A habit card at 08:00 and 21:00 SGT with tick buttons. Deliberately not a nag:
+the morning card is skipped if you have already finished, and nobody without habits is ever sent
+one. The older "still pending" task reminders are a separate, disabled schedule.
+
+**Admin dashboard.** `GET /todo/admin?key=<TODO_API_KEY>` — server-rendered HTML, no JS.
+Users, join date, last active, timezone, open/done tasks, voice clips, instructions parsed,
+habits and check-ins. Fails closed when `TODO_API_KEY` is unset.
+
+**Config.** All `TODO_`-prefixed env vars (`.env.example` lists them). Its database comes from
+`TODO_MONGO_DB` and is **not** `APP_ENV`-isolated — see [CLAUDE.md](CLAUDE.md).
+
+---
+
 ## Project layout
 
 ```
@@ -242,6 +315,13 @@ app/
     sources.py               RSS / scrape / arXiv / Reddit / HN fetchers
   bot/telegram.py            send helpers, deliver_daily, webhook dispatch, deep-read buttons
 todo_bot/                    co-hosted voice to-do bot, mounted at /todo
+  main.py                    webhook, commands, callbacks, onboarding
+  intent.py                  LLM: natural language -> task/habit operations
+  tasks.py                   task CRUD, ordering, single-level undo
+  habits.py                  habits, check-ins, consistency, card rendering
+  dashboard.py               server-rendered admin page (/todo/admin)
+  reminders.py               daily habit cards (and the disabled task nags)
+  telegram.py, names.py, transcribe.py, usage.py, db.py, config.py
 config/                      config.yaml, sources.yaml, sources_business.yaml
 tests/                       selection math + resilience
 scripts/set_webhooks.py      register both bots' webhooks

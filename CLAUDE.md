@@ -5,14 +5,22 @@ This file is the "what you'll wish you'd known" — conventions, gotchas, curren
 the safe way to test.
 
 ## What this is
-A **personal** self-hosted FastAPI service: fetch AI/ML news → score with Groq → rank/dedupe →
-store in MongoDB → deliver to one Telegram chat. Plus an on-demand bot (`/ask`, deep-read,
-paper-maths explainer) over the stored archive.
+One FastAPI process hosting **two separate products** that share a repo, a container and a
+MongoDB cluster — and nothing else:
 
-**It used to be a product.** Through 2026-06 it grew paid accounts, entitlement, two editions,
-manual PayNow/UPI billing, an onboarding FSM, an admin dashboard, a weekly personalized PDF with
-LLM QA judges, and a marketing site. All of that was **deleted on 2026-09-05** — see
-[History](#history). It is now a tool with exactly one user: whoever `TELEGRAM_CHAT_ID` names.
+1. **The digest** (`app/`) — fetch AI/ML news → score with Groq → rank/dedupe → store in
+   MongoDB → deliver to Telegram, plus an on-demand bot (`/ask`, deep-read, paper-maths) over
+   the archive. **Personal**: the owner plus a short comped-friends delivery list.
+2. **The voice to-do bot** (`todo_bot/`, mounted at `/todo`) — voice/text tasks and daily habit
+   tracking. **Open to anyone** since 2026-09-14, with onboarding and an admin dashboard.
+
+They are gated, scheduled and databased independently. Do not let one's conventions leak into
+the other — in particular the digest's `APP_ENV` isolation does **not** cover the to-do bot.
+
+**The digest used to be a product.** Through 2026-06 it grew paid accounts, entitlement, two
+editions, manual PayNow/UPI billing, an onboarding FSM, an admin dashboard, a weekly personalized
+PDF with LLM QA judges, and a marketing site. All of that was **deleted on 2026-09-05** — see
+[History](#history).
 
 ## ⚠️ Critical: the MongoDB cluster is SHARED with production
 `.env`'s `MONGO_URL` points at the **same Atlas cluster the deployed Render service uses.** The
@@ -39,6 +47,16 @@ await run_pipeline(preview=True)
 Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage to `llm_usage`.
 
 ## Running locally
+- **Paths are POSIX here because the repo was written on macOS.** On Windows the venv binaries
+  are `.venv/Scripts/python.exe`, not `.venv/bin/python`. `.claude/settings.json`'s allow-list
+  still carries the macOS spellings, so approved commands re-prompt on Windows.
+- **`mongodb+srv://` may not resolve locally.** SRV lookups fail on some networks (NXDOMAIN on
+  `_mongodb._tcp.cluster0...`) even though ordinary DNS works. The local `.env` therefore uses the
+  **direct host-list** form of the same cluster. Render resolves SRV fine — do NOT copy the local
+  value into the dashboard.
+- **Run scripts from the repo root.** `env_file=".env"` resolves relative to the working
+  directory; from anywhere else the settings silently fall back to field defaults, which point at
+  PROD for the to-do bot.
 - Always use the venv: `.venv/bin/python`, `.venv/bin/uvicorn` (not system python).
 - Start server: `.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000` (background it).
 - Health: `curl -s localhost:8000/health`. Manual real run: `POST /run` with `x-api-key`.
@@ -55,11 +73,14 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
   dispatcher, deep-read buttons. Owner-gated (see below).
 - **`todo_bot/`** — the co-hosted voice to-do bot, mounted at `/todo`. Its startup is driven from
   `app/main.py`'s lifespan, because Starlette does not run a mounted sub-app's own lifespan.
-  **⚠️ It is NOT `APP_ENV`-isolated.** Its database comes from `TODO_MONGO_DB` (`voice_todo`)
-  regardless of `APP_ENV`, so booting the combined app locally touches the to-do bot's PROD data —
-  a local start already purged its live `apscheduler_jobs`. A `voice_todo_dev` database exists in
-  the cluster but nothing selects it. Same class of bug the digest was hardened against in
-  2026-06; worth fixing when the to-do bot is next touched.
+  `main.py` (webhook + commands + callbacks), `intent.py` (LLM → operations), `tasks.py`,
+  `habits.py`, `dashboard.py`, `names.py`, `reminders.py`, `telegram.py`, `usage.py`.
+  **⚠️ It is still NOT `APP_ENV`-isolated.** Its database comes from `TODO_MONGO_DB` regardless
+  of `APP_ENV`. The local `.env` now sets `TODO_MONGO_DB=voice_todo_dev` so a local boot cannot
+  touch prod, but that is a value in a file, not a guard in code — if you write a script that
+  runs from a different working directory, pydantic-settings will not find `.env` at all and
+  falls back to the field default, which is **`voice_todo` (PROD)**. Always run scripts from the
+  repo root. (This bit us on 2026-09-14; an assertion caught it before it wrote.)
 - **`config/`** — committed tuning: `config.yaml`, `sources.yaml`, `sources_business.yaml`.
   Modules resolve these via **`config.CONFIG_DIR`** (a stable repo-root anchor) — never via their
   own `__file__`/`parent.parent`, which breaks when a module moves (it bit us in the 2026-06 reorg).
@@ -82,6 +103,70 @@ code that wrote `accounts`, `payments`, `app_settings`, `bot_state`, `reports` a
 deleted, **the data was not**, and `app/db.py`'s `accounts` binding is now read (never written)
 by the delivery list above. A revived signup flow could still read the rest.
 
+## The to-do bot (`todo_bot/`) — rebuilt 2026-09-14
+Was owner-only and effectively unused. Now a small multi-user product.
+
+- **Access is OPEN.** The `TODO_ALLOWED_USER_IDS` allowlist is gone. Anyone who finds
+  `@to_do_2002_bot` can use it; first contact triggers onboarding instead of being silently
+  dropped. `TODO_OWNER_USER_ID` is **not** an access gate — it only marks who may run `/users`.
+  There are deliberately **no spend caps**: every user spends the owner's Groq key, and the
+  dashboard is the only early warning.
+- **Storage was always multi-tenant** (unique `(user_id, sid)`, per-user `users`/`usage`/`undo`).
+  The 2026-09-14 work added the way in, the way to see who came in, and the way to act without
+  typing — not a new data model.
+- **Everything is keyed by `user_id`, and every lookup filters on it.** `callback_data` is
+  client-controllable, so `get_task()` / `get_habit()` scoping is what stops a forged callback
+  reaching someone else's row. Keep that invariant on anything new.
+- **Inline buttons on every list.** Buttons carry ONLY a number and an action — never the item
+  text, which the message above already shows in full (a truncated copy in a button shows every
+  item twice and makes the truncated one the thing people read). `callback_data` is `d:<sid>` /
+  `x:<sid>` / `h:<hid>`: sid/hid-keyed, so a button survives a reorder, and far inside Telegram's
+  **64-byte** callback limit. Presses route through `apply_operations` so a tap is undoable.
+- **Editing a message has two failure modes `_post` hides.** It never raises, Telegram refuses to
+  edit anything older than 48h, and reports an *unchanged* edit as an error rather than a no-op.
+  Both are handled in `_refresh_task_list` / `_swap`; don't "simplify" them away or a double-tap
+  starts posting duplicate lists.
+- **Habits are not tasks with a repeat flag.** A task is state that ends; a habit is a time series
+  that never does. Separate collections; `date` is the user's **LOCAL** date as `"YYYY-MM-DD"`,
+  so day boundaries are unambiguous and changing `/tz` never rewrites history. The unique
+  `(user_id, hid, date)` index is load-bearing: it makes a check-in an idempotent upsert, so a
+  double tap or a retried webhook cannot double-count a day.
+  - **No streaks, by decision** (2026-09-14) — 30-day consistency + a 7-day strip instead.
+    Consistency is measured **from the day the habit was created**, not a flat 30 days, or a habit
+    added yesterday reads 3% and looks like a failure on day one.
+  - **Removing a habit archives it**, so re-adding the same name resumes it with history intact.
+  - **Habit ops deliberately bypass the task undo snapshot.** A check-in is a toggle, so
+    un-ticking IS the undo; folding it in would let a later "undo" rewrite a day of history.
+- **The intent parser now classifies task vs habit, and that was the real risk.** `SYSTEM_PROMPT`
+  has a hard bias that anything unrecognised is a TASK — which is why the bot feels forgiving.
+  Only explicit repetition (`habit`, `daily`, `every day`, `routine`) promotes an add to a habit,
+  and a reference matching both resolves to the TASK. Verified against the live model on
+  2026-09-14: 14/14 including 7 pure task cases. **Re-run that check if you touch the prompt** —
+  `"add go to the gym"` must stay a task.
+- **Admin dashboard**: `GET /todo/admin?key=<TODO_API_KEY>`, server-rendered HTML, no JS, no
+  external assets. Fails closed when `TODO_API_KEY` is unset. Shows users + activity + habits;
+  **cost is deliberately absent** (the Groq rates in config are estimates). Two aggregations, not
+  per-user queries, so it stays at a fixed number of round trips.
+- **`/tz` and `/cost` still work but are unlisted** in `setMyCommands` and the welcome.
+
+## Schedules: two independent gates (don't merge them)
+- **`todo_reminders_enabled` (false)** — the old 08:00/21:00 *"still pending"* TASK nags. This is
+  the design that got the bot ignored. Leave it off.
+- **`todo_habit_cards_enabled` (true since 2026-09-14)** — the daily HABIT cards at the same
+  times. A different product: one card you tick, not a list of what you failed to do. Two guards
+  keep it from becoming a nag — the morning card is skipped for anyone who has already finished,
+  and nobody without habits is ever sent one.
+- Both also need `scheduler_enabled`. `reminders.py` tracks `_task_nags_live` and
+  `_habit_cards_live` **separately**, and the UI asks the one it is about.
+  **This is a bug that has now appeared twice**: a flag saying a schedule is on when it isn't, so
+  the welcome/`/reminders` promised a message nobody would receive. Never infer one schedule's
+  state from the other, and never read the config flag — ask what actually started.
+- Jobs whose kind is no longer enabled are removed at startup. The Mongo jobstore outlives the
+  code and `replace_existing` only covers ids still registered.
+- **⚠️ Wiping `voice_todo.apscheduler_jobs` breaks the live schedule until the service restarts.**
+  `start_scheduler` only runs at boot, so deleting the docs out from under a running process
+  leaves nothing to fire. (Did exactly this on 2026-09-14; needed a Render restart.)
+
 ## Config model
 - **Secrets → `.env`** (gitignored): `GROQ_API_KEY`, `MONGO_URL`, `TELEGRAM_BOT_TOKEN`,
   `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `API_KEY`. All env-only; see `app/config.py`.
@@ -93,10 +178,9 @@ by the delivery list above. A revived signup flow could still read the rest.
   from `app/main.py`'s lifespan. When off, startup calls each module's `purge_persisted_jobs()` so
   no doc survives in the `apscheduler_jobs` collections to fire on a later boot. Webhooks,
   on-demand commands and `POST /run` are unaffected either way.
-- **`todo_reminders_enabled`** — the to-do bot's reminder cron, gated SEPARATELY (it also needs
-  `scheduler_enabled`). Deliberately **false**: `scheduler_enabled` alone would resume the fixed
-  08:00/21:00 "still pending" nags, which is the design that got the bot ignored in the first
-  place. Turn it on when the rebuild lands, not before.
+- **`todo_reminders_enabled` / `todo_habit_cards_enabled`** — the to-do bot's two schedules,
+  gated separately from each other and from `scheduler_enabled`. See
+  [Schedules](#schedules-two-independent-gates-dont-merge-them).
 - **Stale jobs are pruned on start.** `prune_unknown_jobs()` drops any persisted job whose id is
   not in `EXPECTED_JOB_IDS`. The Mongo jobstore outlives the code, and `replace_existing=True`
   only covers ids still registered — a job whose callable was deleted (`weekly_business`,
@@ -218,7 +302,8 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
   the digest on first scrape.
 
 ## Deployment
-Render (Docker, free) runs from GitHub; **changes go live only on redeploy.** The user manages
+Render (Docker, free) runs from GitHub at **https://ai-digest.suryaanshrathinam.com**
+(to-do bot at `/todo`, admin at `/todo/admin`); **changes go live only on redeploy.** The user manages
 deploys — don't assume prod has local changes. Telegram webhook persists across deploys. Tuning is
 committed in `config/config.yaml`; only the `sync:false` secrets are set in the Render dashboard.
 - **⚠️ Render blocks outbound SMTP ports (25, 465, 587)** — relevant only if email is ever
@@ -241,6 +326,12 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   that predate the merge — see the fetcher list below and `fetch_hn`'s comment — and pruned 10
   zero-yield sources + arXiv cs.LG (43 configured sources -> 32). Full findings in the session
   that did this; the durable ones are captured below.
+
+- **2026-09-14**: the to-do bot rebuilt as a small multi-user product — allowlist removed,
+  onboarding, per-user names, inline done/remove buttons, an admin dashboard, and habits
+  (consistency tracking, no streaks). Its intent model was switched off the decommissioned
+  `llama-3.3-70b-versatile` to `openai/gpt-oss-120b` — every intent-parse call had been 404ing.
+  `voice_todo` was wiped twice at the owner's request to test onboarding from scratch.
 
 ## Known gaps / TODO
 - **There is still no feedback loop.** Nothing records whether a delivered item was useful, so the
@@ -276,6 +367,14 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   Revisit if either lab ships a real feed, or if the roundup coverage turns out to be missing
   something specific.
 - Scrape-only sources still wanted: Transformer Circuits, vLLM (no clean feed).
+- **To-do bot: the Telegram callback round-trip has never been verified by a test.** Tap → edit
+  message → toast is reasoned-about, not observed; it needs a real webhook. Same for the habit
+  cards actually firing on schedule.
+- **To-do bot cost constants are wrong.** `todo_bot/config.py`'s `groq_llm_usd_per_1m_*` are
+  llama-3.3-70b's rates, left over from the decommissioned model. Only affects `/cost` estimates.
+- **To-do bot has no unit tests.** The 20 tests in `tests/` are digest-only. Habits, the keyboard
+  builder and the dashboard were verified by throwaway scripts against `voice_todo_dev`; worth
+  promoting the useful ones into `tests/` if the bot keeps growing.
 - Test coverage is intentionally narrow (selection math + resilience). The bot surface and the LLM
   generation paths are validated by preview runs, not unit tests.
 
