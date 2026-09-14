@@ -7,6 +7,23 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _parse_times(raw: str) -> list[tuple[int, int]]:
+    """Parse "HH:MM,HH:MM" into (hour, minute) pairs; bad entries are skipped."""
+    out: list[tuple[int, int]] = []
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            h, m = part.split(":")
+            hour, minute = int(h), int(m)
+        except ValueError:
+            continue
+        if 0 <= hour <= 23 and 0 <= minute <= 59:
+            out.append((hour, minute))
+    return out
+
+
 class Settings(BaseSettings):
     # Co-hosted with sibling bots in one process: every var is read with a TODO_ prefix
     # (e.g. TODO_TELEGRAM_BOT_TOKEN) so it can't collide with the other apps' env vars.
@@ -59,22 +76,21 @@ class Settings(BaseSettings):
     reminder_tz: str = "Asia/Singapore"
     reminder_times: str = "08:00,21:00"
 
+    # Habit cards are scheduled SEPARATELY from the task reminders above. The task
+    # nags are a list of what you have not done; the habit card is one actionable
+    # thing you tick. Conflating them would resurrect the nagging that got the
+    # reminders switched off in the first place.
+    enable_habit_cards: bool = True
+    habit_card_times: str = "08:00,21:00"
+
     @property
     def reminder_time_list(self) -> list[tuple[int, int]]:
         """Parsed (hour, minute) pairs from reminder_times; bad entries skipped."""
-        out: list[tuple[int, int]] = []
-        for part in self.reminder_times.split(","):
-            part = part.strip()
-            if not part:
-                continue
-            try:
-                h, m = part.split(":")
-                hour, minute = int(h), int(m)
-            except ValueError:
-                continue
-            if 0 <= hour <= 23 and 0 <= minute <= 59:
-                out.append((hour, minute))
-        return out
+        return _parse_times(self.reminder_times)
+
+    @property
+    def habit_card_time_list(self) -> list[tuple[int, int]]:
+        return _parse_times(self.habit_card_times)
 
     def is_owner(self, user_id: int) -> bool:
         """Owner-only surfaces (/users). Never an access gate — the bot is open."""

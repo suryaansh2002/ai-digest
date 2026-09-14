@@ -11,14 +11,18 @@ from fastapi import BackgroundTasks, FastAPI, Header, Query, Request, Response
 
 from fastapi.responses import HTMLResponse
 
-from todo_bot import dashboard, db, reminders, telegram, usage
+from todo_bot import dashboard, db, habits as hb, reminders, telegram, usage
 from todo_bot.db import users_col
 from todo_bot.config import settings
 from todo_bot.intent import (
+    AddHabitOp,
+    CheckHabitOp,
     ClearDoneOp,
     CompleteOp,
     DeleteOp,
     IntentResult,
+    RemoveHabitOp,
+    UncheckHabitOp,
     parse_intent,
 )
 from todo_bot.names import display_name
@@ -274,6 +278,173 @@ async def _handle_task_button(
 
 
 # --------------------------------------------------------------------------- #
+# Habits
+# --------------------------------------------------------------------------- #
+
+HABIT_OPS = (AddHabitOp, RemoveHabitOp, CheckHabitOp, UncheckHabitOp)
+
+
+async def _habit_context(user_id: int) -> tuple[list[dict], set[str], object]:
+    """(habits, ticked-today, today) in the user's own timezone."""
+    user = await get_or_create_user(user_id)
+    today = today_for_tz(user.get("tz", settings.default_tz))
+    live = await hb.list_habits(user_id)
+    done = await hb.done_set(user_id, today)
+    return live, done, today
+
+
+async def _habit_card(user_id: int) -> tuple[str, dict | None]:
+    live, done, today = await _habit_context(user_id)
+    st = await hb.stats(user_id, live, today)
+    return hb.render_card(live, done, st, today), hb.card_keyboard(live, done)
+
+
+async def _send_habit_card(chat_id: int, user_id: int) -> None:
+    text, kb = await _habit_card(user_id)
+    await telegram.send_long(chat_id, text, reply_markup=kb)
+
+
+async def _swap(chat_id: int, message: dict, text: str, kb: dict | None) -> None:
+    """Edit the card in place, falling back to a new message.
+
+    Same two failure modes as the task list: Telegram refuses to edit a message
+    older than 48h, and reports an unchanged edit as an error rather than a no-op.
+    """
+    mid = message.get("message_id")
+    if mid:
+        res = await telegram.edit_message_text(chat_id, mid, text, reply_markup=kb)
+        if res.get("ok") or "not modified" in str(res.get("description", "")).lower():
+            return
+    await telegram.send_long(chat_id, text, reply_markup=kb)
+
+
+async def _handle_habit_button(
+    cq_id: str, chat_id: int, user_id: int, message: dict[str, Any], data: str
+) -> None:
+    action, _, hid = data.partition(":")
+
+    if action == "h":                      # toggle today
+        habit = await hb.get_habit(user_id, hid)
+        if not habit or habit.get("archived"):
+            await telegram.answer_callback_query(cq_id, "That habit is gone.")
+        else:
+            _, _, today = await _habit_context(user_id)
+            now_done = await hb.toggle(user_id, hid, today)
+            await telegram.answer_callback_query(
+                cq_id, f"{'Done' if now_done else 'Unticked'}: {habit['name']}"
+            )
+        text, kb = await _habit_card(user_id)
+        await _swap(chat_id, message, text, kb)
+        return
+
+    if action == "hs":                     # stats view
+        live, _, today = await _habit_context(user_id)
+        st = await hb.stats(user_id, live, today)
+        await telegram.answer_callback_query(cq_id, "")
+        await _swap(chat_id, message, hb.render_stats(live, st), hb.back_keyboard())
+        return
+
+    if action == "hm":                     # manage view
+        live, _, _ = await _habit_context(user_id)
+        await telegram.answer_callback_query(cq_id, "")
+        await _swap(
+            chat_id, message,
+            "✏️ Manage habits\n\nTap one to stop tracking it. "
+            "Your history is kept, so re-adding it later picks up where you left off.",
+            hb.manage_keyboard(live),
+        )
+        return
+
+    if action == "hx":                     # remove
+        removed = await hb.remove_habit(user_id, hid)
+        await telegram.answer_callback_query(
+            cq_id, f"Removed: {removed['name']}" if removed else "Already gone."
+        )
+        live, _, _ = await _habit_context(user_id)
+        await _swap(
+            chat_id, message,
+            "✏️ Manage habits\n\nTap one to stop tracking it. "
+            "Your history is kept, so re-adding it later picks up where you left off.",
+            hb.manage_keyboard(live),
+        )
+        return
+
+    if action == "ha":                     # prompt for a new habit name
+        await telegram.answer_callback_query(cq_id, "")
+        await _set_awaiting(user_id, "habit_name")
+        await telegram.send_message(
+            chat_id,
+            "What's the habit? Send it in a message — just the thing itself, "
+            "like “meditate” or “read 20 pages”.",
+        )
+        return
+
+    # "hb" — back to the card
+    await telegram.answer_callback_query(cq_id, "")
+    text, kb = await _habit_card(user_id)
+    await _swap(chat_id, message, text, kb)
+
+
+async def _set_awaiting(user_id: int, what: str | None) -> None:
+    """One-field FSM stored on the user doc.
+
+    Deliberately not the in-memory _pending dict: Render restarts this process
+    freely, and a half-finished 'add a habit' should survive that.
+    """
+    if what:
+        await users_col().update_one({"_id": user_id}, {"$set": {"awaiting": what}})
+    else:
+        await users_col().update_one({"_id": user_id}, {"$unset": {"awaiting": ""}})
+
+
+async def _add_habit_and_reply(chat_id: int, user_id: int, name: str) -> None:
+    habit, why = await hb.add_habit(user_id, name)
+    if habit is None:
+        msg = {
+            "limit": f"You already have {hb.MAX_HABITS} habits — remove one first.",
+            "duplicate": "You're already tracking that one.",
+            "empty": "I didn't catch a name for that habit.",
+        }.get(why, "Couldn't add that habit.")
+        await telegram.send_message(chat_id, msg)
+        return
+    note = (
+        f"Resumed habit: {habit['name']} — your old history is still there."
+        if why == "revived" else f"Tracking a new habit: {habit['name']}"
+    )
+    await telegram.send_message(chat_id, note)
+    await _send_habit_card(chat_id, user_id)
+
+
+async def _apply_habit_ops(chat_id: int, user_id: int, ops: list) -> bool:
+    """Apply habit operations. Returns True if anything changed.
+
+    Habit ops are applied here rather than in tasks.apply_operations because they
+    are outside the task undo snapshot on purpose: a check-in is a toggle, so
+    un-ticking it IS the undo, and folding it into the task snapshot would let a
+    later "undo" silently rewrite a day of habit history.
+    """
+    _, _, today = await _habit_context(user_id)
+    changed = False
+    for op in ops:
+        if isinstance(op, AddHabitOp):
+            await _add_habit_and_reply(chat_id, user_id, op.name)
+            changed = True
+        elif isinstance(op, RemoveHabitOp):
+            removed = await hb.remove_habit(user_id, op.target_hid)
+            if removed:
+                await telegram.send_message(
+                    chat_id, f"Stopped tracking: {removed['name']}"
+                )
+                changed = True
+        elif isinstance(op, (CheckHabitOp, UncheckHabitOp)):
+            await hb.set_done(
+                user_id, op.target_hid, today, isinstance(op, CheckHabitOp)
+            )
+            changed = True
+    return changed
+
+
+# --------------------------------------------------------------------------- #
 # Onboarding
 # --------------------------------------------------------------------------- #
 
@@ -289,6 +460,16 @@ async def _send_welcome(chat_id: int) -> None:
     deliberately NOT listed here - the Telegram "/" menu is the canonical list, so
     it cannot drift out of sync with setMyCommands().
     """
+    # Only promise the daily cards when they are really scheduled in THIS process.
+    # Habit cards and task reminders are gated independently, so neither can be
+    # inferred from the other having started.
+    habit_promise = (
+        "I'll show you a card each morning and evening, and track how "
+        "consistently you manage it."
+        if reminders.habit_cards_live() else
+        "Send /habits any time to tick them off and see how consistent "
+        "you've been."
+    )
     await telegram.send_message(
         chat_id,
         "👋 <b>Welcome — I'm your voice to-do list.</b>\n\n"
@@ -305,7 +486,11 @@ async def _send_welcome(chat_id: int) -> None:
         "You don't need to match those exactly. Say it however it comes out.\n\n"
         "<b>3. Or just tap</b>\n"
         "Under every list there are ✅ and 🗑️ buttons numbered to match — "
-        "tap one to tick that item off or remove it, no typing at all.",
+        "tap one to tick that item off or remove it, no typing at all.\n\n"
+        "<b>4. Habits, for the daily stuff</b>\n"
+        "Things you want to do <i>every</i> day live separately from your to-do "
+        "list — say \u201cadd a habit to meditate every day\u201d, or send /habits. "
+        f"{habit_promise}",
         parse_mode="HTML",
     )
     # Only promise the daily nudge when it can actually fire. Two different flags gate
@@ -445,6 +630,8 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
                 f"Daily reminders are {state} ({when} {settings.reminder_tz}).\n"
                 f"Use /reminders on or /reminders off.{paused}",
             )
+    elif cmd == "/habits":
+        await _send_habit_card(chat_id, user_id)
     elif cmd == "/users":
         # Owner-only visibility (no spend caps by design): who is using the bot
         # and what they are costing. Unknown to everyone else, so it does not
@@ -528,12 +715,25 @@ async def _process_instruction(
         return
 
     user = await get_or_create_user(user_id)
+
+    # A pending "add a habit" swallows the next message wholesale - the user was
+    # asked for a name, so it is a name, not something to run through the parser.
+    if user.get("awaiting") == "habit_name":
+        await _set_awaiting(user_id, None)
+        await _add_habit_and_reply(chat_id, user_id, transcript)
+        return
+
     tz = user.get("tz", settings.default_tz)
     today = today_for_tz(tz)
     current = await get_all_tasks(user_id)
+    live_habits = await hb.list_habits(user_id)
+    habits_done = await hb.done_set(user_id, today)
 
     try:
-        result = await parse_intent(transcript, current, today, tz, user_id=user_id)
+        result = await parse_intent(
+            transcript, current, today, tz, user_id=user_id,
+            habits=live_habits, habits_done=habits_done,
+        )
     except Exception:  # noqa: BLE001
         log.exception("Intent parsing failed")
         await telegram.send_message(chat_id, "⚠️ Something went wrong understanding that. Try again.")
@@ -548,6 +748,18 @@ async def _process_instruction(
     if not result.operations:
         await telegram.send_message(chat_id, result.reply or "I didn't catch any actions there.")
         return
+
+    # Habit ops are applied directly; only task ops go through the undo snapshot.
+    habit_ops = [op for op in result.operations if isinstance(op, HABIT_OPS)]
+    if habit_ops:
+        result.operations = [
+            op for op in result.operations if not isinstance(op, HABIT_OPS)
+        ]
+        await _apply_habit_ops(chat_id, user_id, habit_ops)
+        if not result.operations:
+            if not any(isinstance(op, AddHabitOp) for op in habit_ops):
+                await _send_habit_card(chat_id, user_id)
+            return
 
     # Confirmation gate for destructive bulk actions.
     if _needs_confirmation(result):
@@ -598,6 +810,10 @@ async def _handle_callback(cq: dict[str, Any]) -> None:
     # with a blank one (Telegram only accepts the first answerCallbackQuery).
     if data.startswith("d:") or data.startswith("x:"):
         await _handle_task_button(cq_id or "", chat_id, user_id, message, data)
+        return
+
+    if data.startswith("h"):
+        await _handle_habit_button(cq_id or "", chat_id, user_id, message, data)
         return
 
     await telegram.answer_callback_query(cq_id or "", "")

@@ -81,6 +81,26 @@ class ListOp(BaseModel):
     action: Literal["list"]
 
 
+class AddHabitOp(BaseModel):
+    action: Literal["add_habit"]
+    name: str
+
+
+class RemoveHabitOp(BaseModel):
+    action: Literal["remove_habit"]
+    target_hid: str
+
+
+class CheckHabitOp(BaseModel):
+    action: Literal["check_habit"]
+    target_hid: str
+
+
+class UncheckHabitOp(BaseModel):
+    action: Literal["uncheck_habit"]
+    target_hid: str
+
+
 Operation = Union[
     AddOp,
     CompleteOp,
@@ -90,6 +110,10 @@ Operation = Union[
     ReorderOp,
     ClearDoneOp,
     ListOp,
+    AddHabitOp,
+    RemoveHabitOp,
+    CheckHabitOp,
+    UncheckHabitOp,
 ]
 
 
@@ -124,6 +148,10 @@ Allowed operation objects:
 - {"action": "reorder", "target_sid": "<sid>", "position": "top"|"bottom"|{"before":"<sid>"}|{"after":"<sid>"}}
 - {"action": "clear_done"}
 - {"action": "list"}
+- {"action": "add_habit", "name": "..."}
+- {"action": "remove_habit", "target_hid": "<hid>"}
+- {"action": "check_habit", "target_hid": "<hid>"}
+- {"action": "uncheck_habit", "target_hid": "<hid>"}
 
 For "add", only "text" is required; "due", "priority", and "tags" are optional.
 For "edit", include only the fields that change. The "text" you provide REPLACES the
@@ -148,7 +176,26 @@ edit text "fix recall bot scheduling issue". Never set the text to just the frag
 - A single note may contain several instructions — emit one operation per \
 instruction, in the order spoken.
 - Treat anything that isn't clearly a complete/uncomplete/edit/delete/reorder/clear \
-/list/undo request as an "add".
+/list/undo/habit request as an "add" (a TASK).
+
+HABITS vs TASKS - read this carefully, the default is TASK:
+- A TASK is done once and then gone ("buy milk", "call the landlord"). A HABIT is \
+something the user wants to repeat EVERY DAY and track ("meditate", "workout").
+- Only emit "add_habit" when the note EXPLICITLY signals repetition: the word \
+"habit", or "every day", "each day", "daily", "routine". Without one of those \
+signals it is an "add" TASK, even if it sounds like a healthy routine. \
+"add go to the gym" -> TASK. "add going to the gym as a daily habit" -> add_habit.
+- For "add_habit", "name" is the bare habit, with the recurrence words stripped: \
+"add a habit to meditate every morning" -> name "meditate".
+- Emit "check_habit" when the user says they DID something that clearly matches a \
+row in CURRENT HABITS ("did my workout", "meditated today", "finished my reading"). \
+Use "uncheck_habit" to undo that ("I didn't actually work out").
+- If a reference matches BOTH an open task and a habit, prefer the TASK - tasks are \
+the more common case and the user can tap the habit card instead.
+- Only ever output hids that appear in CURRENT HABITS. Never invent one. Never put \
+an hid in "target_sid" or a sid in "target_hid".
+- "remove_habit" only for an explicit request to stop tracking a habit ("remove the \
+meditate habit", "stop tracking reading"). Never infer it from a missed day.
 - Resolve relative dates ("tomorrow", "by Friday", "next week") against TODAY and \
 the user's TIMEZONE given below. Output "due" strictly as YYYY-MM-DD.
 - If the user asks to undo, emit no operations and set reply to indicate undo (the \
@@ -201,13 +248,32 @@ def render_date_reference(today: date, days: int = 14) -> str:
     return "\n".join(lines)
 
 
-def build_user_prompt(transcript: str, tasks: list[dict[str, Any]], today: date, tz: str) -> str:
+def render_habits(habits: list[dict[str, Any]], done: set[str] | None = None) -> str:
+    if not habits:
+        return "(no habits)"
+    done = done or set()
+    return "\n".join(
+        f"{i} | {h['hid']} | {'done today' if h['hid'] in done else 'not yet today'} | {h['name']}"
+        for i, h in enumerate(habits, 1)
+    )
+
+
+def build_user_prompt(
+    transcript: str,
+    tasks: list[dict[str, Any]],
+    today: date,
+    tz: str,
+    habits: list[dict[str, Any]] | None = None,
+    habits_done: set[str] | None = None,
+) -> str:
     return (
         f"TODAY: {today.isoformat()} ({today.strftime('%A')})\n"
         f"TIMEZONE: {tz}\n\n"
         f"DATE REFERENCE (resolve relative dates by looking up the exact date here, "
         f"do not count days yourself):\n{render_date_reference(today)}\n\n"
         f"CURRENT LIST (pos | sid | status | text):\n{render_list(tasks)}\n\n"
+        f"CURRENT HABITS (pos | hid | today | name):\n"
+        f"{render_habits(habits or [], habits_done)}\n\n"
         f"USER NOTE:\n{transcript}\n\n"
         f"Return the JSON object now."
     )
@@ -227,11 +293,16 @@ def _strip_fences(raw: str) -> str:
     return s.strip()
 
 
-def parse_result(raw: str, valid_sids: set[str]) -> IntentResult:
+def parse_result(
+    raw: str, valid_sids: set[str], valid_hids: set[str] | None = None
+) -> IntentResult:
     """Parse and validate the model output. Raises ValueError on hard failure.
 
-    Operations referencing sids not in `valid_sids` are dropped defensively.
+    Operations referencing ids not in `valid_sids` / `valid_hids` are dropped
+    defensively - the model is capable of inventing an id that looks plausible, and
+    acting on one would hit an unrelated row.
     """
+    valid_hids = valid_hids or set()
     cleaned = _strip_fences(raw)
     data = json.loads(cleaned)
     result = IntentResult.model_validate(data)
@@ -242,6 +313,10 @@ def parse_result(raw: str, valid_sids: set[str]) -> IntentResult:
         sid = getattr(op, "target_sid", None)
         if sid is not None and sid not in valid_sids:
             log.warning("Dropping op referencing unknown sid %r", sid)
+            continue
+        hid = getattr(op, "target_hid", None)
+        if hid is not None and hid not in valid_hids:
+            log.warning("Dropping op referencing unknown hid %r", hid)
             continue
         # A reorder position may reference another sid.
         if isinstance(op, ReorderOp) and isinstance(op.position, dict):
@@ -260,6 +335,8 @@ async def parse_intent(
     today: date,
     tz: str,
     user_id: int | None = None,
+    habits: list[dict[str, Any]] | None = None,
+    habits_done: set[str] | None = None,
 ) -> IntentResult:
     """Call the LLM and return a validated IntentResult. Retries once on parse failure.
 
@@ -267,8 +344,10 @@ async def parse_intent(
     """
     from todo_bot import usage  # local import to avoid an import cycle at module load
 
+    habits = habits or []
     valid_sids = {t["sid"] for t in tasks}
-    user_prompt = build_user_prompt(transcript, tasks, today, tz)
+    valid_hids = {h["hid"] for h in habits}
+    user_prompt = build_user_prompt(transcript, tasks, today, tz, habits, habits_done)
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -278,7 +357,7 @@ async def parse_intent(
     # Mutable token tally so it's recorded no matter which path returns.
     tally = {"prompt": 0, "completion": 0}
     try:
-        return await _run_llm_loop(messages, valid_sids, tally)
+        return await _run_llm_loop(messages, valid_sids, tally, valid_hids)
     finally:
         if tally["prompt"] or tally["completion"]:
             try:
@@ -288,7 +367,10 @@ async def parse_intent(
 
 
 async def _run_llm_loop(
-    messages: list[dict[str, str]], valid_sids: set[str], tally: dict[str, int]
+    messages: list[dict[str, str]],
+    valid_sids: set[str],
+    tally: dict[str, int],
+    valid_hids: set[str] | None = None,
 ) -> IntentResult:
     for attempt in range(2):
         resp = await _groq().chat.completions.create(
@@ -304,7 +386,7 @@ async def _run_llm_loop(
 
         raw = resp.choices[0].message.content or ""
         try:
-            return parse_result(raw, valid_sids)
+            return parse_result(raw, valid_sids, valid_hids)
         except (json.JSONDecodeError, ValidationError, ValueError) as e:
             log.warning("Intent parse failed (attempt %d): %s", attempt + 1, e)
             if attempt == 0:

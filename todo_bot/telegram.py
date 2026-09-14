@@ -195,6 +195,7 @@ async def set_my_commands() -> None:
         {"command": "start", "description": "What I do and how to use me"},
         {"command": "help", "description": "Examples of what you can say"},
         {"command": "list", "description": "Show your open tasks"},
+        {"command": "habits", "description": "Today's habits and your consistency"},
         {"command": "done", "description": "Show recently completed tasks"},
         {"command": "undo", "description": "Reverse the last change"},
         {"command": "clear", "description": "Remove all completed tasks"},

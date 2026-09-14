@@ -95,6 +95,31 @@ async def _activity() -> dict[int, dict[str, Any]]:
     return out
 
 
+async def _habit_counts() -> dict[int, dict[str, int]]:
+    """{user_id: {"habits": n, "checkins": n, "today": n}} in two aggregations."""
+    out: dict[int, dict[str, int]] = {}
+    rows = await db.habits_col().aggregate([
+        {"$match": {"archived": {"$ne": True}}},
+        {"$group": {"_id": "$user_id", "n": {"$sum": 1}}},
+    ]).to_list(length=None)
+    for r in rows:
+        out.setdefault(r["_id"], {})["habits"] = r["n"]
+
+    today = datetime.now(timezone.utc).date().isoformat()
+    rows = await db.habit_logs_col().aggregate([
+        {"$group": {
+            "_id": "$user_id",
+            "n": {"$sum": 1},
+            "today": {"$sum": {"$cond": [{"$eq": ["$date", today]}, 1, 0]}},
+        }},
+    ]).to_list(length=None)
+    for r in rows:
+        rec = out.setdefault(r["_id"], {})
+        rec["checkins"] = r["n"]
+        rec["today"] = r.get("today", 0)
+    return out
+
+
 def _date(v: Any) -> str:
     return v.strftime("%Y-%m-%d") if hasattr(v, "strftime") else "—"
 
@@ -130,11 +155,14 @@ async def render() -> str:
     users = await db.users_col().find({}).sort("created_at", -1).to_list(length=None)
     counts = await _task_counts()
     activity = await _activity()
+    habits = await _habit_counts()
 
     total_open = sum(c.get("open", 0) for c in counts.values())
     total_done = sum(c.get("done", 0) for c in counts.values())
     total_voice = sum(a["voice"] for a in activity.values())
     total_llm = sum(a["llm"] for a in activity.values())
+    total_habits = sum(h.get("habits", 0) for h in habits.values())
+    total_checkins = sum(h.get("checkins", 0) for h in habits.values())
 
     def _recent(dt: Any) -> bool:
         if not hasattr(dt, "timestamp"):
@@ -150,6 +178,7 @@ async def render() -> str:
         uid = u["_id"]
         c = counts.get(uid, {})
         a = activity.get(uid, {"llm": 0, "voice": 0, "audio": 0.0, "last": None})
+        h = habits.get(uid, {})
         at = u.get("username")
         handle = f"<br><span class='at'>@{_esc(at)}</span>" if at else ""
         rem = ('<span class="off">off</span>'
@@ -165,10 +194,12 @@ async def render() -> str:
             f"<td class='num'>{_n(c.get('done', 0))}</td>"
             f"<td class='num'>{_n(a['voice'])}</td>"
             f"<td class='num'>{_n(round(a['audio'] / 60), 'm') if a['audio'] else _n(0)}</td>"
-            f"<td class='num'>{_n(a['llm'])}</td></tr>"
+            f"<td class='num'>{_n(a['llm'])}</td>"
+            f"<td class='num'>{_n(h.get('habits', 0))}</td>"
+            f"<td class='num'>{_n(h.get('checkins', 0))}</td></tr>"
         )
     if not rows:
-        rows.append("<tr><td colspan='11' class='zero'>No users yet.</td></tr>")
+        rows.append("<tr><td colspan='13' class='zero'>No users yet.</td></tr>")
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -187,16 +218,20 @@ async def render() -> str:
   <div class="stat"><div class="n">{total_done:,}</div><div class="l">Completed</div></div>
   <div class="stat"><div class="n">{total_voice:,}</div><div class="l">Voice notes</div></div>
   <div class="stat"><div class="n">{total_llm:,}</div><div class="l">Instructions parsed</div></div>
+  <div class="stat"><div class="n">{total_habits:,}</div><div class="l">Habits tracked</div></div>
+  <div class="stat"><div class="n">{total_checkins:,}</div><div class="l">Check-ins</div></div>
 </div>
 
 <div class="card"><h2>Users</h2><div class="scroll"><table>
 <thead><tr><th>Name</th><th>ID</th><th>Joined</th><th>Last active</th>
 <th>Timezone</th><th>Reminders</th>
 <th class="num">Open</th><th class="num">Done</th>
-<th class="num">Voice</th><th class="num">Audio</th><th class="num">Parsed</th></tr></thead>
+<th class="num">Voice</th><th class="num">Audio</th><th class="num">Parsed</th>
+<th class="num">Habits</th><th class="num">Check-ins</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div></div>
 
 <footer>&ldquo;Parsed&rdquo; counts LLM intent calls; &ldquo;Voice&rdquo; counts transcribed clips.
+Check-ins are all-time habit ticks.
 Last active is derived from usage, so a user who has only ever typed a command that
 needed no model call will show no activity.</footer>
 </div></body></html>"""

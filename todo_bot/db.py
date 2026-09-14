@@ -26,6 +26,14 @@ def users_col() -> AsyncIOMotorCollection:
     return get_db()["users"]
 
 
+def habits_col() -> AsyncIOMotorCollection:
+    return get_db()["habits"]
+
+
+def habit_logs_col() -> AsyncIOMotorCollection:
+    return get_db()["habit_logs"]
+
+
 def undo_col() -> AsyncIOMotorCollection:
     return get_db()["undo"]
 
@@ -85,3 +93,23 @@ async def _ensure_indexes() -> None:
 
     # Usage reporting by user and time.
     await usage_col().create_index([("user_id", ASCENDING), ("ts", ASCENDING)], name="user_ts")
+
+    # Habits: short id unique per user; the card lists a user's live habits.
+    await habits_col().create_index(
+        [("user_id", ASCENDING), ("hid", ASCENDING)], name="user_hid_unique", unique=True
+    )
+    await habits_col().create_index(
+        [("user_id", ASCENDING), ("archived", ASCENDING)], name="user_archived"
+    )
+
+    # Habit check-ins. The unique index is load-bearing: it makes a check-in an
+    # idempotent upsert, so a double tap or a retried Telegram webhook cannot record
+    # the same day twice. `date` is the user's LOCAL date as "YYYY-MM-DD".
+    await habit_logs_col().create_index(
+        [("user_id", ASCENDING), ("hid", ASCENDING), ("date", ASCENDING)],
+        name="user_hid_date_unique",
+        unique=True,
+    )
+    await habit_logs_col().create_index(
+        [("user_id", ASCENDING), ("date", ASCENDING)], name="user_date"
+    )

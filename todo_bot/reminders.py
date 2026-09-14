@@ -23,12 +23,16 @@ from pymongo import MongoClient
 
 from todo_bot import db, telegram
 from todo_bot.config import settings
-from todo_bot.tasks import get_open_tasks, render_open_list
+from todo_bot import habits as hb
+from todo_bot.tasks import get_open_tasks, render_open_list, today_for_tz
 
 log = logging.getLogger(__name__)
 
-# Set once the cron jobs are really registered; read by reminders_live().
-_reminders_live = False
+# What is ACTUALLY scheduled in this process. Tracked separately because the two
+# kinds are gated independently: habit cards running does not mean the task nags
+# are, and a UI that promised one because the other started would be lying.
+_task_nags_live = False
+_habit_cards_live = False
 
 JOBSTORE_COLLECTION = "apscheduler_jobs"
 # If a run is missed (e.g. a deploy/restart), still fire if we recover within this.
@@ -74,29 +78,78 @@ async def send_daily_reminders(slot_hour: int) -> None:
             log.exception("Failed to send reminder to user %s", uid)
 
 
-def reminders_live() -> bool:
-    """Whether the reminder cron is actually running in THIS process.
+def _habit_header(hour: int) -> str:
+    if hour < 12:
+        return "\u2600\ufe0f Morning — here's today's habits:"
+    return "\U0001F319 Evening — how did today go?"
 
-    The only honest source of truth: two different flags gate reminders depending on
-    whether the bot runs standalone or co-hosted under app.main, so callers that need
-    to know (the onboarding welcome) must ask what really happened, not read a flag.
+
+async def send_habit_cards(slot_hour: int) -> None:
+    """DM every user with habits their daily card, with tick buttons.
+
+    Module-level so APScheduler can reference it by path for the persistent
+    jobstore. Each user's "today" is resolved in THEIR timezone, so the card is
+    never a day out for someone who set /tz.
     """
-    return _reminders_live
+    header = _habit_header(slot_hour)
+    users = await db.users_col().find({}).to_list(length=None)
+    for u in users:
+        uid = u["_id"]
+        if u.get("habit_cards_enabled", True) is False:
+            continue
+        try:
+            live = await hb.list_habits(uid)
+            if not live:
+                continue  # nothing to tick — don't send an empty card
+            today = today_for_tz(u.get("tz", settings.default_tz))
+            done = await hb.done_set(uid, today)
+            if slot_hour < 12 and len(done) >= len(live):
+                continue  # already finished today; the morning nudge is pointless
+            st = await hb.stats(uid, live, today)
+            body = hb.render_card(live, done, st, today)
+            await telegram.send_long(
+                uid, f"{header}\n\n{body}", reply_markup=hb.card_keyboard(live, done)
+            )
+        except Exception:  # noqa: BLE001 — one bad send must not stop the rest
+            log.exception("Failed to send habit card to user %s", uid)
 
 
-def start_scheduler() -> None:
-    """Build the scheduler with a MongoDB jobstore and register the cron jobs."""
+def reminders_live() -> bool:
+    """Whether the TASK reminder cron is actually running in THIS process.
+
+    The only honest source of truth: different flags gate this depending on whether
+    the bot runs standalone or co-hosted under app.main, so callers that need to know
+    (the onboarding welcome, /reminders) must ask what really happened.
+    """
+    return _task_nags_live
+
+
+def habit_cards_live() -> bool:
+    """Whether the daily habit cards are actually scheduled in THIS process."""
+    return _habit_cards_live
+
+
+def start_scheduler(task_nags: bool | None = None, habit_cards: bool | None = None) -> None:
+    """Register the cron jobs. The two kinds are gated independently.
+
+    The host decides: under app.main the gates come from config/config.yaml
+    (todo_reminders_enabled / todo_habit_cards_enabled); standalone they default to
+    this bot's own settings.
+    """
     global _scheduler, _mongo_client
 
-    if not settings.enable_reminders:
-        log.info("Reminders disabled (ENABLE_REMINDERS=false)")
+    if task_nags is None:
+        task_nags = settings.enable_reminders
+    if habit_cards is None:
+        habit_cards = settings.enable_habit_cards
+
+    task_times = settings.reminder_time_list if task_nags else []
+    habit_times = settings.habit_card_time_list if habit_cards else []
+    if not task_times and not habit_times:
+        log.info("No reminder or habit-card jobs enabled; scheduler not started")
+        purge_persisted_jobs()
         return
     if _scheduler is not None:
-        return
-
-    times = settings.reminder_time_list
-    if not times:
-        log.warning("No valid reminder times configured; scheduler not started")
         return
 
     try:
@@ -117,22 +170,37 @@ def start_scheduler() -> None:
 
     _scheduler = AsyncIOScheduler(jobstores=jobstores, timezone=tz)
 
-    for hour, minute in times:
-        job_id = f"daily_reminder_{hour:02d}{minute:02d}"
-        _scheduler.add_job(
-            send_daily_reminders,
-            trigger=CronTrigger(hour=hour, minute=minute, timezone=tz),
-            id=job_id,
-            args=[hour],
-            replace_existing=True,
-            misfire_grace_time=MISFIRE_GRACE_SECONDS,
-            coalesce=True,
-        )
-        log.info("Scheduled daily reminder %s at %02d:%02d %s", job_id, hour, minute, settings.reminder_tz)
+    wanted: set[str] = set()
+    for fn, label, slots in (
+        (send_daily_reminders, "daily_reminder", task_times),
+        (send_habit_cards, "habit_card", habit_times),
+    ):
+        for hour, minute in slots:
+            job_id = f"{label}_{hour:02d}{minute:02d}"
+            wanted.add(job_id)
+            _scheduler.add_job(
+                fn,
+                trigger=CronTrigger(hour=hour, minute=minute, timezone=tz),
+                id=job_id,
+                args=[hour],
+                replace_existing=True,
+                misfire_grace_time=MISFIRE_GRACE_SECONDS,
+                coalesce=True,
+            )
+            log.info("Scheduled %s at %02d:%02d %s", job_id, hour, minute, settings.reminder_tz)
+
+    # The Mongo jobstore outlives the code. replace_existing only covers ids we
+    # still register, so a job from a build where the other kind was enabled would
+    # otherwise reload and fire forever.
+    for job in _scheduler.get_jobs():
+        if job.id not in wanted:
+            log.warning("Removing stale persisted job %s", job.id)
+            job.remove()
 
     _scheduler.start()
-    global _reminders_live
-    _reminders_live = True
+    global _task_nags_live, _habit_cards_live
+    _task_nags_live = bool(task_times)
+    _habit_cards_live = bool(habit_times)
 
 
 def purge_persisted_jobs() -> int:
@@ -141,8 +209,8 @@ def purge_persisted_jobs() -> int:
     Used when the host process has scheduling disabled — see ``app.main``. The job
     docs would otherwise survive in Mongo and resume on the next enabled boot.
     """
-    global _reminders_live
-    _reminders_live = False
+    global _task_nags_live, _habit_cards_live
+    _task_nags_live = _habit_cards_live = False
     client = None
     try:
         client = MongoClient(settings.mongo_url)
@@ -159,8 +227,8 @@ def purge_persisted_jobs() -> int:
 
 
 def stop_scheduler() -> None:
-    global _scheduler, _mongo_client, _reminders_live
-    _reminders_live = False
+    global _scheduler, _mongo_client, _task_nags_live, _habit_cards_live
+    _task_nags_live = _habit_cards_live = False
     if _scheduler is not None:
         # wait=True so the scheduler's jobstore polling fully stops before we
         # close the pymongo client it uses (avoids a "client after close" race).

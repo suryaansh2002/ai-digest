@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # alone would resume the old fixed-time "still pending" nags — the behaviour that got the
     # bot ignored — before its rebuild lands. Requires scheduler_enabled too.
     todo_reminders_enabled: bool = False
+    # The to-do bot's daily HABIT cards, gated separately from the task reminders
+    # above (it also needs scheduler_enabled). These are a different product: one
+    # card you tick, not a list of what you have failed to do.
+    todo_habit_cards_enabled: bool = False
     cron_hour: int = 23
     cron_minute: int = 0
     business_cron_hour: int = 23

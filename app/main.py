@@ -48,13 +48,18 @@ async def _start_sibling_bots() -> None:
             await todo_tg.set_my_commands()
         except Exception:
             log.warning("[startup] todo-bot set_my_commands failed", exc_info=True)
-        if settings.scheduler_enabled and settings.todo_reminders_enabled:
-            todo_reminders.start_scheduler()
+        task_nags = settings.scheduler_enabled and settings.todo_reminders_enabled
+        habit_cards = settings.scheduler_enabled and settings.todo_habit_cards_enabled
+        if task_nags or habit_cards:
+            todo_reminders.start_scheduler(task_nags=task_nags, habit_cards=habit_cards)
+            log.info("[startup] todo-bot schedules: task nags=%s, habit cards=%s",
+                     task_nags, habit_cards)
         else:
             todo_reminders.purge_persisted_jobs()
-            log.warning("[startup] todo-bot reminders DISABLED "
-                        "(scheduler_enabled=%s, todo_reminders_enabled=%s)",
-                        settings.scheduler_enabled, settings.todo_reminders_enabled)
+            log.warning("[startup] todo-bot schedules DISABLED (scheduler_enabled=%s, "
+                        "todo_reminders_enabled=%s, todo_habit_cards_enabled=%s)",
+                        settings.scheduler_enabled, settings.todo_reminders_enabled,
+                        settings.todo_habit_cards_enabled)
         log.info("[startup] todo-bot ready (webhook /todo/telegram/webhook)")
     except Exception:
         log.exception("[startup] todo-bot failed to start — continuing without it")
