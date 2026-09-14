@@ -44,10 +44,32 @@ async def send_message(
     return await _post("sendMessage", payload)
 
 
-async def send_long(chat_id: int, text: str) -> None:
-    """Send text, splitting on the 4096-char limit at line boundaries."""
+def html_escape(text: str) -> str:
+    """Escape the three characters Telegram's HTML parse_mode cares about.
+
+    Any user-supplied string interpolated into a parse_mode="HTML" message MUST go
+    through this. Telegram rejects the WHOLE message with "can't parse entities" on
+    a stray "<", so one odd display name would silently blank an entire reply.
+    """
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+async def send_long(
+    chat_id: int,
+    text: str,
+    parse_mode: Optional[str] = None,
+    reply_markup: Optional[dict[str, Any]] = None,
+) -> None:
+    """Send text, splitting on the 4096-char limit at line boundaries.
+
+    NOTE: splitting happens at newlines, so with parse_mode="HTML" every tag must
+    open and close within a single line or a split could orphan one.
+
+    A reply_markup is attached to the LAST chunk only — a keyboard repeated on every
+    part would give the user several stale copies of the same buttons.
+    """
     if len(text) <= MAX_MESSAGE_LEN:
-        await send_message(chat_id, text)
+        await send_message(chat_id, text, parse_mode=parse_mode, reply_markup=reply_markup)
         return
 
     chunk = ""
@@ -55,27 +77,41 @@ async def send_long(chat_id: int, text: str) -> None:
         # +1 for the newline we re-add.
         if len(chunk) + len(line) + 1 > MAX_MESSAGE_LEN:
             if chunk:
-                await send_message(chat_id, chunk)
+                await send_message(chat_id, chunk, parse_mode=parse_mode)
             # A single oversized line: hard-split it.
             while len(line) > MAX_MESSAGE_LEN:
-                await send_message(chat_id, line[:MAX_MESSAGE_LEN])
+                await send_message(chat_id, line[:MAX_MESSAGE_LEN], parse_mode=parse_mode)
                 line = line[MAX_MESSAGE_LEN:]
             chunk = line
         else:
             chunk = f"{chunk}\n{line}" if chunk else line
     if chunk:
-        await send_message(chat_id, chunk)
+        await send_message(chat_id, chunk, parse_mode=parse_mode, reply_markup=reply_markup)
 
 
 async def answer_callback_query(callback_query_id: str, text: str = "") -> None:
     await _post("answerCallbackQuery", {"callback_query_id": callback_query_id, "text": text})
 
 
-async def edit_message_text(chat_id: int, message_id: int, text: str) -> None:
-    await _post(
-        "editMessageText",
-        {"chat_id": chat_id, "message_id": message_id, "text": text},
-    )
+async def edit_message_text(
+    chat_id: int,
+    message_id: int,
+    text: str,
+    reply_markup: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Replace a message's text and keyboard in place.
+
+    Returns Telegram's raw response so callers can fall back to sending a new
+    message: editing fails for messages older than 48h, and _post never raises.
+    Omitting reply_markup REMOVES any existing keyboard, which is what we want when
+    the last task goes and there is nothing left to act on.
+    """
+    payload: dict[str, Any] = {
+        "chat_id": chat_id, "message_id": message_id, "text": text,
+    }
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
+    return await _post("editMessageText", payload)
 
 
 async def download_file(file_id: str) -> bytes:
@@ -93,6 +129,49 @@ async def download_file(file_id: str) -> bytes:
         return resp.content
 
 
+# Telegram allows 100 buttons, but a keyboard taller than the message it is attached
+# to is unusable on a phone, so only the first TASK_BUTTON_LIMIT tasks get buttons.
+# Tasks past the cap still appear in the message text and are still actionable by
+# voice or typing.
+TASK_BUTTON_LIMIT = 10
+_PER_ROW = 8  # Telegram renders more than this per row as unreadably narrow
+
+
+def task_keyboard(tasks: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Compact action buttons keyed to the row numbers in the message text.
+
+    The buttons carry ONLY the number and the action - never the task text. The
+    message above already lists each task in full, with its due date and priority
+    star; repeating a truncated copy inside a button would show every item twice and
+    make the truncated one the thing people read.
+
+    Rows are emitted in ✅/🗑️ pairs per chunk so the two actions for the same
+    group of numbers stay adjacent, and the destructive one sits on its own row
+    rather than beside the button most people mean to press.
+
+    callback_data is "d:<sid>" / "x:<sid>". The sid is stable per task, so a button
+    keeps working after the list is reordered - unlike the displayed number, which is
+    positional. Both stay far inside Telegram's 64-byte callback_data limit.
+    """
+    shown = tasks[:TASK_BUTTON_LIMIT]
+    if not shown:
+        return None
+
+    rows: list[list[dict[str, str]]] = []
+    for offset in range(0, len(shown), _PER_ROW):
+        chunk = shown[offset:offset + _PER_ROW]
+        base = offset + 1
+        rows.append([
+            {"text": f"✅ {base + i}", "callback_data": f"d:{t['sid']}"}
+            for i, t in enumerate(chunk)
+        ])
+        rows.append([
+            {"text": f"🗑️ {base + i}", "callback_data": f"x:{t['sid']}"}
+            for i, t in enumerate(chunk)
+        ])
+    return {"inline_keyboard": rows}
+
+
 def yes_no_keyboard(yes_data: str, no_data: str) -> dict[str, Any]:
     """An inline keyboard with Yes / No buttons carrying callback data."""
     return {
@@ -107,15 +186,18 @@ def yes_no_keyboard(yes_data: str, no_data: str) -> dict[str, Any]:
 
 async def set_my_commands() -> None:
     """Register the slash-command menu shown in the Telegram client."""
+    # This is the list Telegram shows when a user types "/". It is the canonical
+    # command surface, so the onboarding message points here instead of repeating it.
+    # /tz and /cost are deliberately absent: everyone is assumed to be in one timezone
+    # and per-user spend is not something a normal user needs. Both still work if
+    # typed. /users is owner-only and stays unlisted on purpose.
     commands = [
-        {"command": "start", "description": "Greeting + how-to"},
-        {"command": "help", "description": "How to use the bot"},
-        {"command": "list", "description": "Show the current open list"},
-        {"command": "done", "description": "Show recently completed items"},
+        {"command": "start", "description": "What I do and how to use me"},
+        {"command": "help", "description": "Examples of what you can say"},
+        {"command": "list", "description": "Show your open tasks"},
+        {"command": "done", "description": "Show recently completed tasks"},
         {"command": "undo", "description": "Reverse the last change"},
-        {"command": "clear", "description": "Remove all completed items"},
-        {"command": "tz", "description": "Set timezone, e.g. /tz Asia/Singapore"},
-        {"command": "cost", "description": "Show estimated Groq usage cost"},
-        {"command": "reminders", "description": "Toggle daily reminders: /reminders on|off"},
+        {"command": "clear", "description": "Remove all completed tasks"},
+        {"command": "reminders", "description": "Daily reminders: /reminders on|off"},
     ]
     await _post("setMyCommands", {"commands": commands})

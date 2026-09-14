@@ -23,14 +23,28 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_webhook_secret: str = ""
 
-    # Security — comma-separated Telegram user ids allowed to use the bot.
-    allowed_user_ids: str = ""
+    # The bot is OPEN: anyone who finds it can use it. The former
+    # TODO_ALLOWED_USER_IDS allowlist was removed on 2026-09-14 when multi-user
+    # support landed. This id is NOT an access gate — it only marks who may run
+    # the owner-only /users view. 0 disables that command entirely.
+    owner_user_id: int = 0
 
     # Optional / tuning
     mongo_db: str = "voice_todo"
     groq_transcribe_model: str = "whisper-large-v3-turbo"
-    groq_llm_model: str = "llama-3.3-70b-versatile"
-    default_tz: str = "UTC"
+    # Groq DECOMMISSIONED llama-3.3-70b-versatile (verified against GET /v1/models on
+    # 2026-09-14: not in the account's model list), which silently 404'd every
+    # intent-parse call. gpt-oss-20b is the digest's default and supports the JSON
+    # mode _run_llm_loop requires. 120b (the digest's reasoning model) is used here
+    # rather than 20b for better intent understanding on messy voice transcripts.
+    # NOTE: this default is overridden by TODO_GROQ_LLM_MODEL, which IS set in the
+    # Render dashboard — fix it there too.
+    groq_llm_model: str = "openai/gpt-oss-120b"
+    # Every new user is assumed to be in Singapore. This is not cosmetic: today_for_tz()
+    # resolves relative dates ("by Friday") against it, and it matches reminder_tz below,
+    # so the single global reminder cron fires at the right local time for everyone.
+    # Individuals can still override with /tz.
+    default_tz: str = "Asia/Singapore"
     api_key: str = ""
     llm_temperature: float = 0.1
 
@@ -62,22 +76,9 @@ class Settings(BaseSettings):
                 out.append((hour, minute))
         return out
 
-    @property
-    def allowed_ids(self) -> set[int]:
-        """Parsed allowlist of Telegram numeric user ids."""
-        ids: set[int] = set()
-        for part in self.allowed_user_ids.split(","):
-            part = part.strip()
-            if part:
-                try:
-                    ids.add(int(part))
-                except ValueError:
-                    pass
-        return ids
-
-    def is_allowed(self, user_id: int) -> bool:
-        """An empty allowlist denies everyone (fail closed)."""
-        return user_id in self.allowed_ids
+    def is_owner(self, user_id: int) -> bool:
+        """Owner-only surfaces (/users). Never an access gate — the bot is open."""
+        return bool(self.owner_user_id) and user_id == self.owner_user_id
 
     @field_validator("default_tz")
     @classmethod

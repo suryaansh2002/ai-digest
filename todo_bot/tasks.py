@@ -8,8 +8,11 @@ from datetime import date, datetime, timezone
 from typing import Any, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from pymongo.errors import DuplicateKeyError
+
 from todo_bot.config import settings
 from todo_bot.db import tasks_col, undo_col, users_col
+from todo_bot.names import display_name  # noqa: F401  (re-exported for callers)
 from todo_bot.intent import (
     AddOp,
     ClearDoneOp,
@@ -44,6 +47,72 @@ async def get_or_create_user(user_id: int) -> dict[str, Any]:
     user = {"_id": user_id, "tz": settings.default_tz, "created_at": _now()}
     await users_col().insert_one(user)
     return user
+
+
+async def ensure_user(
+    user_id: int,
+    username: str | None = None,
+    first_name: str | None = None,
+    last_name: str | None = None,
+) -> tuple[dict[str, Any], bool]:
+    """Fetch or create the user record. Returns ``(user, created)``.
+
+    ``created`` is True only on the very first contact, which is what drives the
+    onboarding welcome — so it must be accurate even if two updates from the same
+    new user arrive at once. Hence insert-then-catch rather than an upsert: an
+    upsert cannot tell us whether it inserted without a second round trip.
+
+    Names are refreshed on every message: people rename themselves, and accounts
+    that predate this field would otherwise stay blank forever.
+    """
+    ident = {"username": username, "first_name": first_name, "last_name": last_name}
+    existing = await users_col().find_one({"_id": user_id})
+    if existing:
+        changed = {k: v for k, v in ident.items() if v and existing.get(k) != v}
+        if changed:
+            await users_col().update_one({"_id": user_id}, {"$set": changed})
+            existing.update(changed)
+        return existing, False
+
+    doc: dict[str, Any] = {
+        "_id": user_id,
+        "tz": settings.default_tz,
+        "created_at": _now(),
+        "onboarded": False,
+        **ident,
+    }
+    try:
+        await users_col().insert_one(doc)
+        return doc, True
+    except DuplicateKeyError:
+        # Raced with a concurrent update from the same user — they are not new.
+        return (await users_col().find_one({"_id": user_id})) or doc, False
+
+
+async def mark_onboarded(user_id: int) -> None:
+    await users_col().update_one({"_id": user_id}, {"$set": {"onboarded": True}})
+
+
+async def mark_tip_sent(user_id: int) -> None:
+    await users_col().update_one({"_id": user_id}, {"$set": {"first_tip_sent": True}})
+
+
+async def list_users() -> list[dict[str, Any]]:
+    """All users, newest first — backs the owner-only /users view."""
+    return await users_col().find({}).sort("created_at", -1).to_list(length=None)
+
+
+async def count_open_tasks(user_id: int) -> int:
+    return await tasks_col().count_documents({"user_id": user_id, "status": "open"})
+
+
+async def get_task(user_id: int, sid: str) -> dict[str, Any] | None:
+    """One task by its short id, always scoped to the owner.
+
+    The user_id filter is what makes the inline buttons safe: callback_data is
+    attacker-controllable, so a forged "d:<someone else's sid>" must not resolve.
+    """
+    return await tasks_col().find_one({"user_id": user_id, "sid": sid})
 
 
 async def set_tz(user_id: int, tz: str) -> bool:

@@ -9,11 +9,27 @@ from datetime import datetime, timezone
 
 from fastapi import BackgroundTasks, FastAPI, Header, Query, Request, Response
 
-from todo_bot import db, reminders, telegram, usage
+from fastapi.responses import HTMLResponse
+
+from todo_bot import dashboard, db, reminders, telegram, usage
+from todo_bot.db import users_col
 from todo_bot.config import settings
-from todo_bot.intent import ClearDoneOp, DeleteOp, IntentResult, parse_intent
+from todo_bot.intent import (
+    ClearDoneOp,
+    CompleteOp,
+    DeleteOp,
+    IntentResult,
+    parse_intent,
+)
+from todo_bot.names import display_name
 from todo_bot.tasks import (
     apply_operations,
+    get_task,
+    count_open_tasks,
+    ensure_user,
+    list_users,
+    mark_onboarded,
+    mark_tip_sent,
     clear_done,
     get_open_tasks,
     get_all_tasks,
@@ -95,6 +111,18 @@ async def debug_usage(
     return await usage.totals(user_id=user_id)
 
 
+@app.get("/admin")
+async def admin_dashboard(key: Optional[str] = Query(None)) -> Any:
+    """Server-rendered admin page. Fails closed when TODO_API_KEY is unset.
+
+    The key rides in the query string because a browser cannot attach a custom
+    header; keep the URL out of anywhere shared.
+    """
+    if not settings.api_key or key != settings.api_key:
+        return Response(status_code=403)
+    return HTMLResponse(await dashboard.render())
+
+
 @app.post("/telegram/webhook")
 async def telegram_webhook(
     request: Request,
@@ -149,12 +177,24 @@ async def _route_update(update: dict[str, Any]) -> None:
     if user_id is None or chat_id is None:
         return
 
-    # Allowlist enforcement.
-    if not settings.is_allowed(user_id):
-        log.info("Ignoring message from non-allowlisted user %s", user_id)
-        return
-
-    await get_or_create_user(user_id)
+    # The bot is OPEN — there is no allowlist. First contact onboards the user
+    # instead of being silently dropped, which is what used to happen.
+    _, created = await ensure_user(
+        user_id,
+        username=from_user.get("username"),
+        first_name=from_user.get("first_name"),
+        last_name=from_user.get("last_name"),
+    )
+    if created:
+        log.info("New user %s (@%s / %s) — onboarding", user_id,
+                 from_user.get("username"), from_user.get("first_name"))
+        await _send_welcome(chat_id)
+        await mark_onboarded(user_id)
+        # The welcome fully answers /start and /help. Anything else they opened
+        # with is a real instruction, so fall through and act on it as well.
+        text_ = (message.get("text") or "").strip().lower()
+        if text_.split(" ")[0] in ("/start", "/help"):
+            return
 
     if "text" in message:
         text = message["text"].strip()
@@ -172,6 +212,152 @@ async def _route_update(update: dict[str, Any]) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Task list rendering (text + inline buttons)
+# --------------------------------------------------------------------------- #
+
+async def _send_task_list(chat_id: int, user_id: int) -> None:
+    """Send the open list with a done/remove button per task."""
+    tasks = await get_open_tasks(user_id)
+    await telegram.send_long(
+        chat_id, render_open_list(tasks), reply_markup=telegram.task_keyboard(tasks)
+    )
+
+
+async def _refresh_task_list(chat_id: int, user_id: int, message: dict[str, Any]) -> None:
+    """Rewrite the list in place after a button press.
+
+    Editing rather than re-sending keeps one live list in the chat instead of a new
+    copy per tap. Telegram refuses to edit messages older than 48h and reports an
+    unchanged edit as an error, so both cases fall back sensibly.
+    """
+    tasks = await get_open_tasks(user_id)
+    text = render_open_list(tasks)
+    kb = telegram.task_keyboard(tasks)
+    mid = message.get("message_id")
+    if mid:
+        res = await telegram.edit_message_text(chat_id, mid, text, reply_markup=kb)
+        if res.get("ok"):
+            return
+        # "message is not modified" means the list already reads correctly — the
+        # edit was a no-op, not a failure, so do NOT post a duplicate.
+        if "not modified" in str(res.get("description", "")).lower():
+            return
+    await telegram.send_long(chat_id, text, reply_markup=kb)
+
+
+async def _handle_task_button(
+    cq_id: str, chat_id: int, user_id: int, message: dict[str, Any], data: str
+) -> None:
+    """Apply a done/remove button press.
+
+    Routed through apply_operations rather than writing to Mongo directly so the
+    press is captured in the undo snapshot exactly like a spoken instruction — a
+    mis-tap is then reversible with "undo".
+    """
+    action, _, sid = data.partition(":")
+    task = await get_task(user_id, sid)
+    if task is None or task.get("status") != "open":
+        # A stale button from an older copy of the list.
+        await telegram.answer_callback_query(cq_id, "That one is already gone.")
+        await _refresh_task_list(chat_id, user_id, message)
+        return
+
+    op = (
+        CompleteOp(action="complete", target_sid=sid)
+        if action == "d"
+        else DeleteOp(action="delete", target_sid=sid)
+    )
+    await apply_operations(user_id, IntentResult(operations=[op]))
+    verb = "✅ Done" if action == "d" else "🗑️ Removed"
+    await telegram.answer_callback_query(cq_id, f"{verb} — say “undo” to reverse")
+    await _refresh_task_list(chat_id, user_id, message)
+
+
+# --------------------------------------------------------------------------- #
+# Onboarding
+# --------------------------------------------------------------------------- #
+
+def _reminder_window() -> str:
+    return ", ".join(f"{h:02d}:{m:02d}" for h, m in settings.reminder_time_list)
+
+
+async def _send_welcome(chat_id: int) -> None:
+    """First-contact explainer; also what /start replays.
+
+    Structured as numbered steps because the old single block buried the one thing
+    a new user will not discover alone: that they can just talk to it. Commands are
+    deliberately NOT listed here - the Telegram "/" menu is the canonical list, so
+    it cannot drift out of sync with setMyCommands().
+    """
+    await telegram.send_message(
+        chat_id,
+        "👋 <b>Welcome — I'm your voice to-do list.</b>\n\n"
+        "<b>1. Tell me what you need to do</b>\n"
+        "Hold the mic and say it the way you'd say it to a person:\n"
+        "  “<i>add buy milk, call the landlord, and book a dentist for Friday</i>”\n\n"
+        "<b>Prefer to type?</b> Send it as an ordinary chat message — exactly the same thing, "
+        "no commands or special wording needed.\n\n"
+        "<b>2. Then just keep talking to it</b>\n"
+        "  • “<i>mark the milk one done</i>”\n"
+        "  • “<i>move the dentist to the top</i>”\n"
+        "  • “<i>change the landlord one to email the landlord</i>”\n"
+        "  • “<i>undo</i>”\n\n"
+        "You don't need to match those exactly. Say it however it comes out.\n\n"
+        "<b>3. Or just tap</b>\n"
+        "Under every list there are ✅ and 🗑️ buttons numbered to match — "
+        "tap one to tick that item off or remove it, no typing at all.",
+        parse_mode="HTML",
+    )
+    # Only promise the daily nudge when it can actually fire. Two different flags gate
+    # the cron depending on how the bot is run (settings.enable_reminders standalone,
+    # config/config.yaml:todo_reminders_enabled under app.main), so ask the scheduler
+    # what really happened rather than reading either flag.
+    if reminders.reminders_live():
+        nudge = (
+            f"🔔 A daily nudge at <b>{_reminder_window()}</b> with anything still open.\n"
+        )
+    else:
+        nudge = ""
+    await telegram.send_message(
+        chat_id,
+        "<b>Handy to know</b>\n"
+        f"🌐 Dates are read in <b>{settings.default_tz}</b> time — so “by Friday” "
+        "means your Friday.\n"
+        f"{nudge}\n"
+        "Tap <b>/</b> any time for the full list of commands.\n\n"
+        "✨ <b>Try it now</b> — send a voice note, or just type, with one thing "
+        "you need to do today.",
+        parse_mode="HTML",
+    )
+
+
+async def _maybe_send_first_tip(chat_id: int, user_id: int) -> None:
+    """One-time follow-up after a new user's first successful instruction.
+
+    Teaching the power features in context beats stuffing them into the welcome,
+    which nobody reads past the first screen.
+    """
+    user = await users_col().find_one({"_id": user_id}) or {}
+    # Only users who saw the new welcome get the follow-up. Accounts that predate
+    # onboarding (the owner) have no "onboarded" field and are skipped, so they are
+    # not told how to start a list they have been using for months.
+    if not user.get("onboarded") or user.get("first_tip_sent"):
+        return
+    if await count_open_tasks(user_id) == 0:
+        return
+    await mark_tip_sent(user_id)
+    await telegram.send_message(
+        chat_id,
+        "\U0001F4A1 <b>That is your list started.</b>\n\n"
+        "Two things worth knowing:\n"
+        "\u00a0\u00a0\u2022 Several at once works: \u201c<i>mark the first two done and add call mum</i>\u201d\n"
+        "\u00a0\u00a0\u2022 Got it wrong? Say \u201c<i>undo</i>\u201d and I will put it back.\n\n"
+        "That is everything. I will stay out of your way now.",
+        parse_mode="HTML",
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Commands
 # --------------------------------------------------------------------------- #
 
@@ -181,14 +367,7 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
     arg = parts[1].strip() if len(parts) > 1 else ""
 
     if cmd == "/start":
-        await telegram.send_message(
-            chat_id,
-            "👋 Hi! I'm your voice to-do bot.\n\n"
-            "Send me a voice note like “add buy milk and call the landlord”, "
-            "or type it. I'll keep your list and you can say things like "
-            "“mark the milk one done”, “move the landlord task to the top”, or “undo”.\n\n"
-            "Try /help for more.",
-        )
+        await _send_welcome(chat_id)
     elif cmd == "/help":
         await telegram.send_message(
             chat_id,
@@ -198,20 +377,18 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
             "• “delete the gym task”\n"
             "• “move groceries to the top”\n"
             "• “undo”\n\n"
-            "Commands: /list /done /undo /clear /tz <Area/City> /cost /reminders [on|off]",
+            "Tap / for the full command list.",
         )
     elif cmd == "/list":
-        tasks = await get_open_tasks(user_id)
-        await telegram.send_long(chat_id, render_open_list(tasks))
+        await _send_task_list(chat_id, user_id)
     elif cmd == "/done":
         tasks = await get_done_tasks(user_id)
         await telegram.send_long(chat_id, render_done_list(tasks))
     elif cmd == "/undo":
         ok = await undo(user_id)
         if ok:
-            tasks = await get_open_tasks(user_id)
             await telegram.send_message(chat_id, "↩️ Undone.")
-            await telegram.send_long(chat_id, render_open_list(tasks))
+            await _send_task_list(chat_id, user_id)
         else:
             await telegram.send_message(chat_id, "Nothing to undo.")
     elif cmd == "/clear":
@@ -241,13 +418,22 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
         today = await usage.totals(user_id=user_id, since=start_of_day)
         await telegram.send_message(chat_id, usage.render_cost(all_time, today))
     elif cmd == "/reminders":
-        when = ", ".join(f"{h:02d}:{m:02d}" for h, m in settings.reminder_time_list)
+        when = _reminder_window()
+        # Same honesty rule as the welcome: never report reminders as "on" while the
+        # cron is not running in this process. The per-user preference is still saved,
+        # so it takes effect whenever the schedule is switched back on.
+        paused = "" if reminders.reminders_live() else (
+            "\n\n(Daily reminders are paused globally right now, so nothing will be "
+            "sent until they are switched back on. Your preference is saved.)"
+        )
         choice = arg.lower()
         if choice in ("on", "off"):
             await set_reminders(user_id, choice == "on")
             if choice == "on":
                 await telegram.send_message(
-                    chat_id, f"🔔 Daily reminders on — I'll ping you at {when} {settings.reminder_tz}."
+                    chat_id,
+                    f"🔔 Daily reminders on — I'll ping you at {when} "
+                    f"{settings.reminder_tz}.{paused}",
                 )
             else:
                 await telegram.send_message(chat_id, "🔕 Daily reminders off.")
@@ -257,8 +443,41 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
             await telegram.send_message(
                 chat_id,
                 f"Daily reminders are {state} ({when} {settings.reminder_tz}).\n"
-                "Use /reminders on or /reminders off.",
+                f"Use /reminders on or /reminders off.{paused}",
             )
+    elif cmd == "/users":
+        # Owner-only visibility (no spend caps by design): who is using the bot
+        # and what they are costing. Unknown to everyone else, so it does not
+        # advertise itself in a bot that is open to the public.
+        if not settings.is_owner(user_id):
+            await telegram.send_message(chat_id, "Unknown command. Try /help.")
+            return
+        users = await list_users()
+        if not users:
+            await telegram.send_message(chat_id, "No users yet.")
+            return
+        lines = [f"\U0001F465 {len(users)} user(s)", ""]
+        grand = 0.0
+        for u in users:
+            uid = u["_id"]
+            spend = (await usage.totals(user_id=uid))["total_cost_usd"]
+            grand += spend
+            open_n = await count_open_tasks(uid)
+            name = telegram.html_escape(display_name(u))
+            at = u.get("username")
+            handle = f"{name} (@{telegram.html_escape(str(at))})" if at else name
+            created = u.get("created_at")
+            joined = created.strftime("%Y-%m-%d") if hasattr(created, "strftime") else "?"
+            tz_ = u.get("tz", "?")
+            rem = "off" if u.get("reminders_enabled", True) is False else "on"
+            lines.append(
+                f"{handle} (id {uid})\n"
+                f"\u00a0\u00a0joined {joined} \u2022 {open_n} open \u2022 {tz_} \u2022 reminders {rem}\n"
+                f"\u00a0\u00a0${spend:.4f} all-time"
+            )
+        lines.append("")
+        lines.append(f"<b>Total: ${grand:.4f}</b>")
+        await telegram.send_long(chat_id, "\n".join(lines), parse_mode="HTML")
     else:
         await telegram.send_message(chat_id, "Unknown command. Try /help.")
 
@@ -302,9 +521,8 @@ async def _process_instruction(
     if transcript.strip().lower() in UNDO_PHRASES:
         ok = await undo(user_id)
         if ok:
-            tasks = await get_open_tasks(user_id)
             await telegram.send_message(chat_id, "↩️ Undone.")
-            await telegram.send_long(chat_id, render_open_list(tasks))
+            await _send_task_list(chat_id, user_id)
         else:
             await telegram.send_message(chat_id, "Nothing to undo.")
         return
@@ -355,8 +573,7 @@ async def _apply_and_reply(chat_id: int, user_id: int, result: IntentResult) -> 
     await apply_operations(user_id, result)
     if result.reply:
         await telegram.send_message(chat_id, result.reply)
-    tasks = await get_open_tasks(user_id)
-    await telegram.send_long(chat_id, render_open_list(tasks))
+    await _send_task_list(chat_id, user_id)
 
 
 # --------------------------------------------------------------------------- #
@@ -371,9 +588,16 @@ async def _handle_callback(cq: dict[str, Any]) -> None:
     chat_id = (message.get("chat") or {}).get("id")
     cq_id = cq.get("id")
 
-    if user_id is None or not settings.is_allowed(user_id):
+    if user_id is None or chat_id is None:
+        # Nothing actionable without both; every branch below needs to reply.
         if cq_id:
-            await telegram.answer_callback_query(cq_id, "Not allowed.")
+            await telegram.answer_callback_query(cq_id, "")
+        return
+
+    # Task buttons answer with their own toast, so they must not be pre-answered
+    # with a blank one (Telegram only accepts the first answerCallbackQuery).
+    if data.startswith("d:") or data.startswith("x:"):
+        await _handle_task_button(cq_id or "", chat_id, user_id, message, data)
         return
 
     await telegram.answer_callback_query(cq_id or "", "")

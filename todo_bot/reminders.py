@@ -27,6 +27,9 @@ from todo_bot.tasks import get_open_tasks, render_open_list
 
 log = logging.getLogger(__name__)
 
+# Set once the cron jobs are really registered; read by reminders_live().
+_reminders_live = False
+
 JOBSTORE_COLLECTION = "apscheduler_jobs"
 # If a run is missed (e.g. a deploy/restart), still fire if we recover within this.
 MISFIRE_GRACE_SECONDS = 3600
@@ -53,9 +56,7 @@ async def send_daily_reminders(slot_hour: int) -> None:
     users = await db.users_col().find({}).to_list(length=None)
     for u in users:
         uid = u["_id"]
-        # Respect the allowlist and a per-user opt-out.
-        if not settings.is_allowed(uid):
-            continue
+        # The bot is open to anyone; the only gate is the per-user opt-out.
         if u.get("reminders_enabled", True) is False:
             continue
 
@@ -67,9 +68,20 @@ async def send_daily_reminders(slot_hour: int) -> None:
         text = f"{header}\n\n{body}"
         try:
             # In a private chat the chat_id equals the user's numeric id.
-            await telegram.send_long(uid, text)
+            # Buttons here are the point of the nudge: clear it without typing back.
+            await telegram.send_long(uid, text, reply_markup=telegram.task_keyboard(tasks))
         except Exception:  # noqa: BLE001 — one bad send shouldn't stop the rest
             log.exception("Failed to send reminder to user %s", uid)
+
+
+def reminders_live() -> bool:
+    """Whether the reminder cron is actually running in THIS process.
+
+    The only honest source of truth: two different flags gate reminders depending on
+    whether the bot runs standalone or co-hosted under app.main, so callers that need
+    to know (the onboarding welcome) must ask what really happened, not read a flag.
+    """
+    return _reminders_live
 
 
 def start_scheduler() -> None:
@@ -119,6 +131,8 @@ def start_scheduler() -> None:
         log.info("Scheduled daily reminder %s at %02d:%02d %s", job_id, hour, minute, settings.reminder_tz)
 
     _scheduler.start()
+    global _reminders_live
+    _reminders_live = True
 
 
 def purge_persisted_jobs() -> int:
@@ -127,6 +141,8 @@ def purge_persisted_jobs() -> int:
     Used when the host process has scheduling disabled — see ``app.main``. The job
     docs would otherwise survive in Mongo and resume on the next enabled boot.
     """
+    global _reminders_live
+    _reminders_live = False
     client = None
     try:
         client = MongoClient(settings.mongo_url)
@@ -143,7 +159,8 @@ def purge_persisted_jobs() -> int:
 
 
 def stop_scheduler() -> None:
-    global _scheduler, _mongo_client
+    global _scheduler, _mongo_client, _reminders_live
+    _reminders_live = False
     if _scheduler is not None:
         # wait=True so the scheduler's jobstore polling fully stops before we
         # close the pymongo client it uses (avoids a "client after close" race).
