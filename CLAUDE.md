@@ -76,11 +76,15 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
   `main.py` (webhook + commands + callbacks), `intent.py` (LLM → operations), `tasks.py`,
   `habits.py`, `dashboard.py`, `names.py`, `reminders.py`, `telegram.py`, `usage.py`.
   **⚠️ It is still NOT `APP_ENV`-isolated.** Its database comes from `TODO_MONGO_DB` regardless
-  of `APP_ENV`. The local `.env` now sets `TODO_MONGO_DB=voice_todo_dev` so a local boot cannot
-  touch prod, but that is a value in a file, not a guard in code — if you write a script that
-  runs from a different working directory, pydantic-settings will not find `.env` at all and
-  falls back to the field default, which is **`voice_todo` (PROD)**. Always run scripts from the
-  repo root. (This bit us on 2026-09-14; an assertion caught it before it wrote.)
+  of `APP_ENV`. **As of 2026-09-16 the local `.env` sets `TODO_MONGO_DB=voice_todo` — i.e. local
+  runs point at PROD.** (It was `voice_todo_dev`; it was flipped during the 2026-09-14
+  wipe-and-retest-onboarding work and never flipped back. An earlier version of this file still
+  claimed `_dev` — don't trust that, check the file.) So there is no guard at all right now:
+  neither the env value nor the field default (also `voice_todo`) will save you, and a script run
+  from a different working directory won't find `.env` either. **Put an explicit
+  `assert settings.mongo_db.endswith("_dev")` at the top of any throwaway script**, and pass
+  `TODO_MONGO_DB=voice_todo_dev` on the command line — that assertion is what caught this on both
+  2026-09-14 and 2026-09-16.
 - **`config/`** — committed tuning: `config.yaml`, `sources.yaml`, `sources_business.yaml`.
   Modules resolve these via **`config.CONFIG_DIR`** (a stable repo-root anchor) — never via their
   own `__file__`/`parent.parent`, which breaks when a module moves (it bit us in the 2026-06 reorg).
@@ -137,6 +141,23 @@ Was owner-only and effectively unused. Now a small multi-user product.
   - **Removing a habit archives it**, so re-adding the same name resumes it with history intact.
   - **Habit ops deliberately bypass the task undo snapshot.** A check-in is a toggle, so
     un-ticking IS the undo; folding it in would let a later "undo" rewrite a day of history.
+- **The "What's the habit?" reply is PARSED, not taken literally** (fixed 2026-09-16). Tapping
+  ➕ Add habit sets `awaiting="habit_name"` on the user doc; that reply used to bypass
+  `parse_intent` entirely and go straight to `add_habit(transcript)`, on the reasoning that a
+  reply to a direct question is a name. It isn't: people answer with a sentence, and with several
+  habits at once. A voice note reading *"Hi, I want to add a couple of habits. First, add
+  medicine 1. Then add medicine 2. Then add reading. Then add exercise."* created ONE habit named
+  after the first 60 characters of that sentence (`MAX_NAME_LEN` truncation, silent). Now the
+  reply goes through the parser with `habit_bias=True`, which injects `HABIT_BIAS_NOTE` and flips
+  the TASK-by-default rule **for that one call only** — so "meditate" is one habit, the note above
+  is four, and nothing about the normal path changes. Three fallbacks keep it from losing the
+  answer: task `AddOp`s are coerced to `add_habit` (we asked for a habit), an empty op list falls
+  back to the raw transcript, and so does an LLM outage. `add_habit` now **refuses** an over-long
+  name instead of truncating it, so that fallback can't recreate the bug.
+- **Habit adds are reported once per note, not once per habit.** `_apply_habit_ops` applies adds
+  in spoken order but accumulates them, then `_report_habit_adds` sends a single message and the
+  caller sends a single card. Per-add replies meant a four-habit note produced four notes and four
+  full habit cards.
 - **The intent parser now classifies task vs habit, and that was the real risk.** `SYSTEM_PROMPT`
   has a hard bias that anything unrecognised is a TASK — which is why the bot feels forgiving.
   Only explicit repetition (`habit`, `daily`, `every day`, `routine`) promotes an add to a habit,
@@ -187,6 +208,16 @@ Was owner-only and effectively unused. Now a small multi-user product.
   `renewals`) would otherwise reload and fail at fire time with an import error.
   Caveat: the gate lives in `app/main.py` (the deployed entry). Running the to-do bot standalone
   (`uvicorn todo_bot.main:app`) still starts its own cron via its own lifespan.
+- **⚠️ For the to-do bot, `.env` OVERRIDES the code default — so "fixed in `config.py`" is not
+  fixed.** There is no `config.yaml` layer on `todo_bot/`; `Settings` reads env directly, so any
+  `TODO_*` key present in `.env` (or set in the Render dashboard) wins over the field default.
+  The 2026-09-14 switch off the decommissioned `llama-3.3-70b-versatile` changed
+  `todo_bot/config.py`'s default only — `.env` still carried
+  `TODO_GROQ_LLM_MODEL=llama-3.3-70b-versatile`, so **every local intent parse was still 404ing on
+  2026-09-16**, two days after the "fix". The pin is now commented out in `.env` so `config.py` is
+  the single place the model is chosen. **If a model change doesn't seem to take effect, print
+  `settings.groq_llm_model` before debugging anything else**, and check the Render dashboard for
+  the same key — it is `sync:false` and is not visible in the repo.
 - Models: default `openai/gpt-oss-20b`; reasoning `openai/gpt-oss-120b` (`/ask`,
   `/summarisemath`; auto-falls back to the default on error). **Groq decommissioned
   `llama-3.3-70b-versatile`**, which had been the default — every scoring and summarize call was

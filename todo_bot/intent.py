@@ -258,6 +258,22 @@ def render_habits(habits: list[dict[str, Any]], done: set[str] | None = None) ->
     )
 
 
+# Injected when the bot has just asked "What's the habit?" and this note is the
+# answer. Without it the note gets read under the normal TASK-by-default bias and
+# a reply like "medicine, reading, exercise" becomes three tasks.
+HABIT_BIAS_NOTE = """\
+CONTEXT: the bot just asked the user "What's the habit?" and this note is their \
+answer. So for THIS note only, the default flips: an unqualified add is a HABIT, \
+not a task - emit "add_habit", and do not emit any "add" TASK operation. The note \
+may name SEVERAL habits ("medicine 1, medicine 2, reading and exercise") - emit one \
+"add_habit" per habit named. A bare phrase with no verb ("read 20 pages") is a \
+single habit name. Strip any framing off the names: "Hi, I want to add a couple of \
+habits. First add medicine 1, then reading" -> add_habit "medicine 1", add_habit \
+"reading". Each "name" must be the bare habit, a few words at most - never a whole \
+sentence. If the note is not about adding habits at all, handle it normally.
+"""
+
+
 def build_user_prompt(
     transcript: str,
     tasks: list[dict[str, Any]],
@@ -265,11 +281,13 @@ def build_user_prompt(
     tz: str,
     habits: list[dict[str, Any]] | None = None,
     habits_done: set[str] | None = None,
+    habit_bias: bool = False,
 ) -> str:
     return (
         f"TODAY: {today.isoformat()} ({today.strftime('%A')})\n"
         f"TIMEZONE: {tz}\n\n"
-        f"DATE REFERENCE (resolve relative dates by looking up the exact date here, "
+        + (f"{HABIT_BIAS_NOTE}\n" if habit_bias else "")
+        + f"DATE REFERENCE (resolve relative dates by looking up the exact date here, "
         f"do not count days yourself):\n{render_date_reference(today)}\n\n"
         f"CURRENT LIST (pos | sid | status | text):\n{render_list(tasks)}\n\n"
         f"CURRENT HABITS (pos | hid | today | name):\n"
@@ -337,8 +355,12 @@ async def parse_intent(
     user_id: int | None = None,
     habits: list[dict[str, Any]] | None = None,
     habits_done: set[str] | None = None,
+    habit_bias: bool = False,
 ) -> IntentResult:
     """Call the LLM and return a validated IntentResult. Retries once on parse failure.
+
+    `habit_bias` flips the TASK-by-default rule for this one call - set it when the
+    note is the answer to "What's the habit?".
 
     Token usage across all attempts is recorded for cost tracking (best-effort).
     """
@@ -347,7 +369,9 @@ async def parse_intent(
     habits = habits or []
     valid_sids = {t["sid"] for t in tasks}
     valid_hids = {h["hid"] for h in habits}
-    user_prompt = build_user_prompt(transcript, tasks, today, tz, habits, habits_done)
+    user_prompt = build_user_prompt(
+        transcript, tasks, today, tz, habits, habits_done, habit_bias
+    )
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},

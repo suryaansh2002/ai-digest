@@ -70,9 +70,15 @@ async def get_habit(user_id: int, hid: str) -> Optional[dict[str, Any]]:
 
 async def add_habit(user_id: int, name: str) -> tuple[Optional[dict[str, Any]], str]:
     """Create a habit. Returns (habit, reason) - habit is None when refused."""
-    name = " ".join((name or "").split())[:MAX_NAME_LEN].strip()
+    # Trailing punctuation survives dictation ("read 20 pages.") and would make an
+    # otherwise identical name miss the duplicate/revive check.
+    name = " ".join((name or "").split()).strip(" .,;:!")
     if not name:
         return None, "empty"
+    # Refuse rather than truncate. Silent truncation is how a whole spoken sentence
+    # became one habit named after its first 60 characters; a refusal is recoverable.
+    if len(name) > MAX_NAME_LEN:
+        return None, "too_long"
 
     existing = await list_habits(user_id)
     if len(existing) >= MAX_HABITS:

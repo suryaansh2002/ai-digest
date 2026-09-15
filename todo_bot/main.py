@@ -16,6 +16,7 @@ from todo_bot.db import users_col
 from todo_bot.config import settings
 from todo_bot.intent import (
     AddHabitOp,
+    AddOp,
     CheckHabitOp,
     ClearDoneOp,
     CompleteOp,
@@ -375,7 +376,7 @@ async def _handle_habit_button(
         await telegram.send_message(
             chat_id,
             "What's the habit? Send it in a message — just the thing itself, "
-            "like “meditate” or “read 20 pages”.",
+            "like “meditate” or “read 20 pages”. You can name a few at once.",
         )
         return
 
@@ -397,21 +398,62 @@ async def _set_awaiting(user_id: int, what: str | None) -> None:
         await users_col().update_one({"_id": user_id}, {"$unset": {"awaiting": ""}})
 
 
-async def _add_habit_and_reply(chat_id: int, user_id: int, name: str) -> None:
-    habit, why = await hb.add_habit(user_id, name)
-    if habit is None:
-        msg = {
-            "limit": f"You already have {hb.MAX_HABITS} habits — remove one first.",
-            "duplicate": "You're already tracking that one.",
-            "empty": "I didn't catch a name for that habit.",
-        }.get(why, "Couldn't add that habit.")
-        await telegram.send_message(chat_id, msg)
-        return
-    note = (
-        f"Resumed habit: {habit['name']} — your old history is still there."
-        if why == "revived" else f"Tracking a new habit: {habit['name']}"
-    )
-    await telegram.send_message(chat_id, note)
+def _habit_refusal(name: str, why: str) -> str:
+    short = name if len(name) <= 40 else name[:40].rstrip() + "…"
+    return {
+        "limit": f"You already have {hb.MAX_HABITS} habits — remove one first.",
+        "duplicate": f"You're already tracking “{short}”.",
+        "empty": "I didn't catch a name for that habit.",
+        "too_long": (
+            f"“{short}” is too long for a habit name — tell me just the habit "
+            f"itself, a few words."
+        ),
+    }.get(why, f"Couldn't add “{short}”.")
+
+
+async def _add_habits(
+    user_id: int, names: list[str]
+) -> tuple[list[str], list[str]]:
+    """Add habits in order; return (added labels, refusal messages)."""
+    added: list[str] = []
+    problems: list[str] = []
+    for name in names:
+        habit, why = await hb.add_habit(user_id, name)
+        if habit is None:
+            problems.append(_habit_refusal(name, why))
+        elif why == "revived":
+            added.append(f"{habit['name']} (resumed — old history intact)")
+        else:
+            added.append(habit["name"])
+    return added, problems
+
+
+async def _report_habit_adds(
+    chat_id: int, added: list[str], problems: list[str]
+) -> None:
+    """One message for the whole batch.
+
+    Replying per habit meant a four-habit note produced four notes AND four full
+    habit cards; the single card the caller sends afterwards already shows the result.
+    """
+    parts: list[str] = []
+    if len(added) == 1:
+        parts.append(f"Tracking a new habit: {added[0]}")
+    elif added:
+        parts.append(
+            f"Tracking {len(added)} new habits:\n"
+            + "\n".join(f"• {n}" for n in added)
+        )
+    parts.extend(problems)
+    if parts:
+        await telegram.send_message(chat_id, "\n\n".join(parts))
+
+
+async def _add_habits_and_reply(
+    chat_id: int, user_id: int, names: list[str]
+) -> None:
+    added, problems = await _add_habits(user_id, names)
+    await _report_habit_adds(chat_id, added, problems)
     await _send_habit_card(chat_id, user_id)
 
 
@@ -422,13 +464,19 @@ async def _apply_habit_ops(chat_id: int, user_id: int, ops: list) -> bool:
     are outside the task undo snapshot on purpose: a check-in is a toggle, so
     un-ticking it IS the undo, and folding it into the task snapshot would let a
     later "undo" silently rewrite a day of habit history.
+
+    Adds are applied in spoken order but REPORTED once, at the end.
     """
     _, _, today = await _habit_context(user_id)
     changed = False
+    added: list[str] = []
+    problems: list[str] = []
     for op in ops:
         if isinstance(op, AddHabitOp):
-            await _add_habit_and_reply(chat_id, user_id, op.name)
-            changed = True
+            ok, bad = await _add_habits(user_id, [op.name])
+            added.extend(ok)
+            problems.extend(bad)
+            changed = changed or bool(ok)
         elif isinstance(op, RemoveHabitOp):
             removed = await hb.remove_habit(user_id, op.target_hid)
             if removed:
@@ -441,6 +489,8 @@ async def _apply_habit_ops(chat_id: int, user_id: int, ops: list) -> bool:
                 user_id, op.target_hid, today, isinstance(op, CheckHabitOp)
             )
             changed = True
+    if added or problems:
+        await _report_habit_adds(chat_id, added, problems)
     return changed
 
 
@@ -716,12 +766,14 @@ async def _process_instruction(
 
     user = await get_or_create_user(user_id)
 
-    # A pending "add a habit" swallows the next message wholesale - the user was
-    # asked for a name, so it is a name, not something to run through the parser.
-    if user.get("awaiting") == "habit_name":
+    # A pending "add a habit" BIASES the parse toward habits - it no longer bypasses
+    # the parser. Swallowing the message wholesale made the whole utterance the habit
+    # name: "Hi, I want to add a couple of habits. First add medicine 1. Then..."
+    # became one habit named after the first 60 characters of that sentence. People
+    # answer "What's the habit?" with a sentence, and with several habits at once.
+    awaiting_habit = user.get("awaiting") == "habit_name"
+    if awaiting_habit:
         await _set_awaiting(user_id, None)
-        await _add_habit_and_reply(chat_id, user_id, transcript)
-        return
 
     tz = user.get("tz", settings.default_tz)
     today = today_for_tz(tz)
@@ -732,12 +784,30 @@ async def _process_instruction(
     try:
         result = await parse_intent(
             transcript, current, today, tz, user_id=user_id,
-            habits=live_habits, habits_done=habits_done,
+            habits=live_habits, habits_done=habits_done, habit_bias=awaiting_habit,
         )
     except Exception:  # noqa: BLE001
         log.exception("Intent parsing failed")
+        if awaiting_habit:
+            # We asked for a name and they gave us one; don't drop it on an LLM
+            # outage. A sentence is refused by add_habit rather than truncated.
+            await _add_habits_and_reply(chat_id, user_id, [transcript])
+            return
         await telegram.send_message(chat_id, "⚠️ Something went wrong understanding that. Try again.")
         return
+
+    if awaiting_habit:
+        # The bias note says an unqualified add is a habit here; if the model emitted
+        # task adds anyway, honour what the user was actually asked for.
+        result.operations = [
+            AddHabitOp(action="add_habit", name=op.text) if isinstance(op, AddOp) else op
+            for op in result.operations
+        ]
+        if not result.operations and not result.needs_clarification:
+            # We asked a direct question - take the answer at face value rather
+            # than replying "I didn't catch any actions there".
+            await _add_habits_and_reply(chat_id, user_id, [transcript])
+            return
 
     if result.needs_clarification:
         await telegram.send_message(
@@ -757,8 +827,7 @@ async def _process_instruction(
         ]
         await _apply_habit_ops(chat_id, user_id, habit_ops)
         if not result.operations:
-            if not any(isinstance(op, AddHabitOp) for op in habit_ops):
-                await _send_habit_card(chat_id, user_id)
+            await _send_habit_card(chat_id, user_id)
             return
 
     # Confirmation gate for destructive bulk actions.
