@@ -105,3 +105,16 @@ max_per_source_digest: 3
 source_quality_penalties:
   - match: ["Medium"]
     penalty: 30   # the model over-scores Medium; this demotes it to weak/padding only
+
+# Sources whose dead-feed streak is tracked as normal but never triggers the admin alert.
+# TEMPORARY, added 2026-09-16: all three scrape sources (the entire `scrape` source type)
+# started returning 0 items on Render within days of each other (Anthropic/Meta AI streak 5,
+# Mistral streak 3) with ZERO code changes on the scrape path since 2026-09-12. All three fetch
+# fine, with real current content, from a residential IP at the same time. That pattern — every
+# scrape source failing together, working everywhere except Render — points at an IP-based block
+# from the sites' CDN/bot-protection (the same class of thing already documented for Reddit and
+# OpenAI body-fetches), not three coincidental site redesigns. Muted while that's confirmed;
+# remove names here once resolved one way or the other, and check `source_health` for
+# `digest:Anthropic` / `digest:Meta AI` / `digest:Mistral` — if their zero_streak is still
+# climbing, the underlying problem hasn't gone away, only the alert has.
+dead_feed_alert_muted: ["Anthropic", "Meta AI", "Mistral"]

@@ -371,8 +371,17 @@ async def _check_source_health(
 
     Sources in `transient` (this run's fetch timed out or errored) are SKIPPED — a slow or
     momentarily-failed fetch is not a dead feed, so it neither resets nor advances the streak.
-    Only a source whose fetch SUCCEEDED but returned 0 items counts toward the streak."""
+    Only a source whose fetch SUCCEEDED but returned 0 items counts toward the streak.
+
+    `settings.dead_feed_alert_muted` sources still get their streak tracked (so the data is
+    there when the mute is lifted) but are never added to `dead` — i.e. they never trigger the
+    admin alert. Use this for a source that's suspected of a false-positive cause (e.g. Render's
+    IP being challenge-blocked by the site's CDN — checked 2026-09-16: Anthropic/Meta AI/Mistral
+    all fetch fine from a residential IP with zero code changes, so the alert is almost certainly
+    an infra artifact, not a dead feed) while that's confirmed one way or the other. Muting does
+    NOT stop the fetch attempt — only the alert."""
     transient = transient or set()
+    muted = {m.lower() for m in settings.dead_feed_alert_muted}
     dead: list[str] = []
     ops: list[UpdateOne] = []
     for name in configured:
@@ -387,7 +396,7 @@ async def _check_source_health(
             streak = (doc.get("zero_streak", 0) if doc else 0) + 1
             ops.append(UpdateOne({"_id": key},
                                  {"$set": {"zero_streak": streak, "source": name}}, upsert=True))
-            if streak >= DEAD_FEED_DAYS:
+            if streak >= DEAD_FEED_DAYS and name.lower() not in muted:
                 dead.append(f"{name} ({streak}x)")
     if ops:
         try:

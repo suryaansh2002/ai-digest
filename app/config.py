@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     recency_boost_max: float = 5
     max_per_source_digest: int = 3
     source_quality_penalties: list[dict] = [{"match": ["Medium"], "penalty": 20}]
+    # Exact source names to track but never alert on via _check_source_health, even past
+    # DEAD_FEED_DAYS. For a source suspected of a false-positive cause (e.g. an IP-based block
+    # from the site's CDN) rather than genuinely being dead. See its docstring.
+    dead_feed_alert_muted: list[str] = []
 
     @property
     def is_prod(self) -> bool:
