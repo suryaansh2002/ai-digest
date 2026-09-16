@@ -303,6 +303,12 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
   runs is flagged. **`present` is measured from `gather_all()` (fetch success), NOT post-recency** —
   so a dead-feed flag means the FETCH returned nothing. When one fires, diagnose the fetch
   (timeout/block), don't assume the feed is gone.
+- **`settings.dead_feed_alert_muted`** (added 2026-09-16) lets a specific source's zero-streak
+  keep being tracked without ever reaching the alert — for a source suspected of a false-positive
+  cause (see the 2026-09-16 History entry and Known Gaps) while that's still being confirmed.
+  Muting is silent-by-design: it does not stop the fetch attempt, does not reset the streak, and
+  does not log anything extra — so check `source_health` directly for a muted source's real state
+  rather than trusting the absence of an alert.
 - **Every fetcher in `sources.py` must RAISE on failure, not swallow into `[]`.** Each of
   `fetch_rss`/`fetch_arxiv`/`fetch_scrape`/`fetch_hn` logs its own warning (with the URL — more
   useful than `_fetch_with_timeout`'s generic message) and then `raise`s the same exception, so
@@ -364,7 +370,28 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   `llama-3.3-70b-versatile` to `openai/gpt-oss-120b` — every intent-parse call had been 404ing.
   `voice_todo` was wiped twice at the owner's request to test onboarding from scratch.
 
+- **2026-09-16**: all three `scrape` sources (Anthropic, Meta AI, Mistral — the entire scrape
+  source type) started a dead-feed streak on Render within days of each other, with zero code
+  changes since 2026-09-12 and all three fetching fine with real content from a residential IP.
+  Strong circumstantial case for an IP-based block from the sites' CDN, not real dead feeds — see
+  [Known gaps](#known-gaps--todo). Muted the alert (`dead_feed_alert_muted`), left the tracking
+  and the fetch attempts running, and asked for a Render-side check rather than guessing further
+  or forcing an extra production run just to get a data point.
+
 ## Known gaps / TODO
+- **All three scrape sources are probably IP-blocked on Render, muted not fixed (2026-09-16).**
+  Anthropic/Meta AI/Mistral all built a dead-feed streak on Render within days of each other,
+  code on the scrape path unchanged since 2026-09-12, and all three fetch fine with real current
+  content from here right now. Every scrape source failing together, nowhere but Render, is the
+  same shape as the already-documented Reddit/OpenAI datacenter-IP blocks — but this is
+  circumstantial: no Render API/log access to confirm what Render's IP actually receives (a
+  Cloudflare challenge page returns 200, so it wouldn't even show up as an HTTP error). Currently
+  just muted (`dead_feed_alert_muted` in config.yaml) so the alert stops firing while this stays
+  unresolved — the sources are NOT fixed, they may still be fetching zero items in production
+  every day. Check `source_health` for `digest:Anthropic`/`digest:Meta AI`/`digest:Mistral` —
+  if `zero_streak` is still climbing, the underlying problem is still there. Real fix (if
+  confirmed) is a residential/rotating proxy for scrape fetches, which is a real infra decision,
+  not a code tweak — don't build one without discussing it first.
 - **There is still no feedback loop.** Nothing records whether a delivered item was useful, so the
   ranker cannot converge on the reader's taste — it scores against a fixed prompt written in May.
   This is the highest-leverage missing piece if the digest is meant to get better with use.
