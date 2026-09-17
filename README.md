@@ -356,9 +356,16 @@ confirm, then revoke the old token on GitHub. The tradeoff accepted by committin
 tokens are in git history permanently — if the repo ever goes public or gains a collaborator,
 revoke every PAT in it.
 
-Use fine-grained PATs scoped to only the repos that account needs, with **Pull requests: Read and
-write**. Since nobody can approve their own PR, at least two accounts are needed for this to do
-anything.
+**Token type matters.** A fine-grained PAT is bound to a single *resource owner*, and "All
+repositories" on its creation page means all repos **you own** — not repos you can reach as an org
+member or collaborator. A fine-grained token owned by your personal account therefore returns
+**404** on every org repo, indistinguishable from "no such PR". Either create one per org
+(switching *Resource owner* on the token page, subject to org approval), or use a **classic PAT
+with the `repo` scope**, which is not owner-scoped and covers everything you can reach. The
+deployed account uses classic + `repo`; the tradeoff is that `repo` grants read/write on code,
+issues, settings and webhooks across every repo that account can touch, to approve pull requests.
+
+Since nobody can approve their own PR, at least two accounts are needed for this to do anything.
 
 **Audit trail.** Every request logs two lines sharing a request id — one before the GitHub call
 and one after, with the outcome, the reviewer and the duration. The pre-call line means a crash or

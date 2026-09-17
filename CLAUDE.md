@@ -203,6 +203,15 @@ One endpoint, `POST /gh/approve`, taking `{url, username, comment?}`. Built from
   different one. Matched on the loose `approve\s+your\s+own` because GitHub has changed
   "Can not" → "Cannot" before. **As of 2026-09-17 only ONE account is configured, so every
   self-authored PR will 409** — the tool needs a second account to be useful.
+- **Use a CLASSIC PAT with the `repo` scope, not a fine-grained one** (settled 2026-09-17 by
+  measurement). A fine-grained token is permanently bound to ONE resource owner, and its "All
+  repositories" option means all repos that owner *owns* — so a token owned by the personal
+  account cannot see `thout-ai/*` at all, no matter how it is configured. GitHub reports this as a
+  flat **404 with `x-accepted-github-permissions: metadata=read`**, identical to a genuinely
+  missing PR, which is why it reads as "the repo doesn't exist" when it plainly does. Diagnose
+  with `GET /user` (checks the token + shows `x-oauth-scopes`) and `GET /repos/{owner}/{repo}`
+  before assuming anything about the URL. `Authorization: Bearer` works for classic tokens too —
+  verified, no `token ` prefix needed, so `github.py` is token-type agnostic.
 - **Two identities are reported and logged.** `username` is the config entry asked for;
   `reviewer` is the login GitHub actually attributed the review to. They diverge when an entry
   holds someone else's token, which is the whole reason the audit trail records both.
