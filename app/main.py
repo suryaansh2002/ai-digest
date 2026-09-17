@@ -13,6 +13,12 @@ from app.bot.telegram import handle_update, set_my_commands
 from todo_bot.main import app as todo_app
 from todo_bot import db as todo_db, reminders as todo_reminders
 
+# --- co-hosted GitHub PR auto-approver (mounted sub-app). Unlike the to-do bot it
+# needs no startup hook at all: no database, no scheduler, no Telegram webhook to
+# register. Its only state is the committed config/github_accounts.yaml, read on
+# demand, so mounting it is the entire integration. ---
+from gh_approver.main import app as gh_app
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -120,6 +126,9 @@ app = FastAPI(title="AI News Digest", lifespan=lifespan)
 # under its prefix (/todo/telegram/webhook). Its startup is driven from this app's
 # lifespan (_start_sibling_bots), not its own.
 app.mount("/todo", todo_app)
+
+# GitHub PR auto-approver: POST /gh/approve (x-api-key), GET /gh/health.
+app.mount("/gh", gh_app)
 
 def _require_api_key(x_api_key: str | None) -> None:
     if settings.api_key and x_api_key != settings.api_key:

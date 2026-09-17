@@ -5,8 +5,8 @@ This file is the "what you'll wish you'd known" — conventions, gotchas, curren
 the safe way to test.
 
 ## What this is
-One FastAPI process hosting **two separate products** that share a repo, a container and a
-MongoDB cluster — and nothing else:
+One FastAPI process hosting **three separate products** that share a repo and a container —
+and nothing else:
 
 1. **The digest** (`app/`) — fetch AI/ML news → score with Groq → rank/dedupe → store in
    MongoDB → deliver to Telegram, plus an on-demand bot (`/ask`, deep-read, paper-maths) over
@@ -14,8 +14,13 @@ MongoDB cluster — and nothing else:
 2. **The voice to-do bot** (`todo_bot/`, mounted at `/todo`) — voice/text tasks and daily habit
    tracking. **Open to anyone** since 2026-09-14, with onboarding and an admin dashboard.
 
+3. **The GitHub PR auto-approver** (`gh_approver/`, mounted at `/gh`) — one endpoint that
+   approves a PR as whichever of the owner's GitHub accounts the request names. **Owner-only**,
+   via a static `x-api-key`. Added 2026-09-17.
+
 They are gated, scheduled and databased independently. Do not let one's conventions leak into
-the other — in particular the digest's `APP_ENV` isolation does **not** cover the to-do bot.
+the others — in particular the digest's `APP_ENV` isolation does **not** cover the to-do bot,
+and the approver has no database at all.
 
 **The digest used to be a product.** Through 2026-06 it grew paid accounts, entitlement, two
 editions, manual PayNow/UPI billing, an onboarding FSM, an admin dashboard, a weekly personalized
@@ -85,7 +90,12 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
   `assert settings.mongo_db.endswith("_dev")` at the top of any throwaway script**, and pass
   `TODO_MONGO_DB=voice_todo_dev` on the command line — that assertion is what caught this on both
   2026-09-14 and 2026-09-16.
-- **`config/`** — committed tuning: `config.yaml`, `sources.yaml`, `sources_business.yaml`.
+- **`gh_approver/`** — the PR auto-approver, mounted at `/gh`. `main.py` (POST /approve),
+  `accounts.py` (reads the committed YAML, reloads on change), `github.py` (url parsing + the one
+  create-review call), `audit.py` (stdout audit trail). **No database and no scheduler**, so
+  unlike `todo_bot/` it needs no startup hook — `app/main.py` only mounts it.
+- **`config/`** — committed tuning: `config.yaml`, `sources.yaml`, `sources_business.yaml`,
+  and `github_accounts.yaml` (the approver's live PATs — see below).
   Modules resolve these via **`config.CONFIG_DIR`** (a stable repo-root anchor) — never via their
   own `__file__`/`parent.parent`, which breaks when a module moves (it bit us in the 2026-06 reorg).
 
@@ -169,6 +179,45 @@ Was owner-only and effectively unused. Now a small multi-user product.
   **cost is deliberately absent** (the Groq rates in config are estimates). Two aggregations, not
   per-user queries, so it stays at a fixed number of round trips.
 - **`/tz` and `/cost` still work but are unlisted** in `setMyCommands` and the welcome.
+
+## The PR auto-approver (`gh_approver/`) — added 2026-09-17
+One endpoint, `POST /gh/approve`, taking `{url, username, comment?}`. Built from
+[PROJECT_OUTLINE.md](PROJECT_OUTLINE.md).
+
+- **`config/github_accounts.yaml` is COMMITTED, and holds live PATs.** The outline contradicted
+  itself here (its config section says commit, its checklist says gitignore); the owner chose to
+  commit, on 2026-09-17, because the repo is private and a gitignored file would never reach the
+  Render build at all. **Consequence: the tokens are in git history permanently.** If this repo
+  ever goes public or gains a collaborator, every PAT in that file must be revoked. Do not
+  "helpfully" gitignore it later without also adding an env fallback and telling the owner — that
+  would silently break production, since nothing else supplies the accounts.
+- **The file is re-read when its mtime/size changes**, checked per request. Rotating a PAT is
+  edit → commit → redeploy → confirm → revoke the old token. No restart hook, no cache to clear.
+- **`GH_API_KEY` fails CLOSED.** Empty means `/approve` is DISABLED, not open. This deliberately
+  differs from the digest's `_require_api_key`, which fails open — acceptable for `POST /run`,
+  not for an endpoint that can approve PRs on several accounts. Don't "make it consistent".
+- **Self-approval is the expected failure, not an edge case.** GitHub returns a bare
+  `422 Unprocessable Entity` whose real reason is buried in a nested `errors` array
+  (`"Can not approve your own pull request"`). `_classify` checks that FIRST, before the generic
+  422 branch, and maps it to **409** with a message naming the account and saying to retry with a
+  different one. Matched on the loose `approve\s+your\s+own` because GitHub has changed
+  "Can not" → "Cannot" before. **As of 2026-09-17 only ONE account is configured, so every
+  self-authored PR will 409** — the tool needs a second account to be useful.
+- **Two identities are reported and logged.** `username` is the config entry asked for;
+  `reviewer` is the login GitHub actually attributed the review to. They diverge when an entry
+  holds someone else's token, which is the whole reason the audit trail records both.
+- **The audit trail is stdout, by decision** (2026-09-17). An earlier draft wrote it to the
+  shared Mongo cluster; the owner cut that — this product has no datastore and should not grow
+  one for logging. Two lines per request share a request id: one BEFORE the GitHub call, one
+  after. A `REQUEST` line with no outcome line means something died mid-call. PATs are never
+  logged and `Account.__repr__` is overridden so a traceback can't leak one.
+- **`gh_approver/config.py` anchors `env_file` to the repo root**, unlike `app/` and `todo_bot/`
+  which use a bare `".env"` and silently fall back to field defaults when run from elsewhere.
+  That footgun bit the to-do bot on 2026-09-14; this package does not have it.
+- **Tested**: 44 tests in `tests/test_gh_approver.py` (url shapes, account loading + reload +
+  redaction, auth incl. fail-closed, the self-approval 409 against GitHub's verbatim payload,
+  error-status mapping, happy path). GitHub is stubbed — **no live approval has ever been made
+  from this code.** The real round-trip is unverified.
 
 ## Schedules: two independent gates (don't merge them)
 - **`todo_reminders_enabled` (false)** — the old 08:00/21:00 *"still pending"* TASK nags. This is
@@ -377,6 +426,8 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   [Known gaps](#known-gaps--todo). Muted the alert (`dead_feed_alert_muted`), left the tracking
   and the fetch attempts running, and asked for a Render-side check rather than guessing further
   or forcing an extra production run just to get a data point.
+- **2026-09-17**: third product added — the GitHub PR auto-approver (`gh_approver/`, `/gh`),
+  built from PROJECT_OUTLINE.md. No database, no scheduler, owner-only via `GH_API_KEY`.
 
 ## Known gaps / TODO
 - **All three scrape sources are probably IP-blocked on Render, muted not fixed (2026-09-16).**
@@ -433,6 +484,13 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **To-do bot has no unit tests.** The 20 tests in `tests/` are digest-only. Habits, the keyboard
   builder and the dashboard were verified by throwaway scripts against `voice_todo_dev`; worth
   promoting the useful ones into `tests/` if the bot keeps growing.
+- **PR approver: never exercised against real GitHub.** Every test stubs the HTTP call, so the
+  create-review round-trip, the PAT's actual scopes and the self-approval 409 are reasoned-about,
+  not observed. First real use is the verification.
+- **PR approver: only one account is configured**, so it cannot yet approve anything the owner
+  authored (GitHub always refuses self-approval). Add a second account to `github_accounts.yaml`.
+- **PR approver: no idempotency.** A retried request submits a second approving review. GitHub
+  allows this and it is harmless, but a caller that retries on timeout will double-post.
 - Test coverage is intentionally narrow (selection math + resilience). The bot surface and the LLM
   generation paths are validated by preview runs, not unit tests.
 

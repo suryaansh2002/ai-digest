@@ -21,4 +21,8 @@ services:
         sync: false
       - key: API_KEY
         sync: false
+      # Protects POST /gh/approve on the co-hosted PR auto-approver. The GitHub
+      # PATs it uses are NOT here — they are committed in config/github_accounts.yaml.
+      - key: GH_API_KEY
+        sync: false
     # Non-secret tuning (models, cron, thresholds) is in config/config.yaml, committed to the repo.

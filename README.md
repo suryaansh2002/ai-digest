@@ -1,8 +1,9 @@
-# AI Digest + Voice To-Do Bot
+# AI Digest + Voice To-Do Bot + PR Auto-Approver
 
-Two Telegram bots in one FastAPI process, sharing a container and a MongoDB cluster and nothing
-else. **[AI Digest](#how-it-works)** is personal; the **[voice to-do bot](#voice-to-do-bot-todo)**
-is open to anyone.
+Three projects in one FastAPI process, sharing a container and nothing much else.
+**[AI Digest](#how-it-works)** is personal; the **[voice to-do bot](#voice-to-do-bot-todo)** is
+open to anyone; the **[GitHub PR auto-approver](#github-pr-auto-approver-gh)** is an owner-only
+HTTP endpoint with no bot and no database.
 
 ## AI Digest
 
@@ -80,6 +81,7 @@ Tests: `.venv/bin/python -m pytest` (selection math + resilience/retry).
 | `TELEGRAM_WEBHOOK_SECRET` | verifies inbound webhook posts |
 | `API_KEY` | guards `POST /run` (open if unset) |
 | `APP_ENV` | `prod` selects the live DB; anything else uses `ai_digest_dev` |
+| `GH_API_KEY` | guards `POST /gh/approve`. **Disabled if unset** — unlike `API_KEY` it fails closed |
 
 ### Tuning (`config/config.yaml`, committed)
 
@@ -125,7 +127,7 @@ they do receive the digest).
 | `GET` | `/usage?days=7` | none | LLM token usage + estimated cost by task and model |
 | `POST` | `/telegram/webhook` | `x-telegram-bot-api-secret-token` | Telegram updates |
 
-The co-hosted voice to-do bot is mounted at `/todo`.
+The co-hosted voice to-do bot is mounted at `/todo`, and the PR auto-approver at `/gh`.
 
 ---
 
@@ -302,6 +304,70 @@ habits and check-ins. Fails closed when `TODO_API_KEY` is unset.
 
 ---
 
+## GitHub PR Auto-Approver (`/gh`)
+
+A third project in the same process: one endpoint that approves a GitHub pull request using
+whichever of your accounts you name. No bot, no scheduler, **no database** — a request comes in,
+one GitHub call goes out, and both ends are written to the log.
+
+```
+POST /gh/approve  ──►  look up username in config/github_accounts.yaml
+                  ──►  parse owner/repo/number out of the PR url
+                  ──►  POST /repos/{owner}/{repo}/pulls/{n}/reviews  event=APPROVE
+                  ──►  {review_id, review_url, reviewer}
+```
+
+**Request** (`x-api-key: <GH_API_KEY>`):
+
+```json
+{
+  "url": "https://github.com/owner/repo/pull/123",
+  "username": "your-github-username",
+  "comment": "LGTM"
+}
+```
+
+`comment` is optional. `username` is matched case-insensitively against
+[`config/github_accounts.yaml`](config/github_accounts.yaml); the URL tolerates the shapes you
+actually copy from the address bar (`/files`, `?w=1`, `#discussion_r...`, a trailing slash).
+
+**Response** names two identities on purpose. `username` is the config entry the request asked
+for; `reviewer` is the login GitHub actually attributed the review to. They differ when an entry
+holds a token belonging to a different account — which is the thing an audit trail exists to
+catch.
+
+| Status | `reason` | When |
+|---|---|---|
+| 200 | — | approved; body has `review_id` + `review_url` |
+| 400 | `invalid_url` | not a PR URL — no GitHub call is made |
+| 401 | `unauthorized` | bad or missing `x-api-key` |
+| 404 | `unknown_account` | no such `username`; the body lists the configured ones |
+| 404 | `not_found` | PR invisible to that PAT (check its repo scope) |
+| 409 | `self_approval` | **you cannot approve your own PR** — retry as another account |
+| 422 | `unprocessable` | PR is closed, merged or a draft |
+| 500 | `config_error` | `GH_API_KEY` unset, or the accounts file is missing/malformed |
+| 502 | `bad_token` / `forbidden` | PAT expired, revoked, or lacking Pull requests: write |
+| 504 | `network` | GitHub unreachable or too slow |
+
+**Accounts.** `config/github_accounts.yaml` is a flat `username` + `pat` list and is **committed
+on purpose** (private repo), so it ships in the image and needs no Render env var. The service
+re-reads it whenever it changes on disk, so rotating a PAT is: edit the file, commit, redeploy,
+confirm, then revoke the old token on GitHub. The tradeoff accepted by committing it is that the
+tokens are in git history permanently — if the repo ever goes public or gains a collaborator,
+revoke every PAT in it.
+
+Use fine-grained PATs scoped to only the repos that account needs, with **Pull requests: Read and
+write**. Since nobody can approve their own PR, at least two accounts are needed for this to do
+anything.
+
+**Audit trail.** Every request logs two lines sharing a request id — one before the GitHub call
+and one after, with the outcome, the reviewer and the duration. The pre-call line means a crash or
+timeout still leaves a trace; a `REQUEST` with no matching outcome is itself the signal. On Render
+that is the service log stream. Tokens are never logged, and `Account.__repr__` is overridden so a
+stray traceback cannot leak one.
+
+---
+
 ## Project layout
 
 ```
@@ -322,7 +388,13 @@ todo_bot/                    co-hosted voice to-do bot, mounted at /todo
   dashboard.py               server-rendered admin page (/todo/admin)
   reminders.py               daily habit cards (and the disabled task nags)
   telegram.py, names.py, transcribe.py, usage.py, db.py, config.py
-config/                      config.yaml, sources.yaml, sources_business.yaml
-tests/                       selection math + resilience
+gh_approver/                 GitHub PR auto-approver, mounted at /gh (no DB, no cron)
+  main.py                    POST /approve, GET /health
+  accounts.py                reads config/github_accounts.yaml, reloads when it changes
+  github.py                  PR-url parsing + the one create-review call
+  audit.py                   structured stdout audit trail
+config/                      config.yaml, sources.yaml, sources_business.yaml,
+                             github_accounts.yaml (committed; holds live PATs)
+tests/                       selection math + resilience + the PR approver
 scripts/set_webhooks.py      register both bots' webhooks
 ```
