@@ -225,8 +225,9 @@ One endpoint, `POST /gh/approve`, taking `{url, username, comment?}`. Built from
   That footgun bit the to-do bot on 2026-09-14; this package does not have it.
 - **Tested**: 44 tests in `tests/test_gh_approver.py` (url shapes, account loading + reload +
   redaction, auth incl. fail-closed, the self-approval 409 against GitHub's verbatim payload,
-  error-status mapping, happy path). GitHub is stubbed — **no live approval has ever been made
-  from this code.** The real round-trip is unverified.
+  error-status mapping, happy path). GitHub is stubbed in all of them, but the real round-trip
+  **was verified in production on 2026-09-17**: approved `thout-ai/thout-server#1197` (review
+  5230291702, 628ms), `reviewer` came back matching the requested account.
 
 ## Schedules: two independent gates (don't merge them)
 - **`todo_reminders_enabled` (false)** — the old 08:00/21:00 *"still pending"* TASK nags. This is
@@ -493,9 +494,10 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **To-do bot has no unit tests.** The 20 tests in `tests/` are digest-only. Habits, the keyboard
   builder and the dashboard were verified by throwaway scripts against `voice_todo_dev`; worth
   promoting the useful ones into `tests/` if the bot keeps growing.
-- **PR approver: never exercised against real GitHub.** Every test stubs the HTTP call, so the
-  create-review round-trip, the PAT's actual scopes and the self-approval 409 are reasoned-about,
-  not observed. First real use is the verification.
+- **PR approver: the happy path is verified in production (2026-09-17), the FAILURE paths are
+  not.** One real approval has gone through end to end. The 409 `self_approval` branch, the 502
+  `bad_token`/`forbidden` branches and the 504 timeout have only ever been exercised against
+  stubs, so their real-world wording is still assumption.
 - **PR approver: only one account is configured**, so it cannot yet approve anything the owner
   authored (GitHub always refuses self-approval). Add a second account to `github_accounts.yaml`.
 - **PR approver: no idempotency.** A retried request submits a second approving review. GitHub
