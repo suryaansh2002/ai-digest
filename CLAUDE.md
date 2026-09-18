@@ -201,8 +201,8 @@ One endpoint, `POST /gh/approve`, taking `{url, username, comment?}`. Built from
   (`"Can not approve your own pull request"`). `_classify` checks that FIRST, before the generic
   422 branch, and maps it to **409** with a message naming the account and saying to retry with a
   different one. Matched on the loose `approve\s+your\s+own` because GitHub has changed
-  "Can not" → "Cannot" before. **As of 2026-09-17 only ONE account is configured, so every
-  self-authored PR will 409** — the tool needs a second account to be useful.
+  "Can not" → "Cannot" before. Two accounts are configured as of 2026-09-18 (`suryaansh2002`,
+  `shiv0112`), so each can approve the other's PRs — but neither can approve their own.
 - **Use a CLASSIC PAT with the `repo` scope, not a fine-grained one** (settled 2026-09-17 by
   measurement). A fine-grained token is permanently bound to ONE resource owner, and its "All
   repositories" option means all repos that owner *owns* — so a token owned by the personal
@@ -498,8 +498,18 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   not.** One real approval has gone through end to end. The 409 `self_approval` branch, the 502
   `bad_token`/`forbidden` branches and the 504 timeout have only ever been exercised against
   stubs, so their real-world wording is still assumption.
-- **PR approver: only one account is configured**, so it cannot yet approve anything the owner
-  authored (GitHub always refuses self-approval). Add a second account to `github_accounts.yaml`.
+- **⚠️ PR approver: `shiv0112`'s token is over-scoped and needs rotating (added 2026-09-18).**
+  It was requested with `repo` only; what came back carries `admin:enterprise`, `admin:org`,
+  `admin:org_hook`, `admin:repo_hook`, `delete:packages`, `workflow`, `user`, `gist` and more —
+  effectively full account control over the thout-ai org. The owner chose to ship it and rotate
+  afterwards. **That token is in git history permanently, so the replacement is not complete
+  until the old one is REVOKED on GitHub** (github.com/settings/tokens) — updating the YAML alone
+  leaves it live. Ask for a `repo`-only token, update `github_accounts.yaml`, redeploy, confirm,
+  then revoke.
+- **PR approver: nobody can approve their own PR.** With `suryaansh2002` and `shiv0112`
+  configured, each covers the other. A PR authored by both-or-neither of them still needs a third
+  account. Verify authorship (`GET /repos/{o}/{r}/pulls/{n}` → `user.login`) before assuming a 409
+  is a bug.
 - **PR approver: no idempotency.** A retried request submits a second approving review. GitHub
   allows this and it is harmless, but a caller that retries on timeout will double-post.
 - Test coverage is intentionally narrow (selection math + resilience). The bot surface and the LLM
