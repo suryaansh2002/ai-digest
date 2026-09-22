@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from datetime import date as date_cls
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 
@@ -163,6 +164,56 @@ async def get_digest(date: str):
     if not doc:
         raise HTTPException(status_code=404, detail="not found")
     return doc
+
+
+@app.get("/digest/{date}")
+async def get_digest_json(
+    date: str,
+    x_api_key: str | None = Header(default=None, alias="x-api-key"),
+):
+    """Structured (non-markdown) JSON view of one day's prepared digest, gated by
+    the same static x-api-key as POST /run. Unlike GET /digests/{date} (the raw
+    Mongo doc, unauthenticated), this resolves article_ids into the actual items,
+    in digest order."""
+    _require_api_key(x_api_key)
+    try:
+        date_cls.fromisoformat(date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+
+    doc = await digests.find_one({"_id": date})
+    if not doc:
+        raise HTTPException(status_code=404, detail="no digest for that date")
+
+    article_ids = doc.get("article_ids", [])
+    cursor = articles.find(
+        {"_id": {"$in": article_ids}},
+        {"title": 1, "url": 1, "source": 1, "category": 1, "score": 1,
+         "brief": 1, "published": 1},
+    )
+    by_id = {a["_id"]: a async for a in cursor}
+    items = [
+        {
+            "rank": idx,
+            "title": a.get("title"),
+            "url": a.get("url"),
+            "source": a.get("source"),
+            "category": a.get("category") or None,
+            "score": a.get("score"),
+            "brief": a.get("brief"),
+            "published": a.get("published"),
+        }
+        for idx, aid in enumerate(article_ids, 1)
+        if (a := by_id.get(aid)) is not None
+    ]
+
+    return {
+        "date": doc.get("date", date),
+        "created_at": doc.get("created_at"),
+        "count": len(items),
+        "stats": doc.get("stats", {}),
+        "items": items,
+    }
 
 
 @app.get("/articles")
