@@ -144,3 +144,17 @@ def local_now() -> datetime:
 def local_today() -> date:
     """Today's date in the configured display timezone."""
     return local_now().date()
+
+
+def crons_allowed_here() -> bool:
+    """Crons (digest delivery, to-do reminders/habit cards) run only in prod,
+    unless DEV_RUN_SCHEDULERS=1. Added 2026-09-28: a local run for AutoApply
+    testing inherited config.yaml's scheduler_enabled=true and delivered the
+    daily digest through the PRODUCTION digest bot on 09-27 and 09-28 — a
+    duplicate on top of Render's. Deliberately NOT the scheduler_enabled=false
+    path either: that purges persisted jobs, and the to-do bot's jobstore
+    (TODO_MONGO_DB) is the same database prod uses — a local boot would have
+    deleted production's reminder jobs. A dev run simply never touches them."""
+    if settings.is_prod:
+        return True
+    return os.environ.get("DEV_RUN_SCHEDULERS", "").strip().lower() in ("1", "true", "yes")

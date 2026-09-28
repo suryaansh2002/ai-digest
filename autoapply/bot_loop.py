@@ -1,0 +1,1026 @@
+"""The persistent bot loop — search, filter, generate documents, apply, repeat.
+Adapted from the forked AutoApply's bot/bot.py.
+
+Deliberate differences from the original (see CLAUDE.md's "Planned: AutoApply
+merge" status section for the full history):
+  - No SocketIO — events are (a) logged, (b) written to Mongo as feed_events
+    (autoapply.db.save_feed_event), and (c) for the events that need a human
+    decision or are worth flagging, sent as a Telegram message through this
+    service's existing bot (app/bot/telegram.py), some with inline
+    Approve/Skip/Stop buttons wired to autoapply.state.bot_state.
+  - No KB-assembly reuse path (_try_kb_assembly/_ingest_llm_output) — every
+    resume/cover letter is generated directly via autoapply.ai_engine, per
+    the owner's explicit call to skip that optimization layer for now.
+  - Workday was added 2026-09-28 with sign-in handed to the owner (see
+    apply/workday.py). SmartRecruiters has no applier: its apply form sits
+    behind DataDome, which served a slider CAPTCHA even to real Chrome after
+    three test loads — those jobs are recorded as manual.
+  - Concurrency: this whole function runs on ONE worker thread for the
+    process's lifetime (started via `asyncio.to_thread` from app/main.py's
+    lifespan), and reaches back into Mongo through `call_async` — the same
+    run_coroutine_threadsafe bridge validated in
+    scripts/run_autoapply_search_preview.py. Do not replace this with
+    `asyncio.run()` calls scattered through the loop — that breaks the
+    second Mongo call (motor's client binds to the loop it was created on).
+  - Pause: /autoapply pause|resume (Telegram) writes a Mongo flag
+    (autoapply.db.is_paused/set_paused), not in-process state — this loop
+    polls that flag once per outer cycle and mirrors it onto `BotState`,
+    which is what actually blocks the thread (`_wait_while_paused`).
+  - No day/hour scheduler yet (core/scheduler.py's BotScheduler isn't
+    ported) — the loop runs continuously once started; `applied_today` does
+    NOT auto-reset at midnight. Acceptable for now, worth building before
+    trusting `max_applications_per_day` over multi-day runs.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+import re
+import time
+import uuid
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+from autoapply import ai_engine, db as aa_db
+from autoapply.apply.ashby import AshbyApplier
+from autoapply.apply.base import ApplyResult, BaseApplier
+from autoapply.apply.greenhouse import GreenhouseApplier
+from autoapply.apply.indeed import IndeedApplier
+from autoapply.apply.lever import LeverApplier
+from autoapply.apply.workday import WorkdayApplier
+from autoapply.apply.linkedin import LinkedInApplier, resolve_apply_target
+from autoapply.browser import BrowserManager
+from autoapply.filter import ScoredJob, detect_ats, score_job
+from autoapply.portal_auth import PortalAuthManager
+from autoapply.schedule import day_start_utc, in_active_window, local_day, next_window_start
+from autoapply.search.base import RawJob
+from autoapply.search.indeed import IndeedSearcher
+from autoapply.search.linkedin import LinkedInSearcher
+from autoapply.state import bot_state as state
+
+logger = logging.getLogger(__name__)
+
+SEARCHERS = {
+    "linkedin": LinkedInSearcher,
+    "indeed": IndeedSearcher,
+}
+
+APPLIERS: dict[str, type[BaseApplier]] = {
+    "linkedin": LinkedInApplier,
+    "indeed": IndeedApplier,
+    "greenhouse": GreenhouseApplier,
+    "lever": LeverApplier,
+    "ashby": AshbyApplier,
+    "workday": WorkdayApplier,
+}
+
+LOCAL_DATA_DIR = Path(__file__).resolve().parent.parent / ".autoapply_local"
+
+# Feed events important enough to interrupt the owner on Telegram, vs. ones
+# that only go to the feed_events log (FOUND/FILTERED/GENERATING/APPLYING
+# would be constant noise at any real volume).
+NOTIFY_EVENTS = {"REVIEW", "LOGIN_REQUIRED", "APPLIED", "ERROR", "CAPTCHA", "NOTICE", "UNCONFIRMED",
+                 "NEEDS_ANSWERS"}
+
+
+# Bound on every call_async(...) round trip, so a stalled Mongo/Telegram call
+# surfaces as an error instead of silently blocking the worker thread forever
+# (`.result()` has no timeout by default). Defensive — NOT the cause of the
+# 2026-09-26 "hang", which turned out to be the loop correctly waiting at the
+# review gate with nothing in the log saying so (`emit` now logs every step,
+# and since 2026-09-28 the loop never waits on a review at all).
+CALL_ASYNC_TIMEOUT_SECONDS = 45
+
+
+class CallAsyncTimeout(Exception):
+    """Raised when a call_async(...) round trip exceeds
+    CALL_ASYNC_TIMEOUT_SECONDS — surfaces a hang as a clear, loggable error
+    instead of silently blocking the worker thread."""
+
+
+def _call_async_factory(loop: asyncio.AbstractEventLoop):
+    def call_async(coro):
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+        try:
+            return future.result(timeout=CALL_ASYNC_TIMEOUT_SECONDS)
+        except FuturesTimeoutError:
+            # The coroutine may still complete later on the main loop; we
+            # just stop waiting for it here rather than block forever.
+            raise CallAsyncTimeout(
+                f"call_async timed out after {CALL_ASYNC_TIMEOUT_SECONDS}s "
+                f"waiting on {getattr(coro, '__qualname__', coro)!r}"
+            )
+    return call_async
+
+
+def _notify_telegram(call_async, event_type: str, kwargs: dict) -> None:
+    """Best-effort push through the TO-DO bot (corrected 2026-09-26 — this
+    used to go through the digest bot, which was the wrong one; see
+    CLAUDE.md's "Planned: AutoApply merge" section). Sent directly to
+    `TODO_OWNER_USER_ID` as a chat_id (valid for a private chat — Telegram's
+    chat_id equals the user's own user_id there), NOT broadcast to the to-do
+    bot's other users. Never raises — a notification failure must not take
+    down the bot loop."""
+    try:
+        from todo_bot import telegram as todo_telegram
+        from todo_bot.config import settings as todo_settings
+
+        owner_chat_id = todo_settings.owner_user_id
+        if not owner_chat_id:
+            logger.warning("TODO_OWNER_USER_ID unset — cannot notify (event=%s)", event_type)
+            return
+
+        # Everything interpolated into parse_mode="HTML" must be escaped: a
+        # single stray "<" or "&" (common in job titles and cover letters)
+        # makes Telegram reject the WHOLE message — see todo_bot.telegram.html_escape.
+        esc = todo_telegram.html_escape
+        job_title = esc(kwargs.get("job_title") or "")
+        company = esc(kwargs.get("company") or "")
+        message = esc(kwargs.get("message") or "")
+
+        if event_type == "REVIEW":
+            token = kwargs.get("review_token") or ""
+            apply_url = kwargs.get("apply_url") or ""
+            resume_note = (
+                "\n⚠️ Tailoring failed validation — this uses your BASE resume."
+                if kwargs.get("used_base_resume") else ""
+            )
+            cover = kwargs.get("cover_letter") or ""
+            cover_block = f"\n\n<b>Cover letter:</b>\n{esc(cover[:1500])}" if cover else "\n\n(no cover letter)"
+            app_id = kwargs.get("application_id")
+            text = (
+                f"<b>Review needed</b> (#{app_id})\n{job_title} at {company}\n"
+                f"Score: {kwargs.get('match_score')} · Applies via: {esc(kwargs.get('apply_via') or '?')}\n"
+                f'<a href="{esc(apply_url)}">Open job posting</a>'
+                f"{resume_note}{cover_block}"
+                f"\n\n<i>The bot keeps searching meanwhile; approved jobs are applied in order.</i>"
+            )[:4000]
+            kb = {"inline_keyboard": [[
+                {"text": "✅ Approve", "callback_data": f"aa_review:approve:{token}"},
+                {"text": "⏭ Skip", "callback_data": f"aa_review:skip:{token}"},
+                {"text": "🛑 Stop", "callback_data": f"aa_review:stop:{token}"},
+            ]]}
+            resume_path = kwargs.get("resume_path")
+            if resume_path and Path(resume_path).exists():
+                call_async(todo_telegram.send_document(
+                    owner_chat_id, Path(resume_path).read_bytes(),
+                    filename=Path(resume_path).name,
+                    # plain-text caption (no parse_mode) — use the raw, unescaped values
+                    caption=f"Resume for {kwargs.get('job_title')} at {kwargs.get('company')}",
+                ))
+            call_async(todo_telegram.send_message(owner_chat_id, text, reply_markup=kb, parse_mode="HTML"))
+        elif event_type == "LOGIN_REQUIRED":
+            text = (
+                f"<b>Login required</b> at {esc(kwargs.get('domain') or '')}\n"
+                f"Log in manually in the browser window, then tap Done."
+            )
+            kb = {"inline_keyboard": [[
+                {"text": "✅ I've logged in", "callback_data": "aa_login:done"},
+                {"text": "⏭ Skip", "callback_data": "aa_login:skip"},
+            ]]}
+            call_async(todo_telegram.send_message(owner_chat_id, text, reply_markup=kb, parse_mode="HTML"))
+        elif event_type == "NEEDS_ANSWERS":
+            app_id = kwargs.get("application_id")
+            questions = "\n".join(f"• {esc(q)}" for q in kwargs.get("questions") or [])
+            text = (
+                f"<b>Answers needed</b> (#{app_id}) — {job_title} @ {company}\n"
+                f"Nothing was submitted. The form asks:\n{questions}\n\n"
+                f"Answer each with <code>/autoapply answer keyword=answer</code> "
+                f"(e.g. <code>/autoapply answer sponsorship=No</code>), then "
+                f"<code>/autoapply retry {app_id}</code>. Saved answers are reused for "
+                f"every later application whose question contains the keyword."
+            )
+            call_async(todo_telegram.send_message(owner_chat_id, text, parse_mode="HTML"))
+        elif event_type in ("APPLIED", "ERROR", "CAPTCHA", "NOTICE", "UNCONFIRMED"):
+            job_part = f"{job_title} @ {company}: " if job_title else ""
+            caption = f"<b>AutoApply</b> [{event_type}] {job_part}{message}"
+            screenshot = kwargs.get("screenshot")
+            if screenshot:
+                call_async(todo_telegram.send_photo(owner_chat_id, screenshot, caption=caption))
+            else:
+                call_async(todo_telegram.send_message(owner_chat_id, caption, parse_mode="HTML"))
+    except Exception:
+        logger.warning("Telegram notify failed for %s", event_type, exc_info=True)
+
+
+def _capture_failure_screenshot(page, call_async, platform: str, external_id: str) -> bytes | None:
+    """Screenshot the page at the moment an apply attempt failed — the error
+    message alone ("submit button not found") gives no way to tell selector
+    drift from a slow page from a genuinely changed form. Stored in GridFS
+    (autoapply.session_store) for later inspection AND attached directly to
+    the Telegram failure notification (see _notify_telegram) so there's no
+    extra step to actually look at it. Best-effort: a screenshot failure
+    must not itself fail the application-processing flow."""
+    try:
+        png_bytes = page.screenshot(full_page=False)
+    except Exception as e:
+        logger.warning("Failed to capture failure screenshot: %s", e)
+        return None
+
+    try:
+        from autoapply import session_store
+        key = f"{platform}_{external_id}_{int(time.time())}.png"
+        call_async(session_store.save_blob("apply_screenshots", key, png_bytes))
+    except Exception as e:
+        logger.warning("Failed to store failure screenshot: %s", e)
+
+    return png_bytes
+
+
+def _wait_while_paused(call_async) -> None:
+    """Block while paused — via Telegram's Mongo flag or the in-process
+    review/login gates having left the state paused — checking periodically."""
+    while not state.stop_flag:
+        if call_async(aa_db.is_paused()):
+            if state.status != "paused":
+                state.pause()
+            time.sleep(2)
+            continue
+        if state.status == "paused":
+            state.resume()
+        return
+
+
+def _interruptible_sleep(seconds: int) -> None:
+    for _ in range(seconds):
+        if state.stop_flag:
+            return
+        time.sleep(1)
+
+
+def _esc(text: str) -> str:
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def _plain_to_html(text: str) -> str:
+    escaped = _esc(text)
+    paragraphs = escaped.split("\n\n")
+    if len(paragraphs) > 1:
+        return "\n".join(f"<p>{p.strip()}</p>" for p in paragraphs if p.strip())
+    return escaped.replace("\n", "<br>\n")
+
+
+def _save_job_description(scored: ScoredJob, profile_dir: Path) -> Path | None:
+    """Save the job description as a local HTML file (Playwright/appliers
+    need real paths; GridFS mirroring for a real Render deploy is Phase 6)."""
+    try:
+        desc_dir = profile_dir / "job_descriptions"
+        desc_dir.mkdir(parents=True, exist_ok=True)
+
+        safe_company = re.sub(r"[^a-zA-Z0-9]+", "-", scored.raw.company).strip("-").lower()
+        date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        base_name = f"{scored.raw.external_id[:8]}_{safe_company}_{date_str}"
+        desc_path = desc_dir / f"{base_name}.html"
+
+        html = (
+            "<!DOCTYPE html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n"
+            f"<title>{_esc(scored.raw.title)} — {_esc(scored.raw.company)}</title>\n"
+            "</head>\n<body>\n"
+            f"<h1>{_esc(scored.raw.title)}</h1>\n"
+            f"<div>{_esc(scored.raw.company)} | {_esc(scored.raw.location or '')} | "
+            f"{_esc(scored.raw.salary or '')}</div>\n"
+            f"<div>{_plain_to_html(scored.raw.description)}</div>\n"
+            f"<hr><p>Source: <a href='{_esc(scored.raw.apply_url)}'>{_esc(scored.raw.apply_url)}</a>"
+            f" | Saved {date_str}</p>\n</body>\n</html>"
+        )
+        desc_path.write_text(html, encoding="utf-8")
+        return desc_path
+    except Exception as e:
+        logger.warning("Failed to save job description: %s", e)
+        return None
+
+
+def _generate_docs(scored: ScoredJob, config, profile_dir: Path):
+    """Generate resume + cover letter via ai_engine (validated — see
+    ai_engine.generate_documents). No KB-assembly fallback (module docstring).
+
+    Returns (resume_path, cl_path, cover_letter_text, version_meta,
+    used_base_resume). If tailoring fails validation, falls back to the
+    owner's real base resume (profile.fallback_resume_path) — never to an
+    unvalidated generation. resume_path is None only when there is no base
+    resume either; the caller must skip the job then, not apply without one.
+    """
+    resume_path = None
+    cl_path = None
+    cover_letter_text = ""
+    version_meta = None
+    used_base_resume = False
+
+    skip_cover_letter = not config.bot.cover_letter_enabled
+
+    try:
+        resume_path, cl_path, version_meta = ai_engine.generate_documents(
+            job=scored,
+            profile=config.profile,
+            experience_dir=profile_dir / "experiences",
+            output_dir_resumes=profile_dir / "resumes",
+            output_dir_cover_letters=profile_dir / "cover_letters",
+            llm_config=config.llm,
+            skip_cover_letter=skip_cover_letter,
+        )
+        if cl_path and cl_path.exists():
+            cover_letter_text = cl_path.read_text(encoding="utf-8")
+        if version_meta:
+            version_meta["reuse_source"] = "llm_generated"
+            version_meta["source_entry_ids"] = []
+    except Exception as e:
+        logger.warning("Document generation failed for %s: %s", scored.raw.company, e)
+        if config.profile.fallback_resume_path:
+            fallback = Path(config.profile.fallback_resume_path)
+            if fallback.exists():
+                resume_path = fallback
+                used_base_resume = True
+        if not skip_cover_letter:
+            cover_letter_text = config.bot.cover_letter_template or ""
+
+    return resume_path, cl_path, cover_letter_text, version_meta, used_base_resume
+
+
+def _check_login_wall(page, call_async) -> ApplyResult | None:
+    """Detect a login wall at the page's CURRENT url and try stored
+    credentials. Returns an ApplyResult (login_required, or auto-login
+    failure) if the caller should stop here, or None if clear to proceed."""
+    if not PortalAuthManager.detect_login_wall(page):
+        return None
+
+    auth_mgr = PortalAuthManager(call_async)
+    domain = PortalAuthManager.extract_domain(page.url)
+    portal_type = PortalAuthManager.detect_portal_type(page.url)
+
+    logger.info("Login wall detected at %s (domain: %s)", page.url, domain)
+
+    if auth_mgr.get_credential(domain):
+        if auth_mgr.try_auto_login(page, domain, portal_type):
+            logger.info("Auto-login succeeded for %s", domain)
+            return None
+        return ApplyResult(
+            success=False, login_required=True,
+            login_domain=domain, login_portal_type=portal_type,
+            error_message=f"Auto-login failed at {domain}",
+        )
+    return ApplyResult(
+        success=False, login_required=True,
+        login_domain=domain, login_portal_type=portal_type,
+        error_message=f"Login required at {domain} (first visit)",
+    )
+
+
+def _run_applier(platform: str, scored, resume_path, cover_letter_text, config, page,
+                 dry_run: bool = False) -> ApplyResult:
+    applier_cls = APPLIERS.get(platform)
+    if not applier_cls:
+        return ApplyResult(
+            success=False, manual_required=True,
+            error_message=f"No applier for platform: {platform}",
+        )
+    applier = applier_cls(page, dry_run=dry_run)
+    return applier.apply(scored, resume_path, cover_letter_text, config.profile)
+
+
+def _apply_to_job(scored, resume_path, cover_letter_text, config, page, call_async,
+                  platform: str | None = None, dry_run: bool = False):
+    """Apply to a job via the appropriate platform applier, with portal-auth
+    login-wall detection/auto-login. `platform` is the routing decision made
+    before review (_resolve_apply_target); falls back to the URL.
+
+    Indeed sometimes hands off to an external ATS mid-flow (not at the
+    initial apply_url) — detect_ats() on that original URL can't see the
+    hand-off coming, so IndeedApplier just reports manual_required. Rather
+    than give up there (a real gap in the original tool), re-detect the ATS
+    from wherever the page actually ended up and retry once with the
+    matching applier — checking for a NEW login wall on that domain too,
+    since the redirect can land somewhere with its own auth requirements.
+    """
+    platform = platform or detect_ats(scored.raw.apply_url) or scored.raw.platform
+
+    try:
+        page.goto(scored.raw.apply_url, wait_until="domcontentloaded", timeout=30000)
+    except Exception as e:
+        logger.warning("Navigation failed for %s: %s", scored.raw.apply_url, e)
+
+    login_result = _check_login_wall(page, call_async)
+    if login_result:
+        return login_result
+
+    result = _run_applier(platform, scored, resume_path, cover_letter_text, config, page, dry_run)
+
+    if (
+        platform == "indeed"
+        and result.manual_required
+        and "external ats" in (result.error_message or "").lower()
+    ):
+        redirected_platform = detect_ats(page.url)
+        if redirected_platform and redirected_platform != "indeed":
+            logger.info(
+                "Indeed redirected to %s (%s) — retrying with the matching applier",
+                redirected_platform, page.url,
+            )
+            login_result = _check_login_wall(page, call_async)
+            if login_result:
+                return login_result
+            result = _run_applier(redirected_platform, scored, resume_path, cover_letter_text,
+                                  config, page, dry_run)
+
+    return result
+
+
+APPLY_VIA_LABELS = {
+    "linkedin": "LinkedIn Easy Apply",
+    "greenhouse": "Greenhouse",
+    "lever": "Lever",
+    "ashby": "Ashby",
+    "indeed": "Indeed Apply",
+    "workday": "Workday (needs your sign-in per company)",
+}
+
+# Why a known ATS without an applier is manual — shown in /autoapply manual.
+MANUAL_ATS_REASONS = {
+    "smartrecruiters": "SmartRecruiters (bot-protected — apply by hand)",
+    "taleo": "Taleo (no applier)",
+    "icims": "iCIMS (no applier)",
+}
+
+
+def _classify_external(url: str) -> tuple[str, str, str]:
+    """Route an external application URL: a supported ATS gets its applier,
+    anything else is manual with the domain as the reason."""
+    ats = detect_ats(url)
+    if ats in APPLIERS:
+        return ats, url, ""
+    domain = urlparse(url).hostname or url
+    name = MANUAL_ATS_REASONS.get(ats, domain)
+    return ats or "external", url, f"external application on {name}"
+
+
+# Platform marker for an Indeed job whose company-site link is a sign-in
+# link: the destination can't be known until the browser is signed in to
+# Indeed. Deliberately NOT recorded (so it's re-evaluated after sign-in).
+INDEED_SIGNIN_NEEDED = "indeed_signin_needed"
+
+
+def _is_indeed_host(host: str) -> bool:
+    return host == "indeed.com" or host.endswith(".indeed.com")
+
+
+def _follow_redirect_in_new_tab(page, url: str, timeout_s: float = 20) -> str:
+    """Open an indeed.com redirect link (Indeed's "Apply on company site") in
+    a new tab — what clicking it does — and return where it ends up. The
+    shared page stays on the search results."""
+    tab = page.context.new_page()
+    try:
+        tab.goto(url, wait_until="domcontentloaded", timeout=30000)
+        deadline = time.time() + timeout_s
+        while _is_indeed_host(urlparse(tab.url).hostname or "") and time.time() < deadline:
+            time.sleep(1)
+        return tab.url
+    finally:
+        try:
+            tab.close()
+        except Exception:
+            pass
+
+
+def _resolve_indeed_target(page, url: str) -> tuple[str, str, str]:
+    """The Indeed searcher stores the detail pane's apply link as apply_url
+    (see autoapply/search/indeed.py); decide from it who can submit."""
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    if host == "smartapply.indeed.com":
+        return "indeed", url, ""  # "Apply now" — Indeed's own apply flow
+    if not _is_indeed_host(host):
+        return _classify_external(url)
+    if host == "secure.indeed.com" and "/auth" in parsed.path:
+        return (INDEED_SIGNIN_NEEDED, url,
+                "the bot's browser isn't signed in to Indeed, so 'Apply on company site' "
+                "can't be followed")
+    if parsed.path.startswith("/viewjob"):
+        return "unknown", url, "no apply button on the Indeed listing (closed posting?)"
+
+    try:
+        final = _follow_redirect_in_new_tab(page, url)
+    except Exception as e:
+        logger.warning("Following Indeed apply link %s failed: %s", url, e)
+        return "external", url, "Indeed's company-site link couldn't be followed"
+    time.sleep(random.uniform(3, 8))
+    if _is_indeed_host(urlparse(final).hostname or ""):
+        return "external", final, "Indeed's company-site link didn't leave indeed.com"
+    return _classify_external(final)
+
+
+def _resolve_apply_target(page, scored) -> tuple[str, str, str]:
+    """Work out, BEFORE generating documents or asking for review, which
+    applier would actually submit this job. Returns (platform, url, reason);
+    `platform not in APPLIERS` means the bot can't submit it at all, with
+    `reason` saying why. LinkedIn needs a page visit (its apply_url is always
+    a linkedin.com page, whatever LinkedIn hands off to); Indeed's apply_url
+    is the detail pane's apply link, followed in a new tab when it's a
+    company-site redirect; anything else is decided from the URL."""
+    if scored.raw.platform == "indeed":
+        return _resolve_indeed_target(page, scored.raw.apply_url)
+    if scored.raw.platform != "linkedin":
+        url = scored.raw.apply_url
+        return detect_ats(url) or scored.raw.platform, url, ""
+
+    kind, url = resolve_apply_target(page, scored.raw.apply_url)
+    time.sleep(random.uniform(4, 10))  # a job-page view, paced like the searches
+    if kind in ("easy_apply", "login_required"):
+        return "linkedin", url, ""
+    if kind == "external":
+        return _classify_external(url)
+    if kind == "external_unresolved":
+        return "external", url, "external application with no followable link"
+    return "unknown", url, "no Easy Apply or company-website apply control found (closed posting?)"
+
+
+def _searchable_platforms(config, headless: bool, emit) -> list[str]:
+    """Enabled platforms that have a searcher — minus Indeed when headless:
+    Indeed blocks every headless browser ("Blocked - Indeed.com", verified
+    2026-09-26) and repeated blocked hits are what escalated to an IP block
+    before, so the site isn't even loaded."""
+    platforms = [p for p in config.bot.enabled_platforms if p in SEARCHERS]
+    if "indeed" in platforms and headless:
+        platforms.remove("indeed")
+        emit("NOTICE", platform="indeed",
+             message="Indeed skipped: it blocks headless browsers. Use apply mode "
+                     "'watch' (a visible Chrome window, still review-gated) to include it.")
+    return platforms
+
+
+def _record_manual(call_async, scored, url: str, reason: str) -> None:
+    """Record a job the bot can't submit as manual_required (with the real
+    application link), so it dedups next cycle and can be applied to by hand.
+    No documents are generated for these — no LLM spend, and nothing
+    tailored gets produced for a submission the bot won't make."""
+    try:
+        call_async(aa_db.save_application(
+            external_id=scored.raw.external_id,
+            platform=scored.raw.platform,
+            job_title=scored.raw.title,
+            company=scored.raw.company,
+            location=scored.raw.location,
+            salary=scored.raw.salary,
+            apply_url=url,
+            match_score=scored.score,
+            resume_path=None,
+            cover_letter_path=None,
+            cover_letter_text=None,
+            status="manual_required",
+            error_message=f"Apply manually: {reason}",
+        ))
+    except Exception as e:
+        logger.warning("Failed to record manual job %s: %s", scored.raw.external_id, e)
+
+
+def _queue_application(call_async, scored, *, status, target_platform, apply_via,
+                       resume_path, cl_path, cover_letter_text, description_path,
+                       version_meta, review_token=None) -> int | None:
+    """Record a tailored application in the review queue: "pending_review"
+    (awaiting the owner's tap) or, in full_auto, straight to "approved"."""
+    try:
+        extra = {
+            "review_token": review_token,
+            "target_platform": target_platform,
+            "apply_via": apply_via,
+            "description": scored.raw.description,
+        }
+        if status == "approved":
+            extra["reviewed_at"] = datetime.now(timezone.utc)
+        app_id = call_async(aa_db.save_application(
+            external_id=scored.raw.external_id,
+            platform=scored.raw.platform,
+            job_title=scored.raw.title,
+            company=scored.raw.company,
+            location=scored.raw.location,
+            salary=scored.raw.salary,
+            apply_url=scored.raw.apply_url,
+            match_score=scored.score,
+            resume_path=str(resume_path) if resume_path else None,
+            cover_letter_path=str(cl_path) if cl_path else None,
+            cover_letter_text=cover_letter_text,
+            status=status,
+            error_message=None,
+            description_path=str(description_path) if description_path else None,
+            extra=extra,
+        ))
+        if version_meta and app_id:
+            call_async(aa_db.save_resume_version(
+                application_id=app_id,
+                job_title=scored.raw.title,
+                company=scored.raw.company,
+                resume_md_path=version_meta.get("resume_md_path", ""),
+                resume_pdf_path=version_meta.get("resume_pdf_path", ""),
+                match_score=scored.score,
+                llm_provider=version_meta.get("llm_provider"),
+                llm_model=version_meta.get("llm_model"),
+            ))
+        return app_id
+    except Exception as e:
+        logger.error("Failed to queue application %s: %s", scored.raw.external_id, e)
+        return None
+
+
+_task: asyncio.Task | None = None
+
+
+def is_running() -> bool:
+    return _task is not None and not _task.done()
+
+
+async def start_loop() -> bool:
+    """Start the bot loop as a background task on THIS event loop, running
+    `run_bot` on a worker thread. Returns False if already running. Not
+    auto-started at app boot — an explicit `/autoapply start` in Telegram is
+    required, since even "review" mode means real applications can go out
+    once each one is approved."""
+    global _task
+    if is_running():
+        return False
+    loop = asyncio.get_running_loop()
+    _task = asyncio.create_task(asyncio.to_thread(run_bot, loop))
+    _task.add_done_callback(_log_task_failure)
+    return True
+
+
+def _log_task_failure(task: asyncio.Task) -> None:
+    """A crash before run_bot's own try/except (e.g. no db connection) used
+    to vanish as an unretrieved task exception — the loop just never ran."""
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        logger.error("AutoApply bot loop died: %r", exc, exc_info=exc)
+
+
+async def stop_loop() -> bool:
+    """Signal the loop to stop and wait for its worker thread to exit.
+    Returns False if it wasn't running."""
+    global _task
+    if not is_running():
+        return False
+    state.stop()
+    assert _task is not None
+    await _task
+    return True
+
+
+LOGIN_WAIT_SECONDS = 15 * 60   # how long a login gate waits before giving up
+IDLE_SLICE_SECONDS = 60        # idle sleep granularity (wakes early on notify_work)
+
+# Outcome of _handle_found_job that tells the search loop to stop this cycle.
+QUEUE_FULL = "queue_full"
+
+
+def _roll_day(config, call_async) -> None:
+    """New local day -> fresh counters, with applied_today rebuilt from Mongo
+    (so neither midnight nor a restart resets the daily limit early)."""
+    tz = config.bot.timezone
+    today = local_day(tz)
+    if state.day == today:
+        return
+    try:
+        applied = call_async(aa_db.count_applied_since(day_start_utc(tz)))
+    except Exception as e:
+        logger.warning("Couldn't count today's applications (%s) — assuming 0", e)
+        applied = 0
+    if state.roll_day(today, applied):
+        logger.info("New day %s (%s): %d application(s) already submitted today",
+                    today, tz, applied)
+
+
+def _in_window(config) -> bool:
+    return in_active_window(config.bot.schedule, config.bot.timezone)
+
+
+def _wait_until_active(config, call_async) -> None:
+    """Outside the configured active hours: do nothing (no searching, no
+    applying — approvals stay queued) until the window opens or we're stopped."""
+    opens = next_window_start(config.bot.schedule, config.bot.timezone)
+    logger.info("Outside active hours — sleeping until %s", opens.isoformat() if opens else "?")
+    try:
+        call_async(aa_db.write_heartbeat(
+            status="outside_active_hours", applications_today=state.applied_today,
+        ))
+    except Exception as e:
+        logger.warning("Failed to write heartbeat: %s", e)
+    state.set_status("outside_active_hours")
+    while not state.stop_flag and not _in_window(config):
+        state.wait_for_work(IDLE_SLICE_SECONDS)
+    state.set_status("running")
+
+
+def _status_for(result: ApplyResult) -> str:
+    if result.success:
+        return "applied"
+    if result.submit_clicked:
+        return "unconfirmed"  # clicked Submit, no confirmation: a human must check
+    if result.needs_answers:
+        return "needs_answers"
+    if result.login_required:
+        return "login_required"
+    if result.manual_required:
+        return "manual_required"
+    return "error"
+
+
+def _apply_queued(app, config, page, call_async, emit) -> None:
+    """Apply one approved application from the queue and record the outcome."""
+    raw = RawJob(
+        title=app.job_title, company=app.company, location=app.location or "",
+        salary=app.salary, description=app.description or "", apply_url=app.apply_url,
+        platform=app.platform, external_id=app.external_id, posted_at=None,
+    )
+    scored = ScoredJob(id=str(app.id), raw=raw, score=app.match_score,
+                       pass_filter=True, skip_reason=None)
+    resume_path = Path(app.resume_path) if app.resume_path else None
+    cover_letter_text = app.cover_letter_text or ""
+    platform = app.target_platform or detect_ats(app.apply_url) or app.platform
+    job = dict(job_title=raw.title, company=raw.company, platform=raw.platform)
+    # Answers given via /autoapply answer since the loop started count now.
+    try:
+        fresh = call_async(aa_db.load_config())
+        if fresh is not None:
+            config.profile.screening_answers = fresh.profile.screening_answers
+    except Exception as e:
+        logger.warning("Couldn't reload screening answers: %s", e)
+
+    emit("APPLYING", **job, message=f"Applying via {APPLY_VIA_LABELS.get(platform, platform)}...")
+    result = _apply_to_job(scored, resume_path, cover_letter_text, config, page, call_async,
+                           platform=platform)
+
+    if result.login_required:
+        domain = result.login_domain or "unknown"
+        emit("LOGIN_REQUIRED", **job, domain=domain,
+             portal_type=result.login_portal_type or "generic",
+             message=f"Login required at {domain}")
+        state.begin_login_gate(domain, result.login_portal_type or "generic", raw.apply_url)
+        decision = state.wait_for_login(timeout=LOGIN_WAIT_SECONDS)
+        if decision == "done":
+            result = _apply_to_job(scored, resume_path, cover_letter_text, config, page,
+                                   call_async, platform=platform)
+        elif decision != "stop":
+            result.error_message = (f"Login at {domain} not completed ({decision}) — sign in, "
+                                    f"then /autoapply retry {app.id}")
+
+    status = _status_for(result)
+    call_async(aa_db.finish_application(app.id, status, result.error_message))
+
+    if status == "applied":
+        state.increment_applied()
+        emit("APPLIED", **job, message=f"Applied to {raw.title} at {raw.company} (#{app.id})")
+        return
+    state.increment_errors()
+    shot = None
+    if status in ("unconfirmed", "error") or result.captcha_detected:
+        shot = _capture_failure_screenshot(page, call_async, raw.platform, raw.external_id)
+    if status == "unconfirmed":
+        emit("UNCONFIRMED", **job, screenshot=shot,
+             message=f"{result.error_message} (#{app.id}) — NOT retried automatically")
+    elif status == "needs_answers":
+        emit("NEEDS_ANSWERS", **job, application_id=app.id, questions=result.needs_answers,
+             message=f"#{app.id} needs answers: {'; '.join(result.needs_answers)}")
+    elif result.captcha_detected:
+        emit("CAPTCHA", **job, screenshot=shot, message=f"CAPTCHA at {raw.company} (#{app.id})")
+    elif status == "manual_required":
+        emit("MANUAL", **job, message=f"{result.error_message} (#{app.id}) — see /autoapply manual")
+    else:
+        emit("ERROR", **job, screenshot=shot,
+             message=f"{result.error_message or 'Application failed'} (#{app.id})")
+
+
+def _process_queue(config, page, call_async, emit) -> int:
+    """Apply every approved application the day's limit and schedule allow.
+    Returns how many were attempted."""
+    attempted = 0
+    limit_logged = False
+    while not state.stop_flag:
+        if call_async(aa_db.is_paused()):
+            break
+        _roll_day(config, call_async)
+        if not _in_window(config):
+            break
+        if state.applied_today >= config.bot.max_applications_per_day:
+            if call_async(aa_db.count_status("approved")) and not limit_logged:
+                logger.info("Daily limit (%d) reached — approved applications wait for tomorrow",
+                            config.bot.max_applications_per_day)
+            limit_logged = True
+            break
+        app = call_async(aa_db.claim_next_approved())
+        if app is None:
+            break
+        if attempted:
+            _interruptible_sleep(config.bot.delay_between_applications_seconds)
+            if state.stop_flag:
+                call_async(aa_db.finish_application(app.id, "approved", None))  # put it back
+                break
+        attempted += 1
+        try:
+            _apply_queued(app, config, page, call_async, emit)
+        except Exception as e:
+            logger.exception("Applying #%s crashed", app.id)
+            # It may have got as far as submitting — never silently re-queue.
+            call_async(aa_db.finish_application(
+                app.id, "unconfirmed", f"Crashed while applying ({e}) — check whether it was submitted"))
+            emit("ERROR", job_title=app.job_title, company=app.company, platform=app.platform,
+                 message=f"Crashed while applying (#{app.id}): {e}")
+    return attempted
+
+
+def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> str | None:
+    """Score, route, tailor and queue one search result. Never blocks on the
+    owner. Returns QUEUE_FULL when the pending-review cap is hit."""
+    state.increment_found()
+    job = dict(job_title=raw_job.title, company=raw_job.company, platform=raw_job.platform)
+    already = call_async(aa_db.exists(raw_job.external_id, raw_job.platform))
+    scored = score_job(raw_job, config, already_applied=already)
+    emit("FOUND", **job, message=f"Found: {raw_job.title} at {raw_job.company}")
+    if not scored.pass_filter:
+        emit("FILTERED", **job, message=f"Filtered: {scored.skip_reason}")
+        return None
+
+    reviewing = config.bot.apply_mode in ("review", "watch")
+    if reviewing and call_async(aa_db.count_status("pending_review")) >= config.bot.max_pending_reviews:
+        return QUEUE_FULL  # checked BEFORE routing: that costs a page visit
+
+    target_platform, target_url, manual_reason = _resolve_apply_target(page, scored)
+    if target_platform == INDEED_SIGNIN_NEEDED:
+        emit("NOTICE_ONCE", platform="indeed",
+             message="Indeed isn't signed in in the bot's browser, so jobs with 'Apply on "
+                     "company site' can't be routed and are left for a later cycle. Run "
+                     "scripts/autoapply_login.py indeed to fix this.")
+        return None
+    if target_platform not in APPLIERS:
+        _record_manual(call_async, scored, target_url, manual_reason)
+        emit("MANUAL", **job, message=f"Can't auto-apply ({manual_reason}) — recorded for "
+                                      f"manual application: {target_url}")
+        return None
+    raw_job.apply_url = target_url  # what _apply_to_job dispatches on
+    apply_via = APPLY_VIA_LABELS.get(target_platform, target_platform)
+
+    desc_path = _save_job_description(scored, profile_dir)
+    emit("GENERATING", **job, message="Generating tailored resume and cover letter...")
+    resume_path, cl_path, cover_letter_text, version_meta, used_base_resume = \
+        _generate_docs(scored, config, profile_dir)
+    if resume_path is None:
+        emit("ERROR", **job, message="No valid resume (tailoring rejected and no base "
+                                     "resume configured) — skipped, nothing sent")
+        return None
+
+    token = uuid.uuid4().hex[:12] if reviewing else None
+    app_id = _queue_application(
+        call_async, scored, status="pending_review" if reviewing else "approved",
+        target_platform=target_platform, apply_via=apply_via, resume_path=resume_path,
+        cl_path=cl_path, cover_letter_text=cover_letter_text, description_path=desc_path,
+        version_meta=version_meta, review_token=token,
+    )
+    if app_id is None:
+        return None
+    if reviewing:
+        emit("REVIEW", **job, review_token=token, application_id=app_id,
+             match_score=scored.score, cover_letter=cover_letter_text,
+             apply_url=raw_job.apply_url, resume_path=str(resume_path),
+             used_base_resume=used_base_resume, apply_via=apply_via,
+             message=f"Review: {raw_job.title} at {raw_job.company} (score {scored.score})")
+    return None
+
+
+def _idle_until_next_cycle(config, page, call_async, emit) -> None:
+    """Between search cycles: sleep, but wake to apply approvals as they
+    arrive (the bridge calls state.notify_work() on every Approve)."""
+    deadline = time.monotonic() + config.bot.search_interval_seconds
+    while not state.stop_flag:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        state.wait_for_work(min(IDLE_SLICE_SECONDS, remaining))
+        if state.stop_flag:
+            return
+        _wait_while_paused(call_async)
+        _process_queue(config, page, call_async, emit)
+
+
+def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR / "profile") -> None:
+    """Main bot loop — runs on a worker thread for the process's lifetime.
+    Call via `asyncio.to_thread(run_bot, asyncio.get_running_loop())` from
+    the FastAPI lifespan (see app/main.py).
+
+    Never blocks on a review (2026-09-28): each tailored job is queued in
+    Mongo as pending_review and the loop moves on; approved ones are applied
+    between search results and while idle (see _process_queue)."""
+    call_async = _call_async_factory(loop)
+    notified_once: set[str] = set()
+
+    def emit(event_type: str, **kwargs):
+        # NOTICE_ONCE: a NOTICE sent at most once per run (per message).
+        if event_type == "NOTICE_ONCE":
+            if kwargs.get("message") in notified_once:
+                return
+            notified_once.add(kwargs.get("message"))
+            event_type = "NOTICE"
+        # Every step goes to the server log too, not just Mongo/Telegram.
+        logger.info("[%s] %s", event_type, kwargs.get("message") or "")
+        try:
+            call_async(aa_db.save_feed_event(
+                event_type=event_type,
+                job_title=kwargs.get("job_title"),
+                company=kwargs.get("company"),
+                platform=kwargs.get("platform"),
+                message=kwargs.get("message"),
+            ))
+        except Exception as e:
+            logger.warning("Failed to save feed event: %s", e)
+        if event_type in NOTIFY_EVENTS:
+            _notify_telegram(call_async, event_type, kwargs)
+
+    try:
+        config = call_async(aa_db.load_config())
+    except Exception as e:
+        logger.error("autoapply: couldn't load config (%s) — bot loop not starting", e)
+        _notify_telegram(call_async, "ERROR", {"message": f"Bot loop didn't start: {e}"})
+        return
+    if config is None:
+        logger.error("autoapply: no AppConfig in Mongo — bot loop not starting")
+        return
+
+    browser = None
+    state.start()
+    state.reset_daily()
+    try:
+        interrupted = call_async(aa_db.recover_interrupted())
+        if interrupted:
+            emit("NOTICE", message=f"{interrupted} application(s) were interrupted mid-apply "
+                                   "last run and are marked 'unconfirmed' — check them by hand.")
+
+        browser = BrowserManager(config, profile_dir=profile_dir / "browser_profile")
+        page = browser.get_page()
+
+        enabled_searchers = [SEARCHERS[p]() for p in _searchable_platforms(config, browser.headless, emit)]
+        if not enabled_searchers:
+            logger.warning("No enabled search platforms configured")
+            return
+
+        while not state.stop_flag:
+            _wait_while_paused(call_async)
+            if state.stop_flag:
+                break
+            _roll_day(config, call_async)
+            if not _in_window(config):
+                _wait_until_active(config, call_async)
+                continue
+
+            call_async(aa_db.write_heartbeat(status="running", applications_today=state.applied_today))
+            _process_queue(config, page, call_async, emit)
+
+            for searcher in enabled_searchers:
+                if state.stop_flag:
+                    break
+                try:
+                    for raw_job in searcher.search(config.search_criteria, page=page):
+                        if state.stop_flag:
+                            break
+                        _wait_while_paused(call_async)
+                        if state.stop_flag or not _in_window(config):
+                            break
+                        outcome = _handle_found_job(raw_job, config, page, call_async, emit, profile_dir)
+                        _process_queue(config, page, call_async, emit)
+                        if outcome == QUEUE_FULL:
+                            emit("NOTICE_ONCE", message=(
+                                f"{config.bot.max_pending_reviews} reviews are waiting in "
+                                "Telegram — not tailoring more until you answer some "
+                                "(/autoapply pending lists them)."))
+                            break
+                except Exception as e:
+                    logger.error("Search/apply cycle error: %s", e)
+                    state.increment_errors()
+                    emit("ERROR", message=f"Search cycle error: {e}")
+
+            if state.stop_flag:
+                break
+            logger.info("Search cycle complete. Next in %ds (approvals are applied meanwhile).",
+                        config.bot.search_interval_seconds)
+            call_async(aa_db.write_heartbeat(
+                status="idle", applications_today=state.applied_today,
+                jobs_found=state.jobs_found_today, errors=state.errors_today,
+            ))
+            _idle_until_next_cycle(config, page, call_async, emit)
+
+    except Exception as exc:
+        logger.exception("Bot crashed")
+        state.increment_errors()
+        emit("ERROR", message=f"Bot crashed: {exc}")
+    finally:
+        if browser:
+            browser.close()
+        state.stop()
+        try:
+            call_async(aa_db.write_heartbeat(status="stopped", applications_today=state.applied_today))
+        except Exception:
+            pass
+        logger.info("Bot loop exited")

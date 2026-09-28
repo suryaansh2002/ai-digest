@@ -439,6 +439,818 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **2026-09-17**: third product added — the GitHub PR auto-approver (`gh_approver/`, `/gh`),
   built from PROJECT_OUTLINE.md. No database, no scheduler, owner-only via `GH_API_KEY`.
 
+## AutoApply merge — Phase 2 (data layer) built 2026-09-25, rest not yet built
+`autoapply/` now exists in this repo with a complete Mongo port of the forked
+AutoApply's 1,537-line `db/database.py` (SQLite) — all ~50 methods, same names/
+signatures (now `async`), same field names, so the not-yet-ported `routes/`/`core/`
+code should need `await` added and little else. Own Mongo *database*
+(`autoapply`/`autoapply_dev`, matching the `app_env`-split convention `app/config.py`
+already uses), same Atlas cluster as the digest (`autoapply/config.py`'s
+`effective_mongo_url` defaults to the digest's `MONGO_URL`; only set
+`AUTOAPPLY_MONGO_URL` to point it elsewhere).
+
+- **`autoapply/db.py`** — all applications/resume_versions/knowledge_base/roles/
+  kb_usage_log/custom_templates/portal_credentials/resume_presets/uploaded_documents
+  CRUD + analytics (funnel, score histogram, week-over-week, response times),
+  translated from hand-written SQL to Mongo aggregation pipelines. Integer ids
+  preserved via a `counters` collection (classic Mongo auto-increment pattern) —
+  deliberate, so `Application.id: int` and every dict consumer downstream needs no
+  change. Also holds `load_config`/`save_config` (replaces `~/.autoapply/config.json`,
+  single doc in the `config` collection, `_id="app_config"`) and
+  `write_heartbeat`/`get_heartbeat` (the `watchdog_heartbeat` collection Phase 5's
+  watchdog will read/write — plumbing only, nothing calls these yet).
+- **`autoapply/config.py`** — `AppConfig` and friends (`UserProfile`, `BotConfig`,
+  etc.) copied over field-for-field from the original, keyring/local-file logic
+  dropped. `Settings` (env-only, `AUTOAPPLY_`-prefixed) holds the Mongo db name
+  and `encryption_key`.
+- **`autoapply/crypto.py`** — Fernet, keyed by `AUTOAPPLY_ENCRYPTION_KEY` (not set
+  anywhere yet — **must be generated and set as a Render env var before any real
+  config/session data is written**, or every encrypted read/write raises
+  `EncryptionNotConfigured`). Encrypts `AppConfig.llm.api_key` at rest; also backs
+  the browser-profile blob below. Losing this key makes both unrecoverable.
+- **`autoapply/session_store.py`** — implements the Phase-1 decision on browser
+  session persistence: tar the whole Playwright `user_data_dir` (not just
+  cookies — see the merge-strategy section above), Fernet-encrypt it, store as
+  one GridFS file (`browser_sessions` bucket), replacing the previous save each
+  time. Same approach, unencrypted, for generated resume/cover-letter PDFs
+  (`resume_pdfs` bucket) per the owner's call to keep PDFs in Mongo rather than
+  add R2/S3. **GridFS itself is untested against real Mongo** — mongomock-motor
+  (used for every other autoapply test) doesn't implement GridFS, so only the
+  pure tar/encrypt/decrypt round trip is unit-tested
+  (`tests/test_autoapply_session_store.py`); confirm the actual upload/download
+  path against Atlas during Phase 6's deploy check.
+- **Tests**: `tests/test_autoapply_db.py` (17 cases — CRUD, dedup/unique-index
+  parity, analytics, the config encrypt/decrypt round trip) run against
+  `mongomock-motor`, added to `requirements-dev.txt`. All 81 repo tests pass.
+  `cryptography` and `playwright` were added to `requirements.txt` (Playwright's
+  Chromium browser itself still needs installing at Docker build time — Phase 6).
+- **Phase 3 (Groq) done 2026-09-25**: `autoapply/ai_engine.py` ported from the
+  original (unchanged apart from adding Groq), with `requests>=2.31` added to
+  `requirements.txt`. **Deliberately synchronous** (`requests`, not `httpx`) —
+  this runs inside the Playwright bot loop's background thread (Phase 1's
+  decision), not on the FastAPI event loop, so blocking calls here are fine
+  and correct; wrap in `run_in_threadpool` if a route ever calls it directly.
+  Groq is OpenAI-compatible (same `_call_openai_compatible` path as
+  openai/deepseek) — default model `openai/gpt-oss-120b` (matches what's
+  already proven live elsewhere in this repo; Groq silently decommissioned
+  `llama-3.3-70b-versatile` before, see the digest's own Groq section above),
+  overridable via `LLMConfig.model` since model choice was explicitly left
+  open in the plan. 11 unit tests (`tests/test_autoapply_ai_engine.py`, all
+  HTTP mocked) cover every provider's request shape, retry/backoff, and
+  auth-error-doesn't-retry behavior. **Live quality check performed** against
+  a sample senior-backend-engineer JD using the digest's real `GROQ_API_KEY`:
+  both the generated resume and cover letter stayed grounded in the supplied
+  experience bullets (no invented companies/metrics), matched the requested
+  Markdown structure, and read as genuinely tailored to the JD rather than
+  generic — good enough to build on. Not re-run against a wider variety of
+  JDs/roles; do that before flipping `apply_mode` away from `review`.
+- **Phase 4 (partial) done 2026-09-25**: `autoapply/` is now mounted at
+  `/autoapply` in `app/main.py`, exactly like `todo_app`/`gh_app` — same
+  pattern (no lifespan of its own; `autoapply_db.connect()`/`.close()` added to
+  `_start_sibling_bots`/`_stop_sibling_bots`, wrapped in the same
+  never-crash-startup `try/except` as the to-do bot). It has no Telegram
+  webhook of its own.
+  - **Auth** (`autoapply/deps.py`): every `/autoapply/api/*` route requires
+    `Authorization: Bearer <AUTOAPPLY_API_KEY>`, **fails CLOSED when unset**
+    (503) — deliberately stricter than the digest's own `API_KEY` (which fails
+    open for `POST /run`), because this can trigger real job applications.
+    `AUTOAPPLY_API_KEY` is **not set anywhere yet** — generate one
+    (`openssl rand -hex 32`) before this is exposed on the public Render URL.
+    `/autoapply/api/health` is the one unauthenticated route (parity with the
+    original's exemption) — separate from, and not a replacement for, this
+    service's own top-level `/health` that UptimeRobot actually points at.
+  - **Routers mounted so far**: `analytics.py`, `applications.py` — ported
+    from the Flask blueprints of the same name. Both were pure `db.py` reads,
+    so no core/bot dependency was needed. File-serving endpoints
+    (resume PDF, job description HTML) now read GridFS via
+    `session_store.load_blob(bucket, key)` instead of `send_file` off local
+    disk — `resume_pdfs` and `job_descriptions` are separate GridFS buckets,
+    both keyed by the same path strings the SQLite schema already stored.
+  - **Telegram commands** (`app/bot/telegram.py`): added `/autoapply
+    [status|pause|resume]`, owner-only (rides the same gate as `/ask` etc.),
+    routed through THIS bot — no second token. `status` reports the pause
+    flag, `get_analytics_summary()`, and the watchdog heartbeat (says "hasn't
+    run yet" until Phase 5 exists). `pause`/`resume` write a `bot_pause` flag
+    in the `config` collection (`autoapply.db.is_paused`/`set_paused`) —
+    **Phase 5's bot loop must check this before every apply**; nothing
+    enforces it yet since there is no bot loop.
+  - **Tests**: `tests/test_autoapply_routes.py` (auth enforcement, fail-closed
+    on missing key, applications/analytics round trip — async throughout,
+    `httpx.AsyncClient`+`ASGITransport` rather than the sync `TestClient`, to
+    share one event loop with the async DB seeding under
+    `pytest-asyncio`'s `auto` mode) and
+    `tests/test_autoapply_telegram_command.py` (status/pause/resume, DB-down
+    graceful failure). Also: `AUTOAPPLY_ENCRYPTION_KEY`/`AUTOAPPLY_API_KEY`
+    moved into `tests/conftest.py` — `autoapply.config.settings` is an
+    `lru_cache`'d singleton built on first import of `autoapply.db`/`.config`,
+    which can happen from a different test file than the one that needs the
+    var, depending on collection order; setting it per-file only worked by
+    accident (that bug surfaced immediately when running the whole suite
+    rather than one new file at a time — worth remembering for any future
+    autoapply env var used in tests). 106 repo tests pass.
+- **Not done yet**: `bot.py`, `config.py`, `knowledge_base.py`, `lifecycle.py`,
+  `login.py`, `portal_auth.py`, `profile.py`, `resumes.py` blueprints, the real
+  persistent bot loop (pause/resume enforcement, retries, review gate), and
+  the 6 ATS applier modules + `resume_assembler`/`resume_renderer`/
+  `document_parser`/`latex_compiler`/`portal_auth`/`ats_scorer`. The watchdog
+  (Phase 5 proper) is also still pending. `ai_engine.generate_documents()`
+  will ImportError until `resume_renderer` exists.
+
+## Local-only run (2026-09-25) — search preview, no deploy, no applying
+The owner wants to run and monitor this locally first, not deploy to Render
+yet. Built for that specifically, ahead of the rest of Phase 4b/5:
+
+- **`autoapply/filter.py`** — ported `score_job`/`detect_ats`/`ScoredJob` from
+  the original's `core/filter.py`. One adaptation: `score_job` used to take a
+  live `db.Database` and call `db.exists()` itself (sync SQLite); ours is
+  async, so it now takes a precomputed `already_applied: bool` instead —
+  callers check dedup themselves first.
+- **`autoapply/browser.py`** — `BrowserManager`, ported unchanged except the
+  default profile dir: repo-local `.autoapply_local/browser_profile/`
+  (gitignored) instead of `~/.autoapply/browser_profile/`. This is a
+  deliberate LOCAL-ONLY simplification — GridFS tar/encrypt (session_store.py)
+  is what Phase 6 will actually need for Render's ephemeral disk; local runs
+  don't have that problem, so they just keep reusing one local directory like
+  the original tool did.
+- **`autoapply/search/{base,indeed,linkedin}.py`** — ported unchanged (import
+  paths only). LinkedIn degrades gracefully without a login (detects the
+  authwall, logs a warning, yields nothing) rather than erroring.
+- **`scripts/seed_autoapply_profile.py`** — one-time (re-runnable) seed of
+  `AppConfig` into Mongo: profile transcribed from
+  `~/Downloads/SuryaanshRathinam_Resume.pdf` on 2026-09-25 (LinkedIn/portfolio/
+  GitHub URLs were hyperlink labels in the PDF text extraction, not literal
+  URLs — left blank, fill in manually if wanted), search criteria (AI/ML +
+  backend/full-stack titles, Singapore + Remote, no salary floor) from the
+  owner directly, `enabled_platforms=["indeed"]` (no LinkedIn login yet),
+  `apply_mode="watch"`, `llm.api_key` reusing the digest's own `GROQ_API_KEY`.
+  Re-run it whenever the profile/criteria change — it overwrites the whole
+  config doc each time.
+- **`scripts/run_autoapply_search_preview.py`** — search-only, no login, no
+  applying: one pass over the configured platforms, scores every job found,
+  prints results live, logs each as a `feed_event`, writes a heartbeat.
+  **Concurrency model, reused as-is by the real Phase 5 loop**: naively
+  alternating `asyncio.run()` calls with sync Playwright code breaks the
+  SECOND Mongo call with `RuntimeError: Event loop is closed` (motor's client
+  binds to the loop it was created on) — the actual fix is one long-lived
+  event loop for the whole process, with Playwright's sync API in a worker
+  thread (`asyncio.to_thread`) that calls back into Mongo via
+  `asyncio.run_coroutine_threadsafe(coro, loop).result()`. Don't reach for
+  the "just call asyncio.run() each time" shortcut again — it looks like it
+  should work (no loop is running when Playwright's sync calls happen) but
+  Motor's client-to-loop binding breaks it anyway.
+- **Verified against real Indeed, 2026-09-25**: found 25 real listings,
+  scored/filtered correctly, feed events + heartbeat confirmed round-tripping
+  through the real Atlas dev DB, `/autoapply status` reflects it correctly.
+- **Scoring quirk surfaced by this run, flagging back rather than silently
+  "fixing"**: `score_job`'s salary component awards full points (20/20)
+  whenever `salary_min` is unset, REGARDLESS of location — so with no salary
+  floor set, a Palo Alto/US-onsite listing scores the same 55 as anything
+  else matching the title, location match contributing 0 either way. Several
+  US on-site roles passed the `min_match_score=50` filter in the test run
+  despite the search criteria being Singapore+Remote. This is faithfully
+  ported original behavior, not a porting bug — but it means location isn't
+  actually a hard filter today, only a soft scoring input. Worth deciding
+  before trusting the score for anything beyond a rough preview: either set
+  `remote_only=true`, add a location keyword to `keywords_include`, or treat
+  a bad location as a hard disqualifier the way blacklisted companies/excluded
+  keywords already are.
+- **Secrets generated and added to `.env`/`.env.example`, 2026-09-25**:
+  `AUTOAPPLY_ENCRYPTION_KEY`, `AUTOAPPLY_API_KEY` — local-only values, **not**
+  set on Render; regenerate before any real deploy (Phase 6).
+- **Chromium installed locally** via `python -m playwright install chromium`
+  (added `playwright>=1.40` to `requirements.txt` back in Phase 3/4; the
+  browser binary itself is a separate, machine-local install step, same as
+  Phase 6's Dockerfile note already flagged).
+
+## Full apply flow (Phase 4b) — built 2026-09-26, NOT yet run against a real form
+Owner asked to go from "search preview only" to the real end-to-end flow
+(generate -> apply -> submit, review-gated) across LinkedIn/Indeed/Greenhouse/
+Lever/Ashby. Scoped down deliberately from the original tool — see the two
+calls below — and built, unit-tested (all mocked Playwright), and wired into
+the running service, but **never run against a real ATS form**: that first
+real run has to be owner-initiated (`/autoapply start`, review-gated in
+Telegram), not something done autonomously. 145 repo tests pass.
+
+- **Two scope cuts, both explicit owner calls, both save real time**:
+  1. **No KB/resume-reuse system** (~2,200 lines in the original: knowledge
+     base, ATS scorer, JD classifier/analyzer, document parser, LaTeX
+     compiler) — every resume/cover letter is generated directly via Groq
+     (`ai_engine.py`, already built in Phase 3). Revisit only if latency/cost
+     at real volume ever makes the 0-API-call reuse path worth it.
+  2. **Workday excluded from `APPLIERS`** — its own account-creation flow is
+     the largest (431 lines) and most fragile applier. Dispatch to it
+     produces a clear `manual_required` result ("Workday not built yet"),
+     not a crash — add it the same way as the other 5 once they've proven
+     out for real.
+- **New modules, all ported ~unchanged (import paths only) apart from what's
+  noted**: `resume_renderer.py` (reportlab, no LaTeX toolchain — added to
+  requirements.txt), `state.py` (`BotState`, pure threading — a
+  **module-level singleton `bot_state`**, since the Telegram callback handler
+  and the bot loop thread must share the exact same instance),
+  `apply/{base,linkedin,indeed,greenhouse,lever,ashby}.py`, `portal_auth.py`
+  (adapted — see below), `filter.py` (adapted — see Phase 2's search-preview
+  section above, unchanged since).
+- **`portal_auth.py`'s real adaptation**: no OS keyring (there isn't one on a
+  server) — credentials are Fernet-encrypted and stored via `autoapply.db`.
+  Its methods are sync (called from the bot loop's worker thread) but need
+  async Mongo, so `PortalAuthManager` takes a `call_async` callable — the
+  same `run_coroutine_threadsafe` bridge as everywhere else in this cluster —
+  instead of a sync `Database` handle.
+- **`autoapply/bot_loop.py` is the real, persistent version** of the search
+  preview script — same concurrency pattern (one long-lived event loop, one
+  worker thread running Playwright's sync API via `asyncio.to_thread`,
+  `call_async` bridging Mongo calls back onto the main loop), but now also
+  applies. Key adaptations from the original `bot/bot.py`:
+  - No SocketIO — events are logged, written as `feed_events`, and — only for
+    events that need a decision or are worth interrupting the owner for
+    (`REVIEW`, `LOGIN_REQUIRED`, `APPLIED`, `ERROR`, `CAPTCHA` —
+    `NOTIFY_EVENTS`) — sent as a Telegram message through the existing bot
+    (`app/bot/telegram.send`). `FOUND`/`FILTERED`/`GENERATING`/`APPLYING`
+    would be constant noise at real volume, so those stay feed-events-only.
+  - **Review and login gates now have a real Telegram UI**: inline buttons
+    (`aa_review:approve|skip|stop`, `aa_login:done|skip`) unblock
+    `autoapply.state.bot_state`'s `threading.Event`s from
+    `app/bot/telegram.py`'s callback handler — **owner-only**, unlike the
+    digest's deep-read buttons which extra recipients can also tap.
+  - **Not auto-started at process boot.** Even "review" mode means real
+    applications go out once each is approved, so starting/stopping the loop
+    thread is its own explicit action: `/autoapply start` / `/autoapply stop`
+    (new — separate from `/autoapply pause`/`resume`, which flip a Mongo flag
+    the loop polls once per cycle regardless of whether it's running).
+    `app/main.py`'s `_stop_sibling_bots` calls `stop_loop()` before closing
+    autoapply's Mongo connection, so a Render/process restart shuts it down
+    cleanly rather than leaving a thread writing to a closed client.
+  - Resumes/cover letters/job-description HTML are written to
+    **local files** under `.autoapply_local/profile/` (gitignored) — Playwright's
+    `set_input_files` needs a real filesystem path, not bytes, so this can't
+    be GridFS-only. `application.resume_path` in Mongo is currently a local
+    absolute path, NOT a GridFS key — inconsistent with
+    `routes/applications.py`'s GridFS-based resume-serving route (which will
+    just 404 on these for now). Reconcile in Phase 6: either write to both
+    local disk AND GridFS, or make the applier read from GridFS into a temp
+    file just before upload.
+  - **No day/hour scheduler** (`core/scheduler.py`'s `BotScheduler` isn't
+    ported) — the loop runs continuously once started, and
+    `applied_today`/`jobs_found_today` do NOT auto-reset at midnight. Fine
+    for a short test run; build this before trusting
+    `max_applications_per_day` over a multi-day unattended run.
+- **Seed config updated** (`scripts/seed_autoapply_profile.py`) for this
+  phase: `apply_mode="review"`, `enabled_platforms=["indeed","linkedin"]`
+  (Greenhouse/Lever/Ashby aren't separate search sources — they're picked
+  automatically via `detect_ats()` whenever a search result's `apply_url`
+  redirects to one of them), `max_applications_per_day=3`,
+  `delay_between_applications_seconds=60` — deliberately conservative until
+  a real run has actually proven the applier selectors still match each
+  platform's current DOM (the single biggest unverified risk here: these
+  selectors were written against whatever LinkedIn/Indeed/Greenhouse/Lever/
+  Ashby looked like when the original tool was built, and ATS platforms
+  redesign their forms without notice).
+- **Tests**: 39 new (`test_autoapply_portal_auth.py`,
+  `test_autoapply_appliers.py` — adapted from the original's own
+  `tests/test_appliers_ats.py` MagicMock-page pattern, covering Greenhouse/
+  Lever/Ashby/LinkedIn/Indeed — `test_autoapply_bot_loop.py`, plus 3 more in
+  `test_autoapply_telegram_command.py` for start/stop). One real bug caught
+  by this test suite, not a porting mistake but a genuine footgun worth
+  remembering: **calling a thread's blocking `.join()` directly from inside
+  an `async def` test/handler deadlocks** when that thread's own work depends
+  on `run_coroutine_threadsafe` against the SAME event loop the blocking
+  `.join()` call is starving — always `await asyncio.to_thread(t.join, ...)`
+  instead. Nothing in the shipped code does the unsafe version (`stop_loop`
+  correctly `await`s the task), but it's exactly the kind of mistake this
+  bridge pattern invites, so calling it out here for whoever adds the
+  scheduler or any other piece that joins a thread.
+- **Not run against a real form yet** — deliberately. Unit tests prove the
+  per-platform form-filling *logic* against mocked pages; they cannot prove
+  today's real Greenhouse/Lever/Ashby/LinkedIn/Indeed DOM still matches the
+  selectors. The first real run has to be owner-driven: `/autoapply start`,
+  watch for the Telegram review prompt, approve one, watch what actually
+  happens in the browser (or check `feed_events`/logs for exactly which
+  selector step failed if the applier returns `manual_required`/`error`).
+
+## Optimizations — 1/2/3 built 2026-09-26, rest still flagged
+166 repo tests pass (21 new for this batch: 12 filter, 5 send_photo, 4 more
+bot_loop). None of these three have been exercised against a real ATS page
+yet, same caveat as the rest of Phase 4b — mocked-page tests only.
+
+1. **Screenshot-on-failure — built.** `autoapply/bot_loop.py`'s
+   `_capture_failure_screenshot(page, call_async, platform, external_id)`
+   runs on any non-success `ApplyResult` (both the `CAPTCHA` and generic
+   `ERROR` branches), stores the PNG via `session_store.save_blob` (bucket
+   `apply_screenshots`, key `{platform}_{external_id}_{unix_ts}.png`), and
+   returns the bytes so `_notify_telegram` can attach them directly to the
+   Telegram message instead of just a text description. New
+   `app/bot/telegram.send_photo()` (multipart `sendPhoto`, caption truncated
+   to Telegram's ~1024-char photo-caption limit — much shorter than a text
+   message's 4096). Best-effort throughout: a screenshot failure (page
+   crashed, GridFS write failed) never fails the apply-processing flow
+   itself, just logs and moves on.
+2. **Salary/location scoring quirk — fixed.** `autoapply/filter.py`'s
+   `score_job` now treats a zero-relevance location as a hard disqualifier
+   (score 0, `pass_filter=False`, `skip_reason="Location mismatch: ..."`),
+   the same tier as blacklisted companies/excluded keywords — not just a
+   missed 20 points that salary's "no minimum set = full credit" could still
+   paper over. One carve-out: an empty `search_criteria.locations` with
+   `remote_only=False` means no location preference was expressed at all, so
+   nothing is gated on it (rather than disqualifying everything). Same-country
+   partial matches (the original's 10-point heuristic) still count as
+   "matched", only a TOTAL location mismatch disqualifies.
+3. **Indeed -> external-ATS redirect retry — fixed.** `_apply_to_job`
+   refactored into `_check_login_wall` (login-wall detection against the
+   page's CURRENT url, not just the original apply_url) + `_run_applier`
+   (platform -> applier dispatch, unchanged behavior/messages). When
+   `IndeedApplier` reports `manual_required` with "...external ATS..." in the
+   message, `_apply_to_job` now re-runs `detect_ats()` against wherever the
+   page actually ended up and retries ONCE with the matching applier —
+   re-checking for a login wall on that new domain too, since the hand-off
+   can land somewhere with its own auth requirements. A plain "apply button
+   not found" (no redirect involved) does NOT trigger a retry — only the
+   specific external-ATS hand-off does.
+
+## Correction: AutoApply's Telegram integration moved to the TO-DO bot (2026-09-26)
+The owner caught this: Phase 4/4b wired `/autoapply` and all its
+notifications through the **digest bot** (`@News_Updates_2002_Bot`,
+`app/bot/telegram.py`) — wrong bot. It now goes through the **to-do bot**
+(`@to_do_2002_bot`, `TODO_TELEGRAM_BOT_TOKEN`) instead. 167 repo tests pass
+(16 replacing the 15 removed from the old wiring).
+
+- **`todo_bot/autoapply_bridge.py`** (new) — `handle_command(chat_id, user_id,
+  arg)` and `handle_callback(user_id, data) -> bool`, wired into
+  `todo_bot/main.py`'s `_handle_command`/`_handle_callback`. All the
+  status/start/stop/pause/resume logic that used to live in
+  `app/bot/telegram._handle_autoapply_command` moved here verbatim; the
+  `aa_review:*`/`aa_login:*` callback handling moved from
+  `app/bot/telegram._handle_autoapply_callback` the same way.
+- **Owner gating is now load-bearing, not just tidy.** The digest bot is
+  single-owner by design (`TELEGRAM_CHAT_ID`); the to-do bot is
+  **deliberately open to anyone who finds it** (see its own CLAUDE.md
+  section above — no allowlist, multi-user by design). Every autoapply entry
+  point in `autoapply_bridge.py` now checks `settings.is_owner(user_id)`
+  first (same pattern as the to-do bot's own `/users` command) — get this
+  wrong and a stranger who finds the to-do bot could pause/resume/approve
+  real job applications. `TODO_OWNER_USER_ID` **must** be set for `/autoapply`
+  to do anything at all; unset (0), `is_owner()` is False for everyone and it
+  fails closed as "Unknown command", not open. Deliberately NOT added to
+  `set_my_commands()`'s visible command list, matching how `/users` already
+  stays unlisted.
+  - Reused the leftover `TODO_ALLOWED_USER_IDS` value (`8627097278`) for
+    `TODO_OWNER_USER_ID` in `.env` — that was the sole pre-multi-user id, so
+    almost certainly the owner's own, but **not independently verified**
+    (Telegram's `getUpdates` can't be polled while a webhook is registered,
+    which is how this would normally be double-checked). Confirm before
+    relying on it.
+- **`todo_bot/telegram.py` gained `send_photo(chat_id, photo_bytes, caption)`**
+  — same shape as the (now-removed) digest-bot version, adapted to this
+  module's `_post`-based style. Unlike the digest bot's `send`/`send_photo`,
+  `chat_id` is a required argument here (no single-owner default to fall
+  back to, since this bot has no fixed "the" chat) — `autoapply/bot_loop.py`'s
+  `_notify_telegram` now explicitly passes `settings.owner_user_id` (valid as
+  a chat_id because a private chat's `chat_id` equals the user's own
+  `user_id` in Telegram) and returns early with a logged warning if that's
+  unset, rather than notifying nobody silently.
+- **`app/bot/telegram.py`** had every autoapply trace removed: `send_photo`,
+  `_handle_autoapply_command`, `_handle_autoapply_callback`, the
+  `/autoapply` HELP_TEXT line and `PUBLIC_COMMANDS` entry, and the
+  `aa_review:`/`aa_login:` callback routing. `app/main.py`'s mount comment
+  updated to point at the to-do bot instead.
+- **Testing to actually message the bot from Telegram, not deploy** (owner
+  asked): both bots use **webhooks**, not long-polling — Telegram's servers
+  can't reach `localhost`. Options given: (a) a tunnel (ngrok/Cloudflare
+  Tunnel) + temporarily repoint the to-do bot's webhook at it (there's
+  already `scripts/set_webhooks.py` for pointing webhooks, just needs a
+  tunnel URL instead of the Render one), or (b) keep driving the same code
+  paths directly via scripts/tests, which is real but isn't "type into
+  Telegram and watch it respond." Not yet set up either way as of this note.
+
+## First real Telegram test run (2026-09-26) — what actually happened
+Tested via ngrok (`https://<random>.ngrok-free.app` tunneling to local
+`uvicorn`, to-do bot's webhook temporarily repointed there and back
+afterward — see "Correction" section above for why the to-do bot, not the
+digest bot). 176 repo tests pass. Real findings, not hypothetical ones:
+
+- **Company blacklist caught nothing, because it was empty — and the bot
+  found a listing at the owner's OWN current employer (ST Engineering) on
+  LinkedIn.** `company_blacklist` existed and worked correctly the moment it
+  was populated (verified: `score_job` returns `score=0,
+  pass_filter=False, skip_reason="Blacklisted company: ST Engineering"` for
+  that exact listing) — the gap was that the seeded config shipped with an
+  **empty** blacklist by default. Added `"ST Engineering"` to it live via a
+  one-off script (not through the seed script's own re-run, to avoid
+  clobbering other by-then-live config).
+  - **Real operational gotcha this surfaced**: `bot_loop.run_bot()` loads
+    `AppConfig` ONCE at loop start and holds it for the loop's entire
+    lifetime — a live Mongo config edit (like this blacklist add) does
+    **NOT** affect an already-running loop. Had to stop the running loop
+    (see below) before the fix actually took effect. If a live-reload
+    matters later (e.g. so blacklist edits apply without a restart), that's
+    a real gap to build, not just a one-off inconvenience.
+  - Stopped the actual live loop from a separate one-off script (not
+    Telegram) by POSTing a synthetic Telegram update (`{"message": {"text":
+    "/autoapply stop", "from": {"id": <owner>}, "chat": {"id": <owner>}}}`,
+    with the correct `X-Telegram-Bot-Api-Secret-Token` header) directly at
+    the running process's own `/todo/telegram/webhook` — the only way to
+    reach that process's actual in-memory `bot_state`/`_task` from outside,
+    since a fresh script process has its own separate, disconnected
+    `autoapply.state.bot_state` singleton.
+- **LinkedIn login persists correctly, confirmed by inspecting the actual
+  cookie DB** (`.autoapply_local/profile/browser_profile/Default/Cookies`,
+  a real SQLite file): `li_at` (LinkedIn's session auth cookie) present
+  under `.www.linkedin.com` after a manual login in `watch` mode. Playwright
+  persistent contexts do exactly what they're supposed to — no further work
+  needed for LinkedIn re-login across runs, headless or not, as long as
+  `.autoapply_local/profile/browser_profile/` isn't wiped.
+- **Indeed's Cloudflare check escalated from a solvable challenge to a hard
+  IP block over the course of testing.** Sequence: first real run showed
+  Cloudflare's "Additional Verification Required" (a JS challenge) on every
+  Indeed search — the code logged this identically to a legitimate
+  zero-result search, which is actively misleading. Investigated and fixed
+  two real contributing causes:
+  1. **No pacing between searches at all** — the original code fired all
+     10 title/location combos back to back, ~2 seconds apart, a burst
+     pattern no human browsing looks like. Fixed: randomized 8-20s gap
+     between combos in both `search/indeed.py` and `search/linkedin.py`.
+  2. **Default Playwright automation fingerprint** — `navigator.webdriver`
+     reported `True` and other tells were present despite the existing
+     `--disable-blink-features=AutomationControlled` launch arg. Fixed:
+     `playwright-stealth` (`Stealth().apply_stealth_sync(context)` in
+     `browser.py`, applied to the whole context so it covers every page).
+     Verified: `navigator.webdriver` now reports `False`.
+  3. Also added `autoapply/search/base.py`'s `is_bot_challenge(page)` +
+     `BotChallengeDetected` — checks page title/body/DOM for Cloudflare-style
+     interstitial markers, so a block is logged and the rest of that
+     cycle's combos are skipped (no point hammering the same wall 9 more
+     times), instead of silently reading as "0 results" every time.
+  - **The fingerprint fix is real and verified, but it did not undo the
+    block** — re-testing after the fix showed Indeed had escalated to an
+    outright "Request Blocked" page naming the owner's actual public IP,
+    a harder, IP-level Cloudflare block, not a JS challenge. A fingerprint
+    fix cannot undo an IP-level block; only time or a different IP can.
+    This is exactly the plan's own "IP reputation — accepted risk, not a
+    solved problem... revisit if a pattern emerges" item, now actually hit,
+    on the owner's home IP rather than a datacenter one.
+  - **Decision, owner's call**: Indeed removed from `enabled_platforms`
+    (both live Mongo config and `scripts/seed_autoapply_profile.py`'s
+    default) rather than pursuing a fix — LinkedIn (working, logged in) plus
+    Greenhouse/Lever/Ashby (no bot-detection friction seen at all — normal
+    public application forms) cover realistic job discovery without it.
+    Re-add only once the block has plausibly expired, and don't immediately
+    re-run a tight test loop against it again.
+  - **A CAPTCHA-bypass/solving service (2Captcha, CapSolver, etc.) was
+    explicitly considered and declined** — the owner asked directly. Judged
+    to cross a real line: that's a paid service whose specific purpose is
+    defeating a site's anti-bot control, categorically different from
+    "search slower and look more human," which is what actually got built.
+    Not wired in. A residential proxy remains a legitimate, real option if
+    Indeed coverage specifically becomes worth its recurring cost — flagged,
+    not built, pending an explicit decision if it comes up again.
+- **Local test workflow that worked, for next time**: `uvicorn app.main:app
+  --port 8000` in the background, `ngrok http 8000`, read the public URL
+  from `http://127.0.0.1:4040/api/tunnels`, then a direct `POST
+  .../bot<TODO_TELEGRAM_BOT_TOKEN>/setWebhook` with
+  `url=<ngrok>/todo/telegram/webhook` and the real `secret_token` — NOT
+  `scripts/set_webhooks.py` as-is, since that script repoints BOTH bots
+  (digest + to-do) to the same base URL, which would have knocked the LIVE
+  production digest bot's webhook over to a local tunnel too. Remember to
+  point the to-do bot's webhook back at Render (saved beforehand via
+  `getWebhookInfo`) once done testing locally.
+
+## LinkedIn actually fixed (2026-09-26) — real root causes, not guesses
+Continuing the same session: LinkedIn kept returning "no job cards found" for
+every search even after a confirmed-fresh login, which turned into a real,
+multi-layered investigation (owner explicitly asked to keep digging rather
+than accept watch-mode-only). 186 repo tests pass. Two separate, now-fixed
+root causes, plus a full search rewrite:
+
+1. **System Chrome broke session recognition specifically in headless
+   mode.** `browser.py` used the system-installed Google Chrome
+   (`_find_system_chrome()`) unconditionally. Live, isolated tests showed:
+   headed + system Chrome → LinkedIn recognized the session (real content);
+   headless + system Chrome → sign-up wall, EVEN with a valid, fresh `li_at`
+   cookie; headless + Playwright's own bundled Chromium → session recognized
+   correctly. **Fixed**: system Chrome now used only for headed (`watch`
+   mode) launches; headless (`review` mode) always uses Playwright's bundled
+   Chromium, which Playwright's own team tunes for headless/headed parity —
+   a real consumer Chrome install has no such guarantee. Covered by
+   `tests/test_autoapply_browser.py` (Playwright itself mocked; these check
+   BrowserManager's own launch-argument decision, not live browser behavior
+   — that part was verified live, once, deliberately, not repeatedly).
+2. **The authenticated app's search UI changed structurally, not just
+   cosmetically.** `/jobs/search/?keywords=...` now redirects to a
+   single-job "AI job search" experience (`infoNotice=ai-job-search`) with
+   exactly one result and zero of the old selectors' class names — LinkedIn
+   has moved to hashed/auto-generated CSS classes (`_263bbd74`, etc.)
+   throughout, so no updated class-name selector would have been stable
+   anyway.
+   - **Fix: rewrote `autoapply/search/linkedin.py` to use LinkedIn's "guest"
+     jobs API** (`jobs-guest/jobs/api/seeMoreJobPostings/search` for
+     listing, `jobs-guest/jobs/api/jobPosting/{id}` for full descriptions) —
+     a well-known, stable, server-rendered, semantic-HTML endpoint
+     (`.base-card`, `data-entity-urn="urn:li:jobPosting:<id>"`, a plain
+     `<a href>` to `/jobs/view/...`) that many legitimate open-source
+     LinkedIn scrapers use for exactly this reason. Verified live, once: 3
+     real results (Unravel Carbon, Traveloka, TikTok), full ~5000-char
+     descriptions, correct `apply_url`s, all in headless mode.
+   - Search and apply are now cleanly separated: the guest API needs no
+     login at all for search/description; `apply_url` still points at the
+     real `/jobs/view/...` page, so `bot/apply/linkedin.py`'s Easy Apply
+     flow (which DOES need the authenticated session) is untouched.
+   - Kept the same pacing/challenge-detection discipline as the rest of this
+     investigation: randomized 8-20s gaps between search combos, a further
+     2-5s between result pages within a combo, 3-8s before each per-job
+     description fetch — one extra guest-API request per job actually
+     found, not per raw hit.
+   - `tests/test_autoapply_search_linkedin_guest.py` (6 cases: field
+     extraction, missing-field skipping, description hydration, challenge
+     detection on the detail endpoint, empty-page pagination stop, authwall
+     handling) replaces the old card-click-based LinkedIn tests, which
+     tested a scraping approach that no longer matches reality.
+- **Investigation discipline worth repeating for the next platform that
+  breaks like this**: every live diagnostic request was single, deliberate,
+  and spaced out — not a retry loop — specifically because Indeed's IP block
+  earlier in this same session was made worse by exactly that pattern.
+  Stopped mid-investigation at least twice to report a finding and get
+  explicit direction before continuing, rather than assuming the goal was
+  "keep trying things until it works."
+
+## The "hang" was the review gate — earlier diagnosis WRONG (corrected 2026-09-26)
+An earlier version of this section blamed an ~18-minute silent freeze on the
+first job (Unravel Carbon, id 4458378051) on a stale Mongo TCP socket. **That
+was wrong.** Other wrong theories from the same session: macOS App Nap, a
+corrupt browser profile, the GIL, backgrounding, uvloop. None of them was
+the cause, and neither was `caffeinate` or `uvicorn --loop asyncio`. Don't
+reach for either again.
+
+- **Real cause:** `apply_mode="review"` working as designed. The worker thread
+  was blocked in `BotState.wait_for_review()` waiting on the Telegram
+  Approve/Skip button. Nothing logged that it was waiting, and the heartbeat
+  still said "running", so it looked like a hang. It "self-resolved" at the
+  moment `/autoapply stop` was sent because stop sets the review event. That
+  fit the facts exactly; the stale-socket story never did.
+- **Fix = visibility:** `emit()` now logs every event. `_wait_for_review`
+  logs "Waiting for your review decision in Telegram: …", sets heartbeat
+  `status="awaiting_review"`, logs "Still waiting…" every
+  `REVIEW_REMINDER_SECONDS` (600s), and logs the decision. **If the loop
+  looks stuck, first check for an unanswered review prompt in Telegram.**
+- **Kept, defensive only (not the fix):** `call_async`'s 45s
+  `CALL_ASYNC_TIMEOUT_SECONDS` → `CallAsyncTimeout`, and the Motor client's
+  explicit `serverSelectionTimeoutMS`/`connectTimeoutMS`/`socketTimeoutMS`
+  in `autoapply/db.py`. Both are cheap bounds, and their comments now say so.
+  Applying the same socket bounds to `app/db.py`/`todo_bot/db.py` is optional
+  hardening, not a known bug.
+- **Mistakes not to repeat:** the good browser profile was renamed while
+  chasing the "corrupt profile" theory (since restored; it holds the `li_at`
+  cookie, so never delete or rename it). The server was also `kill -9`'d
+  repeatedly. Stop the loop with `/autoapply stop`. If you ever do hard-kill,
+  also `pkill -f "user-data-dir=.../.autoapply_local"`, because a
+  persistent-context Chrome can outlive its parent.
+
+## Generation grounding, review payload, routing — fixed 2026-09-26
+Once the review gate was visible, the review prompts showed the real
+problems:
+
+- **Blank/fabricated documents.** `.autoapply_local/profile/experiences/` was
+  EMPTY, so resumes were a name plus placeholder text ("Please provide your
+  work experience…"), and one cover letter invented a project and an "18%"
+  metric. Fixes:
+  - `scripts/seed_autoapply_profile.py` now imports the resume PDF with pypdf
+    into `experiences/resume.txt`. The default is
+    `~/Downloads/SuryaanshRathinam_Resume.pdf`; override it with argv[1].
+    The script also copies `base_resume.pdf`, sets `fallback_resume_path`,
+    fails loudly below `MIN_EXPERIENCE_CHARS`, and OWNS `company_blacklist`
+    (ST Engineering variants), so a re-run can't wipe it.
+  - `ai_engine.generate_documents` refuses to call the LLM with less than
+    `MIN_EXPERIENCE_CHARS` of experience (`GenerationRejected`). Output is
+    validated: no placeholder text; an `## Experience` section with at least
+    3 bullets; every number must appear in the prompt (years and counts ≤10
+    exempt); years-of-experience claims must appear in the EXPERIENCE text,
+    not the JD (observed live: "3+ years" copied from a JD). There is one
+    retry carrying the rejection reasons. A rejected resume falls back to the
+    base resume, and the review prompt warns about it. A rejected cover
+    letter is dropped (`None`) rather than sent. Temperature is 0.3.
+    Tests: `test_autoapply_generation_guards.py`.
+- **Review prompt** is HTML-escaped. It includes "Applies via: …", the job
+  link, a base-resume warning and the cover letter (≤1500 chars), and
+  attaches the actual resume PDF (`todo_telegram.send_document`), so what you
+  approve is what gets sent.
+- **Scoring:** `_has_phrase` word-boundary matching for blacklist, exclude,
+  include, location and title. Plain substring matching let "ST Engineering"
+  match "East Engineering". An exact title match against ANY target now beats
+  a partial match (it used to take the first target that partially matched).
+  Location is a hard disqualifier.
+- **Dedup:** skipped jobs are recorded (`status="skipped"`), so they aren't
+  re-prompted every cycle. LinkedIn hrefs are normalized to
+  `https://www.linkedin.com/jobs/view/{id}/` (www, so the `.www` cookie
+  applies).
+- **Routing (the ATS appliers were unreachable).** Every LinkedIn result's
+  apply_url is a linkedin.com URL, so everything went to the Easy Apply
+  applier. The first real job (Unravel Carbon) is actually "Apply on company
+  website" → careers-page.com, so Approve could only ever fail.
+  - `apply/linkedin.resolve_apply_target` inspects the job page without
+    clicking anything. It finds `button[aria-label*='Easy Apply']` or
+    `a[aria-label*='Apply on company website']` and unwraps the
+    `/safety/go/?url=` redirect. Both selectors were verified live.
+  - `bot_loop._resolve_apply_target` then decides:
+    - Easy Apply or login wall → linkedin;
+    - external to Greenhouse/Lever/Ashby → that applier, with `apply_url`
+      rewritten to the real ATS URL;
+    - anything else (Workday, careers-page.com, unresolvable) →
+      `_record_manual` (`status="manual_required"`, the real link stored, a
+      MANUAL event emitted). No documents are generated, no review prompt is
+      sent, and the job is deduped.
+  - This runs BEFORE document generation, so no LLM calls are spent on jobs
+    that can't be auto-submitted. Tests: `test_autoapply_apply_routing.py`.
+
+## Indeed re-enabled + stale review buttons fixed (2026-09-26)
+- **Indeed works only in a visible browser.** The IP block from the first
+  unpaced run had expired. Probed live:
+  - Plain HTTP gets a 403 Cloudflare challenge.
+  - Headless is "Blocked - Indeed.com", both with bundled Chromium and with
+    system Chrome in either headless mode.
+  - Headed system Chrome loads sg.indeed.com with no challenge.
+
+  So the seed now sets `enabled_platforms=["linkedin","indeed"]` and
+  `apply_mode="watch"`. Watch is review-gated exactly like review; it only
+  makes the browser visible. `bot_loop._searchable_platforms` drops Indeed
+  when headless, without contacting it, and sends a NOTICE. **Do not try to
+  make Indeed work headless by disguising the browser:** that's detection
+  evasion, and repeated blocked hits are what caused the IP block.
+- **`search/indeed.py` was rewritten against the live markup:**
+  - Cards are `.job_seen_beacon` with `h3.jobTitle > a.jcs-JobTitle[data-jk]`
+    (the old code looked for `h2`). The searcher clicks each card and reads
+    the `#jobsearch-ViewjobPaneWrapper` pane, waiting until `vjk=<id>` and
+    the pane title match. It never opens `/viewjob` directly, because that
+    gets "Just a moment..." even headed.
+  - Hidden cards are never clicked. A live card with id `789abcdef0123456`
+    and a pane that never loaded looked like a honeypot.
+  - Each results page is read in full before any job is yielded, because the
+    loop navigates the shared page away. Later pages load by `&start=`.
+  - The country site comes from the locations (sg.indeed.com). The country is
+    appended to neighbourhood locations ("Outram" becomes "Outram,
+    Singapore"), which the location hard-filter would otherwise drop.
+- **Indeed routing:** apply_url is the pane's apply link.
+  `_resolve_indeed_target` decides:
+  - `smartapply.indeed.com` → IndeedApplier, which goes straight to the form.
+  - A company-site redirect is followed in a NEW tab to find the real ATS.
+  - `secure.indeed.com/auth` means the bot's browser isn't signed in:
+    `INDEED_SIGNIN_NEEDED`, one NOTICE per run, NOT recorded, so the job is
+    re-evaluated after sign-in.
+  - A bare `/viewjob` link (no apply control) is manual.
+- **IndeedApplier safety:**
+  - A signed-out smartapply link shows "Sign In | Indeed Accounts" at the
+    SAME URL, which portal_auth can't see. `on_indeed_signin_page` returns
+    login_required instead of filling the sign-in form with the owner's email.
+  - Success now requires Indeed's confirmation text or a post-apply URL; the
+    original returned success on the Submit click alone.
+  - The multi-step smartapply form handling is still UNVERIFIED live
+    (verifying it means submitting a real application).
+- **Sign in once:** stop the loop, then run
+  `python scripts/autoapply_login.py indeed` (or `linkedin`). It opens the
+  bot's own profile headed via BrowserManager. It exits by itself once the
+  session cookie appears (Indeed: PPID/SOCK/SHOE; LinkedIn: li_at). Sign in with
+  EMAIL, not "Continue with Google": Google refuses automation-controlled
+  browsers, which is how the first Indeed attempt stalled.
+- **Local-test webhook:** only the TO-DO bot is pointed at ngrok, and each ngrok
+  restart gets a new URL. Set it directly with setWebhook, because
+  `scripts/set_webhooks.py` sets BOTH bots, and the digest bot must stay on Render.
+- **`detect_ats` matches the hostname now.** Substring matching on the whole
+  URL made `secure.indeed.com/auth?continue=...greenhouse.io` and
+  `/safety/go/?url=...` wrappers look like whatever ATS their query string
+  mentioned.
+- **Stale review buttons approved the wrong job (safety bug).** The buttons
+  were a bare `aa_review:approve`, so tapping Approve on ANY old prompt
+  approved whatever was pending. Five stale prompts from earlier runs were
+  still in the chat.
+  - Each review now gets a token: `aa_review:<action>:<token>`.
+    `state.begin_review(token)` is called BEFORE the prompt is sent.
+  - `set_review_decision(..., require_token=True)` refuses mismatched,
+    missing or no-longer-pending taps, and the owner gets a "no longer
+    active" reply.
+  - Stop works from any prompt.
+
+## Review queue, active hours, Workday, submit safety, dev-cron guard (2026-09-28)
+- **Review queue (the loop never waits on the owner).** The loop blocked in
+  memory on each review, and one unanswered prompt (MS Capital) stalled it for
+  about 48h.
+  - Reviews are now application docs: `pending_review` with a `review_token`.
+    Buttons are `aa_review:<approve|skip|stop>:<token>`, and
+    `aa_db.decide_review` changes the status atomically, so stale or doubled
+    taps do nothing.
+  - The loop claims `approved` docs (`claim_next_approved` sets `applying`)
+    between search results and while idle. The bridge calls
+    `bot_state.notify_work()` on Approve so it applies promptly.
+  - Lifecycle: pending_review → approved → applying → applied | unconfirmed |
+    error | manual_required | login_required (and pending_review → skipped).
+    `recover_interrupted` turns a leftover `applying` into `unconfirmed` and
+    NEVER re-queues it.
+  - `max_pending_reviews` (10) caps LLM spend. It's checked BEFORE routing
+    (which costs a page visit), and jobs skipped for it aren't recorded.
+  - full_auto = queued straight as `approved`.
+  - Telegram: `/autoapply pending | manual | retry <id>`. Retry is for
+    login_required/error only, never unconfirmed.
+  - The in-memory review gate in state.py is gone. The login gate remains, now
+    bounded by `LOGIN_WAIT_SECONDS`.
+- **Local day and active hours** (`autoapply/schedule.py`). `applied_today` is
+  rebuilt from Mongo (`count_applied_since(day_start_utc(tz))`) on each new
+  local day (`bot.timezone`) and on restart. `ScheduleConfig` is now enforced:
+  outside the window there is no searching and no applying, and approvals stay
+  queued. Overnight windows are supported. The seed configures 08:00–23:00
+  daily but **enabled=False** during testing.
+- **Submit safety (apply/base.py).** `apply()` used to retry any failure, and
+  "clicked Submit, no confirmation" counted as a failure, so a real
+  application could be sent up to 3 times.
+  - Every final click goes through `_final_submit`.
+  - After it, the only outcomes are success (the site's confirmation text or
+    URL), a form error, or `submit_clicked`/unconfirmed. None of them is ever
+    retried, including an exception after the click.
+  - Greenhouse, Lever, Ashby and LinkedIn used to return success on the click
+    alone (Ashby even when no confirmation was found).
+- **Dry run:** `python scripts/autoapply_dryrun.py <job url>` fills a real
+  form through the loop's own routing and `_apply_to_job(dry_run=True)`,
+  stops before Submit, and saves a screenshot to `.autoapply_local/dryrun/`.
+- **Workday** (`apply/workday.py`):
+  - Verified live on NVIDIA's tenant: `adventureButton` → `applyManually` → a
+    per-tenant sign-in page. Sign-in returns login_required (the owner signs
+    in or creates the account in the bot's window, taps Done, and it retries);
+    the fork's automatic account creation was removed.
+  - The fork clicked `bottom-navigation-next-button` until it ran out, but
+    that button reads **Submit** on the review page. Its label is now checked,
+    so Submit only goes through `_final_submit`.
+  - Form steps past sign-in are UNVERIFIED.
+- **SmartRecruiters has no applier on purpose.** The oneclick form is behind
+  DataDome: headless got a CAPTCHA, and after three test loads even real
+  Chrome got a slider ("automated activity on your network"). Its jobs are
+  recorded as manual ("bot-protected"). Don't probe it repeatedly.
+- **Dev-cron guard (`app.config.crons_allowed_here`).**
+  - A local server inherited `scheduler_enabled: true` and delivered the
+    digest through the PRODUCTION bot (duplicates on 09-27 and 09-28).
+  - Crons now run only when APP_ENV=prod, or with `DEV_RUN_SCHEDULERS=1`.
+  - **Don't "fix" local runs with scheduler_enabled=false:** that path purges
+    persisted jobs, and the to-do jobstore lives in `TODO_MONGO_DB=voice_todo`,
+    the SAME database prod uses. A dev boot would have deleted production's
+    reminder jobs.
+  - The local to-do bot also serves real prod data whenever the webhook
+    points at ngrok.
+
+### Still flagged, not built
+- **The day/hour scheduler** (`core/scheduler.py`'s `BotScheduler` isn't
+  ported) — needed before trusting `max_applications_per_day` over an
+  unattended multi-day run; `applied_today`/`jobs_found_today` still don't
+  reset at midnight.
+- **Workday** — add once the other 5 appliers have proven out against real
+  forms.
+
+## Planned: AutoApply merge (job-application bot) — decided 2026-09-24, not yet built
+A third co-hosted service, `autoapply/`, following the same mount pattern as `todo_bot/` and
+`gh_approver/`. Source plan: `job-automation/Job Application Automation — Build & Deploy Plan for
+Claude Code.md`. This section is the Phase-1 "merge strategy in writing" the plan requires before
+any code lands — update it as the build actually progresses, don't just leave it as intent.
+
+- **Fork**: the plan named `a-keshari/AutoApplyJob` as the base — that repo/account **does not
+  exist** (404, no public repos). Forked `AbhishekMandapmalvi/AutoApply` directly instead (matches
+  the plan's own description of the base tool exactly); it's at
+  `https://github.com/suryaansh2002/AutoApply`, cloned locally under `job-automation/AutoApply/`.
+- **Merge strategy — port to native FastAPI, don't bridge WSGI.** AutoApply ships as Flask +
+  Flask-SocketIO (`async_mode="gevent"`) with a Playwright bot loop run in a background `threading.Thread`
+  (see its `app.py`/`app_state.py`). This host is pure ASGI/asyncio with zero WSGI code anywhere, so:
+  - Its `routes/*.py` Flask blueprints get rewritten as FastAPI routers, mounted the same way
+    `todo_app`/`gh_app` are in `app/main.py` (own prefix, own lifespan-driven startup).
+  - **Playwright itself is NOT converted to Playwright's async API.** Its sync API keeps running
+    in a dedicated background thread exactly as AutoApply already does (`bot_thread` in
+    `app_state.py`) — FastAPI routes only read/write thread-safe shared state to talk to it
+    (`run_in_threadpool` for anything blocking). Rewriting the whole scraping/applying stack to
+    async Playwright would be a much bigger, riskier port for no real benefit here.
+  - **Flask-SocketIO's realtime dashboard is dropped**, not bridged — gevent's greenlet model has
+    no clean bridge into this process's asyncio loop. Replace with polling (`GET /autoapply/status`)
+    from the dashboard JS, or a native FastAPI `WebSocket` route later if push updates turn out to
+    matter. Don't try to keep SocketIO alive through a WSGI shim.
+- **AutoApply is built as a local single-user desktop tool — this matters for what Phase 2 has to
+  migrate, not just "SQLite → Mongo":**
+  - SQLite lives at a local `get_data_dir()` path; resumes/cover letters/job descriptions/browser
+    profile (Playwright's persistent context / login cookies) are all plain files under that same
+    dir; the Flask `SECRET_KEY` and API auth token are themselves generated once and persisted to
+    local dotfiles (`.flask_secret`, `.api_token`) in that dir. **None of this survives Render** —
+    no persistent disk on the free tier, and containers restart. All of it moves to Mongo/env vars
+    per the plan's Phase 2, including the secret key and API token (generate once, store in Mongo
+    or env, don't regenerate per boot or every login breaks).
+  - It binds to `127.0.0.1` and its own lessons-learned notes say "never `0.0.0.0` for local-only
+    applications" — that constraint no longer applies once this is a mounted sub-app behind
+    uvicorn's own bind; don't carry the 127.0.0.1 assumption into the ported routes.
+  - `shell/`, `autoapply.spec`, the PyWebView GUI launcher, and Electron tray code are the desktop
+    packaging layer — **none of it gets ported.** Only `app.py`'s factory logic, `routes/`, `core/`,
+    `bot/`, `config/`, `db/` are in scope.
+  - AutoApply's own `.claude/CLAUDE.md` defines a 16-role "enterprise engineering framework" for
+    itself (GitHub issues, branch-per-role, mandatory SAD/SRS docs, etc.) — **that governance does
+    not apply to this integration work.** This repo's own lighter conventions (this file) govern.
+- **PDF storage**: owner chose to keep generated resume/cover-letter PDFs **in MongoDB**, not
+  object storage (R2/S3) — the plan flagged object storage as "optional but recommended" and the
+  owner traded that recommendation for one fewer moving part/credential, matching "MongoDB Atlas as
+  the sole datastore." Revisit only if document size or Mongo storage actually becomes a problem.
+- **Prerequisites already satisfied by this repo** (don't re-collect these): Mongo Atlas
+  (`mongodb+srv://`), Groq API key, `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` are all already set as
+  this service's env vars. New ones needed for autoapply specifically: platform login credentials
+  (LinkedIn/Indeed/Greenhouse/Lever/Workday/Ashby — **not yet provided**, deferred to right before
+  Phase 6 deploy per the owner), and no separate Telegram bot token — alerts/commands route through
+  this bot's existing `app/bot/telegram.py`, same pattern as `TODO_*`.
+
 ## Known gaps / TODO
 - **All three scrape sources are probably IP-blocked on Render, muted not fixed (2026-09-16).**
   Anthropic/Meta AI/Mistral all built a dead-feed streak on Render within days of each other,

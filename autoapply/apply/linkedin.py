@@ -1,0 +1,357 @@
+"""LinkedIn Easy Apply automation. Ported from the forked AutoApply's
+bot/apply/linkedin.py; `resolve_apply_target` added 2026-09-26 (see below)."""
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from autoapply.apply.base import ApplyResult, BaseApplier
+
+logger = logging.getLogger(__name__)
+
+# Verified against a live Easy Apply posting 2026-09-26: the control is
+# <button aria-label="Easy Apply to this job">.
+EASY_APPLY_SELECTOR = (
+    "button.jobs-apply-button, "
+    "button[aria-label*='Easy Apply'], "
+    ".jobs-apply-button--top-card"
+)
+# Verified live the same day: non-Easy-Apply postings render
+# <a aria-label="Apply on company website" href="https://www.linkedin.com/safety/go/?url=...">.
+EXTERNAL_APPLY_SELECTOR = "a[aria-label*='Apply on company website']"
+# The post-submit dialog: "Your application was sent to <Company>".
+CONFIRMATION_TEXT = ("your application was sent", "application sent")
+
+
+def _unwrap_safety_redirect(href: str) -> str:
+    """LinkedIn wraps outbound links as /safety/go/?url=<percent-encoded target>."""
+    parsed = urlparse(href)
+    if "/safety/go" in parsed.path:
+        target = parse_qs(parsed.query).get("url", [""])[0]
+        if target:
+            return target
+    return href
+
+
+def resolve_apply_target(page, job_url: str) -> tuple[str, str]:
+    """How does this LinkedIn posting actually take applications? Returns
+    (kind, url) with kind one of:
+      "easy_apply"          — LinkedIn's own flow; url is the job page
+      "external"            — "Apply on company website"; url is the real
+                              destination (Greenhouse/Lever/Ashby/Workday/...)
+      "external_unresolved" — external, but no link to follow (JS-only button)
+      "login_required"      — landed on a login wall; let the apply flow's
+                              own login-gate handling deal with it
+      "unknown"             — neither control found (closed posting, or the
+                              page layout changed again)
+
+    Why this exists: every LinkedIn result's apply_url is a linkedin.com URL,
+    so it always dispatched to the Easy Apply applier — even when LinkedIn
+    hands off to Greenhouse/Lever/Ashby, whose appliers were therefore
+    unreachable. Inspection only: nothing on the page is clicked."""
+    page.goto(job_url, wait_until="domcontentloaded", timeout=30000)
+    if "login" in page.url or "authwall" in page.url:
+        return "login_required", job_url
+    try:
+        page.wait_for_selector(
+            f"{EASY_APPLY_SELECTOR}, {EXTERNAL_APPLY_SELECTOR}", timeout=8000, state="attached",
+        )
+    except Exception:
+        return "unknown", job_url
+
+    if page.query_selector(EASY_APPLY_SELECTOR):
+        return "easy_apply", job_url
+    link = page.query_selector(EXTERNAL_APPLY_SELECTOR)
+    href = link.get_attribute("href") if link else None
+    if href:
+        return "external", _unwrap_safety_redirect(href)
+    return "external_unresolved", job_url
+
+
+# The Easy Apply dialog as of 2026-09-28 (verified live on MS Capital's AI
+# Engineer posting): a native <dialog aria-labelledby="dialog-header">, fields
+# identified ONLY by their visible labels ("Mobile phone number*", "Phone
+# country code*", "Email address*") with generated React ids, and plain
+# buttons ("Next", "Review", "Submit application") with no aria-label. The
+# original selectors (input[name*='phone'], button[aria-label*='Next'])
+# matched nothing — the dry run stopped on page 1 of 4, and LinkedIn's
+# pre-filled phone number (not the owner's) would have been sent.
+DIALOG_SELECTOR = "dialog[open], [role='dialog'][aria-modal='true']"
+# A radio group's question: its <legend> if it has one, else the group's text
+# minus the option labels and the "This field is required" error (live: MS
+# Capital's sponsorship question has no <legend>).
+QUESTION_TEXT_JS = r"""(fs) => {
+    const lg = fs.querySelector('legend');
+    const lbId = fs.getAttribute('aria-labelledby');
+    const lb = lbId && document.getElementById(lbId);
+    // Live 2026-09-28: no legend/labelledby — the question text is in the
+    // fieldset's PARENT ("Will you ... sponsorship ...?* Yes No").
+    let t = lg ? lg.innerText : lb ? lb.innerText : (fs.parentElement || fs).innerText;
+    if (!lg && !lb) t = t.replace(fs.innerText, '');  // drop the options ("Yes No")
+    for (const l of fs.querySelectorAll('label')) t = t.replace(l.innerText, '');
+    t = t.replace(/this field is required/ig, '');
+    return t.replace(/\s+/g, ' ').replace(/\*\s*$/, '').trim().slice(0, 120) || 'a multiple-choice question';
+}"""
+MAX_STEPS = 10
+
+
+def _resume_upload_name(profile, company: str) -> str:
+    """What the employer sees as the file name — distinct per company, since
+    the account already holds a generic "Suryaansh_Rathinam_Resume.pdf" from
+    2022 and selection is verified by name."""
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", company).strip("_")[:40] or "Resume"
+    return f"{profile.first_name}_{profile.last_name}_Resume_{slug}.pdf"
+
+
+class LinkedInApplier(BaseApplier):
+    """Automate LinkedIn Easy Apply submissions."""
+
+    def _do_apply(self, job, resume_pdf_path, cover_letter_text, profile) -> ApplyResult:
+        logger.info("LinkedIn: applying to %s at %s", job.raw.title, job.raw.company)
+        self._safe_goto(job.raw.apply_url)
+        self._random_pause(1, 3)
+
+        if self._detect_captcha():
+            return ApplyResult(success=False, captcha_detected=True, error_message="CAPTCHA detected")
+
+        easy_apply_btn = self._wait_and_query(EASY_APPLY_SELECTOR, timeout=8000)
+        if not easy_apply_btn:
+            return ApplyResult(
+                success=False, manual_required=True,
+                error_message="Easy Apply button not found — external application required",
+            )
+        easy_apply_btn.click()
+        try:
+            self.page.wait_for_selector(DIALOG_SELECTOR, timeout=10000, state="visible")
+        except Exception:
+            return ApplyResult(success=False, error_message="Easy Apply dialog didn't open")
+        self._random_pause(1, 2)
+
+        resume_uploaded = False
+        for step in range(MAX_STEPS):
+            dialog = self.page.locator(DIALOG_SELECTOR).first
+            if self._detect_captcha():
+                return ApplyResult(success=False, captcha_detected=True,
+                                   error_message="CAPTCHA detected in application form")
+
+            self._fill_contact(dialog, profile)
+            if self._on_resume_step(dialog) and not resume_uploaded:
+                # Never let LinkedIn's pre-selected OLD resume go out instead
+                # of the tailored one (live: it pre-selects the newest of the
+                # 15 resumes stored on the account).
+                if not resume_pdf_path or not self._upload_resume(
+                        dialog, resume_pdf_path, _resume_upload_name(profile, job.raw.company)):
+                    return ApplyResult(
+                        success=False,
+                        error_message="Couldn't attach the tailored resume on LinkedIn — stopped "
+                                      "rather than send the account's old pre-selected one",
+                    )
+                resume_uploaded = True
+            self._fill_cover_letter(dialog, cover_letter_text)
+            self._answer_known_questions(dialog, profile)
+
+            submit = dialog.get_by_role("button", name="Submit application")
+            if submit.count():
+                self._uncheck_follow_company(dialog)
+                stopped = self._final_submit(submit.first)
+                if stopped:
+                    return stopped
+                self._random_pause(2, 4)
+                confirmed = self._wait_for_confirmation(CONFIRMATION_TEXT)
+                self._close_post_submit_dialog()
+                return self._after_submit("LinkedIn", confirmed)
+
+            advance = None
+            for name in ("Review", "Next", "Continue"):
+                btn = dialog.get_by_role("button", name=name, exact=True)
+                if btn.count():
+                    advance = btn.first
+                    break
+            if advance is None:
+                return ApplyResult(success=False,
+                                   error_message=f"Easy Apply: no Next/Review/Submit on step {step + 1}")
+
+            before = self._progress(dialog)
+            advance.click()
+            self._random_pause(1.5, 2.5)
+            if self._progress(self.page.locator(DIALOG_SELECTOR).first) == before:
+                # LinkedIn stays on the page when a required answer is missing.
+                unanswered = self._unanswered_required(self.page.locator(DIALOG_SELECTOR).first)
+                return ApplyResult(
+                    success=False, needs_answers=unanswered or ["(an unlabelled required field)"],
+                    error_message="LinkedIn needs answers the bot doesn't have: "
+                                  + "; ".join(unanswered or ["a required field"]),
+                )
+
+        return ApplyResult(success=False, error_message="Could not complete Easy Apply — ran out of steps")
+
+    # ------------------------------------------------------------------
+
+    def _progress(self, dialog) -> str:
+        """The dialog's step marker ("1/4 pages", or the header text)."""
+        try:
+            return dialog.inner_text(timeout=3000)[:200]
+        except Exception:
+            return ""
+
+    def _fill_contact(self, dialog, profile) -> None:
+        # Country code first (a <select> of "Singapore (+65)" style labels), then
+        # the NATIONAL number — the field is separate from the country code.
+        code = (profile.phone_country_code or "").strip()
+        country_select = dialog.get_by_label("Phone country code")
+        if code and country_select.count():
+            try:
+                options = country_select.first.locator("option").all_inner_texts()
+                wanted = next((o for o in options if o.strip().endswith(f"({code})")), None)
+                if wanted and country_select.first.input_value() != wanted:
+                    country_select.first.select_option(label=wanted)
+            except Exception as e:
+                logger.debug("LinkedIn: country code select failed: %s", e)
+
+        phone = dialog.get_by_label("Mobile phone number")
+        national = "".join(ch for ch in (profile.phone or "") if ch.isdigit())
+        if national and phone.count():
+            field = phone.first
+            if field.input_value().replace(" ", "") != national:
+                field.fill("")
+                field.fill(national)
+                self._random_pause(0.3, 0.6)
+
+    def _on_resume_step(self, dialog) -> bool:
+        return dialog.get_by_role("button", name="Upload resume").count() > 0
+
+    def _upload_resume(self, dialog, resume_pdf_path, upload_name: str) -> bool:
+        """Upload via the "Upload resume" button's file chooser (there is no
+        file input until it's clicked), then CONFIRM the uploaded file is the
+        selected one. Uploads are stored on the owner's LinkedIn account."""
+        button = dialog.get_by_role("button", name="Upload resume")
+        try:
+            with self.page.expect_file_chooser(timeout=10000) as chooser:
+                button.first.click()
+            chooser.value.set_files({
+                "name": upload_name,
+                "mimeType": "application/pdf",
+                "buffer": Path(resume_pdf_path).read_bytes(),
+            })
+            self.page.wait_for_function(
+                """(name) => [...document.querySelectorAll('dialog [role=radio]')]
+                    .some(r => r.getAttribute('aria-label') === name
+                               && r.getAttribute('aria-checked') === 'true')""",
+                arg=upload_name, timeout=30000,
+            )
+            self._random_pause(1, 2)
+            return True
+        except Exception as e:
+            logger.warning("LinkedIn: resume upload/selection failed: %s", e)
+            return False
+
+    def _fill_cover_letter(self, dialog, text: str) -> None:
+        if not text:
+            return
+        area = dialog.get_by_label("Cover letter")
+        if area.count() and area.first.is_visible() and not area.first.input_value():
+            area.first.fill(text)
+            self._random_pause(0.5, 1)
+
+    def _answer_known_questions(self, dialog, profile) -> None:
+        """Fill required text/select questions ONLY from the owner's own
+        profile.screening_answers (label keyword -> answer). Nothing is ever
+        guessed — an unanswered required question stops the application."""
+        answers = {k.replace("_", " ").lower(): v for k, v in (profile.screening_answers or {}).items() if v}
+        if not answers:
+            return
+        self._answer_choice_questions(dialog, answers)
+        for field in dialog.locator("input[type='text'], input[type='number'], textarea, select").all():
+            try:
+                if not field.is_visible():
+                    continue
+                label = (field.evaluate("e => e.labels && e.labels[0] ? e.labels[0].innerText : ''") or "").lower()
+                answer = next((v for k, v in answers.items() if k in label), None)
+                if not answer:
+                    continue
+                tag = field.evaluate("e => e.tagName.toLowerCase()")
+                if tag == "select":
+                    field.select_option(label=str(answer))
+                elif not field.input_value():
+                    field.fill(str(answer))
+            except Exception as e:
+                logger.debug("LinkedIn: couldn't answer a question: %s", e)
+
+    def _unanswered_required(self, dialog) -> list[str]:
+        try:
+            return dialog.evaluate(r"""d => {
+                const out = [];
+                for (const e of d.querySelectorAll('input, select, textarea')) {
+                    const req = e.required || e.getAttribute('aria-required') === 'true';
+                    const invalid = e.getAttribute('aria-invalid') === 'true';
+                    const empty = e.type === 'radio' || e.type === 'checkbox' ? false : !e.value || /select an option/i.test(e.value);
+                    if ((req && empty) || invalid) {
+                        const l = e.labels && e.labels[0] ? e.labels[0].innerText : (e.getAttribute('aria-label') || '');
+                        if (l) out.push(l.replace(/\s+/g, ' ').trim().slice(0, 90));
+                    }
+                }
+                const questionText = QUESTION_TEXT_JS;
+                for (const fs of d.querySelectorAll('fieldset')) {
+                    const radios = fs.querySelectorAll('input[type=radio], [role=radio]');
+                    const picked = [...radios].some(r => r.checked || r.getAttribute('aria-checked') === 'true');
+                    if (radios.length && !picked) out.push(questionText(fs));
+                }
+                return [...new Set(out)];
+            }""".replace("QUESTION_TEXT_JS", QUESTION_TEXT_JS))
+        except Exception:
+            return []
+
+    def _answer_choice_questions(self, dialog, answers: dict) -> None:
+        """Yes/No style radio groups: match the question text against the
+        answer keys, then pick the option whose label equals the answer."""
+        for group in dialog.locator("fieldset").all():
+            try:
+                options = group.locator("[role='radio']")
+                if not options.count():
+                    continue
+                if group.locator("[role='radio'][aria-checked='true'], input[type='radio']:checked").count():
+                    continue
+                question = group.evaluate(QUESTION_TEXT_JS).lower()
+                answer = next((str(v) for k, v in answers.items() if k in question), None)
+                if answer:
+                    # Live markup: each option is <div role="radio" aria-label=
+                    # "<the QUESTION>"><input type=radio><p>Yes</p></div> — the
+                    # accessible name is the question, so match the visible text.
+                    option = options.filter(has_text=re.compile(rf"^\s*{re.escape(answer)}\s*$", re.I))
+                    if option.count():
+                        option.first.click()
+                        self._random_pause(0.3, 0.6)
+            except Exception as e:
+                logger.debug("LinkedIn: couldn't answer a choice question: %s", e)
+
+    def _uncheck_follow_company(self, dialog) -> None:
+        """LinkedIn pre-ticks "Follow <company> to stay up to date"; untick it
+        (the owner shouldn't end up following every company applied to)."""
+        try:
+            ticked = dialog.evaluate(r"""d => {
+                for (const box of d.querySelectorAll('input[type=checkbox]')) {
+                    const label = (box.labels && box.labels[0]) || box.closest('label');
+                    const text = (label ? label.innerText : box.parentElement.innerText) || '';
+                    if (/^\s*follow\b/i.test(text) && box.checked) {
+                        (label || box).click();
+                        return true;
+                    }
+                }
+                return false;
+            }""")
+            if ticked:
+                self._random_pause(0.3, 0.6)
+        except Exception as e:
+            logger.debug("LinkedIn: couldn't untick Follow: %s", e)
+
+    def _close_post_submit_dialog(self) -> None:
+        for name in ("Done", "Dismiss", "Close"):
+            btn = self.page.get_by_role("button", name=name, exact=True)
+            try:
+                if btn.count():
+                    btn.first.click()
+                    return
+            except Exception:
+                continue

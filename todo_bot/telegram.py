@@ -93,6 +93,59 @@ async def answer_callback_query(callback_query_id: str, text: str = "") -> None:
     await _post("answerCallbackQuery", {"callback_query_id": callback_query_id, "text": text})
 
 
+async def send_photo(
+    chat_id: int,
+    photo_bytes: bytes,
+    caption: Optional[str] = None,
+) -> bool:
+    """Send an image (used by autoapply_bridge.py for apply-failure
+    screenshots — see autoapply/bot_loop.py's _capture_failure_screenshot).
+    Returns True only on a confirmed 2xx. Caption truncated to Telegram's
+    ~1024-char photo-caption limit (shorter than a text message's 4096)."""
+    payload_data = {"chat_id": chat_id}
+    if caption:
+        payload_data["caption"] = caption[:1024]
+        payload_data["parse_mode"] = "HTML"
+    files = {"photo": ("screenshot.png", photo_bytes, "image/png")}
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(f"{API_BASE}/sendPhoto", data=payload_data, files=files)
+            data = resp.json()
+            if not data.get("ok"):
+                log.warning("Telegram sendPhoto failed: %s", data.get("description"))
+                return False
+            return True
+    except Exception:
+        log.warning("Telegram sendPhoto error", exc_info=True)
+        return False
+
+
+async def send_document(
+    chat_id: int,
+    file_bytes: bytes,
+    filename: str,
+    caption: Optional[str] = None,
+) -> bool:
+    """Send a file (used by autoapply's review prompt to attach the generated
+    resume PDF, so the owner reviews what will actually be submitted rather
+    than approving blind). Same contract as send_photo."""
+    payload_data = {"chat_id": chat_id}
+    if caption:
+        payload_data["caption"] = caption[:1024]
+    files = {"document": (filename, file_bytes, "application/pdf")}
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(f"{API_BASE}/sendDocument", data=payload_data, files=files)
+            data = resp.json()
+            if not data.get("ok"):
+                log.warning("Telegram sendDocument failed: %s", data.get("description"))
+                return False
+            return True
+    except Exception:
+        log.warning("Telegram sendDocument error", exc_info=True)
+        return False
+
+
 async def edit_message_text(
     chat_id: int,
     message_id: int,

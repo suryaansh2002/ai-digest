@@ -1,0 +1,151 @@
+"""Tests for todo_bot/autoapply_bridge.py — the /autoapply command and
+review/login-gate callback buttons, now routed through the to-do bot instead
+of the digest bot (corrected 2026-09-26 — see CLAUDE.md's "Planned:
+AutoApply merge" section). The critical thing under test throughout: this
+bot is OPEN to anyone who finds it, so every autoapply entry point MUST be
+gated to TODO_OWNER_USER_ID specifically, unlike the rest of the bot.
+"""
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("GROQ_API_KEY", "test-key")
+os.environ.setdefault("APP_ENV", "dev")
+os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
+
+import asyncio
+from unittest.mock import AsyncMock
+
+import pytest
+from mongomock_motor import AsyncMongoMockClient
+
+from autoapply import bot_loop as aa_loop
+from autoapply import db as aa_db
+from autoapply.state import bot_state
+from todo_bot import autoapply_bridge
+from todo_bot.config import settings as todo_settings
+
+OWNER_ID = 111
+NON_OWNER_ID = 222
+
+
+@pytest.fixture(autouse=True)
+async def setup(monkeypatch):
+    client = AsyncMongoMockClient()
+    aa_db._client = client
+    aa_db._db = client["todo_autoapply_bridge_test"]
+    monkeypatch.setattr(todo_settings, "owner_user_id", OWNER_ID)
+    yield
+    if aa_loop.is_running():
+        await aa_loop.stop_loop()
+    aa_loop._task = None
+    bot_state.stop()
+    aa_db._client = None
+    aa_db._db = None
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    """Captures every todo_bot.telegram.send_message call the bridge makes."""
+    calls = []
+
+    async def fake_send_message(chat_id, text, reply_markup=None, parse_mode=None):
+        calls.append({"chat_id": chat_id, "text": text})
+        return {"ok": True}
+
+    monkeypatch.setattr(autoapply_bridge.telegram, "send_message", fake_send_message)
+    return calls
+
+
+# ---------------------------------------------------------------------------
+# Owner gating — the security-critical property of this whole module
+# ---------------------------------------------------------------------------
+
+async def test_non_owner_gets_unknown_command(sent):
+    await autoapply_bridge.handle_command(999, NON_OWNER_ID, "status")
+    assert len(sent) == 1
+    assert sent[0]["text"] == "Unknown command. Try /help."
+
+
+async def test_owner_gets_real_status(sent):
+    await autoapply_bridge.handle_command(999, OWNER_ID, "status")
+    assert len(sent) == 1
+    assert "AutoApply" in sent[0]["text"]
+    assert "Unknown command" not in sent[0]["text"]
+
+
+async def test_unset_owner_id_locks_out_everyone(sent, monkeypatch):
+    monkeypatch.setattr(todo_settings, "owner_user_id", 0)
+    await autoapply_bridge.handle_command(999, OWNER_ID, "pause")
+    assert sent[0]["text"] == "Unknown command. Try /help."
+    assert await aa_db.is_paused() is False  # never reached the real handler
+
+
+async def test_non_autoapply_callback_returns_false():
+    assert await autoapply_bridge.handle_callback(OWNER_ID, "confirm:yes") is False
+
+
+# ---------------------------------------------------------------------------
+# Command behavior (owner path) — pause/resume/start/stop/status
+# ---------------------------------------------------------------------------
+
+async def test_pause_resume(sent):
+    await autoapply_bridge.handle_command(999, OWNER_ID, "pause")
+    assert await aa_db.is_paused() is True
+    assert "paused" in sent[-1]["text"].lower()
+
+    await autoapply_bridge.handle_command(999, OWNER_ID, "resume")
+    assert await aa_db.is_paused() is False
+    assert "resumed" in sent[-1]["text"].lower()
+
+
+async def test_start_then_stop(sent, monkeypatch):
+    async def fake_to_thread(fn, *a, **k):
+        while not bot_state.stop_flag:
+            await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(aa_loop.asyncio, "to_thread", fake_to_thread)
+    bot_state.start()
+
+    await autoapply_bridge.handle_command(999, OWNER_ID, "start")
+    assert aa_loop.is_running()
+    assert "started" in sent[-1]["text"].lower()
+
+    await autoapply_bridge.handle_command(999, OWNER_ID, "start")
+    assert "already running" in sent[-1]["text"].lower()
+
+    await autoapply_bridge.handle_command(999, OWNER_ID, "stop")
+    assert not aa_loop.is_running()
+    assert "stopped" in sent[-1]["text"].lower()
+
+
+async def test_status_reflects_gates_and_data(sent):
+    await aa_db.save_application(
+        external_id="e1", platform="greenhouse", job_title="Engineer",
+        company="Acme", location=None, salary=None, apply_url="https://x",
+        match_score=80, resume_path=None, cover_letter_path=None,
+        cover_letter_text=None, status="applied", error_message=None,
+    )
+    bot_state.begin_login_gate("example.com", "generic", "https://example.com")
+    try:
+        await autoapply_bridge.handle_command(999, OWNER_ID, "status")
+    finally:
+        bot_state.set_login_decision("skip")
+
+    text = sent[-1]["text"]
+    assert "1 total" in text
+    assert "example.com" in text
+
+
+async def test_unknown_action_shows_usage(sent):
+    await autoapply_bridge.handle_command(999, OWNER_ID, "frobnicate")
+    assert "Usage:" in sent[-1]["text"]
+
+
+async def test_db_failure_reported_gracefully(sent, monkeypatch):
+    async def boom(*a, **k):
+        raise RuntimeError("mongo down")
+
+    monkeypatch.setattr(aa_db, "is_paused", boom)
+    await autoapply_bridge.handle_command(999, OWNER_ID, "status")
+    assert "isn't reachable" in sent[-1]["text"].lower()

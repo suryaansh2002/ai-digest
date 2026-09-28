@@ -4,7 +4,7 @@ from datetime import date as date_cls
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 
-from app.config import settings
+from app.config import crons_allowed_here, settings
 from app.db import articles, digests, init_indexes
 from app.digest.pipeline import run_pipeline, usage_summary
 from app.scheduler import make_scheduler, prune_unknown_jobs, purge_persisted_jobs
@@ -19,6 +19,14 @@ from todo_bot import db as todo_db, reminders as todo_reminders
 # register. Its only state is the committed config/github_accounts.yaml, read on
 # demand, so mounting it is the entire integration. ---
 from gh_approver.main import app as gh_app
+
+# --- co-hosted job-application bot (mounted sub-app). Like the to-do bot, needs
+# its own Mongo connection started from this app's lifespan (see below); unlike
+# it, has no Telegram webhook of its own — alerts/commands route through THIS
+# bot (app/bot/telegram.py), not a second bot token. See CLAUDE.md's "Planned:
+# AutoApply merge" section for what is/isn't ported yet. ---
+from autoapply.main import app as autoapply_app
+from autoapply import db as autoapply_db
 
 logging.basicConfig(
     level=logging.INFO,
@@ -43,6 +51,7 @@ def _next_run_iso(job_id: str = "daily_digest") -> str | None:
     return next_run.isoformat() if next_run else None
 
 
+
 async def _start_sibling_bots() -> None:
     """Boot the co-hosted to-do bot inside this process. It is isolated: a failure
     to start it must never crash the digest. Its FastAPI app is mounted for routing;
@@ -57,7 +66,13 @@ async def _start_sibling_bots() -> None:
             log.warning("[startup] todo-bot set_my_commands failed", exc_info=True)
         task_nags = settings.scheduler_enabled and settings.todo_reminders_enabled
         habit_cards = settings.scheduler_enabled and settings.todo_habit_cards_enabled
-        if task_nags or habit_cards:
+        if not crons_allowed_here():
+            # NOT an early return: the rest of sibling startup (autoapply's db)
+            # must still run — a `return` here left autoapply unconnected.
+            log.warning("[startup] todo-bot schedules NOT started: dev run (APP_ENV=%s). Its "
+                        "jobstore is SHARED with prod, so it is also left untouched.",
+                        settings.app_env)
+        elif task_nags or habit_cards:
             todo_reminders.start_scheduler(task_nags=task_nags, habit_cards=habit_cards)
             log.info("[startup] todo-bot schedules: task nags=%s, habit cards=%s",
                      task_nags, habit_cards)
@@ -71,6 +86,12 @@ async def _start_sibling_bots() -> None:
     except Exception:
         log.exception("[startup] todo-bot failed to start — continuing without it")
 
+    try:
+        await autoapply_db.connect()
+        log.info("[startup] autoapply db ready (mounted at /autoapply, no webhook of its own)")
+    except Exception:
+        log.exception("[startup] autoapply db failed to connect — continuing without it")
+
 
 async def _stop_sibling_bots() -> None:
     """Best-effort teardown of the co-hosted bot; never raises."""
@@ -81,8 +102,18 @@ async def _stop_sibling_bots() -> None:
             fn()
         except Exception:
             log.warning("[shutdown] %s failed", label, exc_info=True)
+
+    # Stop the autoapply bot loop (if running) BEFORE closing its db connection —
+    # its own shutdown path writes a final heartbeat and needs Mongo still up.
+    try:
+        from autoapply import bot_loop as autoapply_loop
+        await autoapply_loop.stop_loop()
+    except Exception:
+        log.warning("[shutdown] autoapply loop failed to stop", exc_info=True)
+
     for label, coro in (
         ("todo db", todo_db.close()),
+        ("autoapply db", autoapply_db.close()),
     ):
         try:
             await coro
@@ -100,7 +131,10 @@ async def lifespan(app: FastAPI):
     )
     await init_indexes()
     await set_my_commands()
-    if settings.scheduler_enabled:
+    if not crons_allowed_here():
+        log.warning("[startup] scheduler NOT started: dev run (APP_ENV=%s) — no digest cron. "
+                    "Set DEV_RUN_SCHEDULERS=1 to run crons locally on purpose.", settings.app_env)
+    elif settings.scheduler_enabled:
         scheduler.start()
         prune_unknown_jobs(scheduler)   # drop jobs from builds that defined more than this one
         log.info("[startup] scheduler running; next digest %s", _next_run_iso())
@@ -130,6 +164,15 @@ app.mount("/todo", todo_app)
 
 # GitHub PR auto-approver: POST /gh/approve (x-api-key), GET /gh/health.
 app.mount("/gh", gh_app)
+
+# Job-application bot: GET/PATCH /autoapply/api/* (Authorization: Bearer
+# AUTOAPPLY_API_KEY), GET /autoapply/api/health (unauthenticated). No webhook
+# of its own — its Telegram commands/notifications (/autoapply
+# status|start|stop|pause|resume, review/login-gate buttons) are handled by
+# the TO-DO bot (todo_bot/autoapply_bridge.py), owner-gated via
+# TODO_OWNER_USER_ID — corrected 2026-09-26, this used to be wired through
+# THIS bot, which was the wrong one.
+app.mount("/autoapply", autoapply_app)
 
 def _require_api_key(x_api_key: str | None) -> None:
     if settings.api_key and x_api_key != settings.api_key:

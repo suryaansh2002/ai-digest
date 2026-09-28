@@ -715,6 +715,10 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
         lines.append("")
         lines.append(f"<b>Total: ${grand:.4f}</b>")
         await telegram.send_long(chat_id, "\n".join(lines), parse_mode="HTML")
+    elif cmd == "/autoapply":
+        # Owner-gated inside the bridge itself, same reasoning as /users above.
+        from todo_bot import autoapply_bridge
+        await autoapply_bridge.handle_command(chat_id, user_id, arg)
     else:
         await telegram.send_message(chat_id, "Unknown command. Try /help.")
 
@@ -883,6 +887,12 @@ async def _handle_callback(cq: dict[str, Any]) -> None:
 
     if data.startswith("h"):
         await _handle_habit_button(cq_id or "", chat_id, user_id, message, data)
+        return
+
+    if data.startswith("aa_review:") or data.startswith("aa_login:"):
+        from todo_bot import autoapply_bridge
+        await telegram.answer_callback_query(cq_id or "", "")
+        await autoapply_bridge.handle_callback(user_id, data)
         return
 
     await telegram.answer_callback_query(cq_id or "", "")
