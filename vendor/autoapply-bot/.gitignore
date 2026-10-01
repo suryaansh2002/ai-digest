@@ -1,0 +1,19 @@
+# Secrets and personal data — never commit
+.env
+profile.yaml
+.autoapply_local/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
