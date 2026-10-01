@@ -11,3 +11,6 @@ __pycache__/
 # Original vendored-bot repos — only todo_bot/ ships in the image.
 tele-dsa/
 to-do/
+# The job bot's local data — browser session cookies, resumes. Never in an
+# image: a cloud instance restores what it needs from Mongo instead.
+.autoapply_local/

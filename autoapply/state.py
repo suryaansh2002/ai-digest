@@ -30,6 +30,9 @@ class BotState:
         self._errors_today: int = 0
         self._day: date | None = None
         self._queued_this_run: int = 0
+        # None = not checked yet this run; False = expired (LinkedIn applies
+        # wait in the queue until the owner re-uploads a session).
+        self.linkedin_session_ok: bool | None = None
 
         # Set when something needs the loop's attention now (an approval,
         # stop) — wakes it from idle sleep between search cycles.
@@ -101,6 +104,7 @@ class BotState:
             self._stop_flag = False
             self._start_time = datetime.now(timezone.utc)
             self._queued_this_run = 0
+            self.linkedin_session_ok = None
             self._work_event.clear()
 
     def pause(self) -> None:

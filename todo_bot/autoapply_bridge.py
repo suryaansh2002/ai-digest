@@ -39,6 +39,15 @@ USAGE = ("Usage: /autoapply [status|start [N] [linkedin|indeed]|stop|pause|resum
 LIST_LIMIT = 15
 
 
+async def _wake() -> None:
+    """Something to apply now: wake a loop in THIS process (local dev) and the
+    remote runner on the Mac (autoapply.control) — Render never runs it."""
+    from autoapply import control
+    from autoapply.state import bot_state
+    bot_state.notify_work()
+    await control.wake()
+
+
 def _job_line(app) -> str:
     esc = telegram.html_escape
     return f"#{app.id} {esc(app.job_title)} @ {esc(app.company)}"
@@ -80,7 +89,7 @@ async def _decide_by_id(chat_id: int, decision: str, arg: str) -> None:
         await telegram.send_message(chat_id, f"#{app_id} isn't waiting for review.")
         return
     if decision == "approve":
-        bot_state.notify_work()
+        await _wake()
         await telegram.send_message(chat_id, f"✅ Approved {_job_line(app)} — queued.", parse_mode="HTML")
     else:
         await telegram.send_message(chat_id, f"⏭ Skipped {_job_line(app)}.", parse_mode="HTML")
@@ -115,7 +124,7 @@ async def _retry(chat_id: int, arg: str) -> None:
             chat_id, f"#{app_id} can't be retried — only login_required/error/needs_answers "
                      "applications can (an 'unconfirmed' one may already have been submitted).")
         return
-    bot_state.notify_work()
+    await _wake()
     await telegram.send_message(chat_id, f"🔁 Re-queued {_job_line(app)}.", parse_mode="HTML")
 
 
@@ -284,7 +293,10 @@ async def _set(chat_id: int, rest: str) -> None:
         await telegram.send_message(chat_id, f"⚠️ {e}", parse_mode="HTML")
         return
     await aa_db.save_config(c)
-    note = " Takes effect at the next /autoapply start." if aa_loop.is_running() else ""
+    from autoapply import control
+    runner = await control.runner_status()
+    note = (" Takes effect at the next /autoapply start."
+            if aa_loop.is_running() or (runner.get("online") and runner.get("loop_running")) else "")
     await telegram.send_message(chat_id, f"✅ {telegram.html_escape(done)}.{note}")
 
 
@@ -295,8 +307,8 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
         return
 
     from autoapply import bot_loop as aa_loop
+    from autoapply import control
     from autoapply import db as aa_db
-    from autoapply.state import bot_state
 
     action, _, rest = (arg or "status").strip().partition(" ")
     action = action.lower()
@@ -306,17 +318,21 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
             if problem:
                 await telegram.send_message(chat_id, problem)
                 return
-            started = await aa_loop.start_loop(overrides or None)
-            if not started:
+            runner = await control.runner_status()
+            if runner.get("online") and runner.get("loop_running"):
                 await telegram.send_message(chat_id, "Already running — /autoapply stop first to change the run.")
                 return
+            await control.request_start(overrides or None)
             parts = []
             if "max_reviews_per_run" in overrides:
                 parts.append(f"up to {overrides['max_reviews_per_run']} job(s)")
             if "enabled_platforms" in overrides:
                 parts.append(" + ".join(overrides["enabled_platforms"]))
+            where = ("Starting on your Mac" if runner.get("online") else
+                     "⚠️ Your Mac's runner is OFFLINE — it'll start as soon as the Mac is awake "
+                     "and the runner is up")
             await telegram.send_message(
-                chat_id, "▶️ AutoApply started" + (f" — {', '.join(parts)} this run" if parts else "")
+                chat_id, f"▶️ {where}" + (f" — {', '.join(parts)} this run" if parts else "")
                 + ". Reviews will arrive here; /autoapply status anytime.")
             return
         if action == "config":
@@ -326,10 +342,11 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
             await _set(chat_id, rest)
             return
         if action == "stop":
-            stopped = await aa_loop.stop_loop()
+            await control.request_stop()
+            if aa_loop.is_running():  # a loop in this process (local dev)
+                await aa_loop.stop_loop()
             await telegram.send_message(
-                chat_id, "🛑 AutoApply bot loop stopped." if stopped else "Not running.",
-            )
+                chat_id, "🛑 Stopping AutoApply (within a few seconds). Pending reviews are kept.")
             return
         if action == "pause":
             await aa_db.set_paused(True)
@@ -339,7 +356,7 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
             return
         if action == "resume":
             await aa_db.set_paused(False)
-            bot_state.notify_work()
+            await _wake()
             await telegram.send_message(chat_id, "▶️ AutoApply resumed.")
             return
         if action == "pending":
@@ -367,12 +384,23 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
         paused = await aa_db.is_paused()
         heartbeat = await aa_db.get_heartbeat()
         summary = await aa_db.get_analytics_summary()
-        loop_status = bot_state.get_status_dict()
+        runner = await control.runner_status()
+        loop_status = runner.get("state") or {"applied_today": 0, "awaiting_login": False,
+                                               "login_context": None}
+        running = bool(runner.get("online") and runner.get("loop_running"))
         pending = await aa_db.count_status("pending_review")
         approved = await aa_db.count_status("approved")
+        if runner.get("online"):
+            runner_line = f"Mac runner: 🟢 online ({telegram.html_escape(str(runner.get('host', '?')))})"
+        else:
+            seen = runner.get("last_seen")
+            runner_line = ("Mac runner: 🔴 offline"
+                           + (f" — last seen {seen:%Y-%m-%d %H:%M} UTC" if seen else "")
+                           + ". Runs need the Mac awake with the runner up.")
         lines = [
-            f"<b>AutoApply</b> — loop {'running' if aa_loop.is_running() else 'stopped'}"
+            f"<b>AutoApply</b> — loop {'running' if running else 'stopped'}"
             + (", ⏸️ paused" if paused else ""),
+            runner_line,
             f"Applications: {summary['total']} total",
         ]
         if summary.get("by_status"):
@@ -404,7 +432,7 @@ async def _save_answer_and_requeue(chat_id: int, question: dict, answer: str) ->
         chat_id, f"✅ Saved: <i>{esc(question['text'])}</i> → <b>{esc(answer)}</b>", parse_mode="HTML")
     requeued = await aa_db.requeue_answered_applications()
     if requeued:
-        bot_state.notify_work()
+        await _wake()
         names = ", ".join(_job_line(a) for a in requeued)
         await telegram.send_message(chat_id, f"▶️ All answers in — re-queued {names}.", parse_mode="HTML")
 
@@ -470,7 +498,9 @@ async def handle_callback(user_id: int, data: str) -> bool:
         if action == "stop":
             # Stopping is safe from any prompt, stale or not. Queued reviews
             # stay in Mongo and can still be answered after a restart.
+            from autoapply import control
             bot_state.stop()
+            await control.request_stop()
             await telegram.send_message(user_id, "🛑 Stopping AutoApply. Pending reviews are kept.")
             return True
         if action in ("approve", "skip"):
@@ -481,7 +511,7 @@ async def handle_callback(user_id: int, data: str) -> bool:
                     "That review prompt is no longer active — nothing was approved or skipped.",
                 )
             elif action == "approve":
-                bot_state.notify_work()
+                await _wake()
                 await telegram.send_message(
                     user_id, f"✅ Approved {_job_line(app)} — queued; it'll be applied shortly.",
                     parse_mode="HTML")
@@ -489,8 +519,9 @@ async def handle_callback(user_id: int, data: str) -> bool:
                 await telegram.send_message(user_id, f"⏭ Skipped {_job_line(app)}.", parse_mode="HTML")
         return True
 
-    if data == "aa_login:done":
-        bot_state.set_login_decision("done")
-    elif data == "aa_login:skip":
-        bot_state.set_login_decision("skip")
+    if data in ("aa_login:done", "aa_login:skip"):
+        from autoapply import control
+        decision = data.split(":", 1)[1]
+        bot_state.set_login_decision(decision)       # a loop in this process
+        await control.login_decision(decision)       # the Mac runner's loop
     return True

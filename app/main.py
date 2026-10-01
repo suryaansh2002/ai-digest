@@ -1,3 +1,5 @@
+import os
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import date as date_cls
@@ -89,12 +91,30 @@ async def _start_sibling_bots() -> None:
     try:
         await autoapply_db.connect()
         log.info("[startup] autoapply db ready (mounted at /autoapply, no webhook of its own)")
+        # The job loop runs on the owner's Mac (scripts/autoapply_runner.py),
+        # never on Render. AUTOAPPLY_RUN_IN_PROCESS=1 runs the same runner
+        # inside this server instead — local single-process testing only.
+        if os.environ.get("AUTOAPPLY_RUN_IN_PROCESS", "").strip() in ("1", "true", "yes"):
+            from autoapply import control as autoapply_control
+            _sibling_tasks["autoapply_runner_stop"] = asyncio.Event()
+            _sibling_tasks["autoapply_runner"] = asyncio.create_task(
+                autoapply_control.run_runner(_sibling_tasks["autoapply_runner_stop"]))
+            log.info("[startup] autoapply runner running IN this process (AUTOAPPLY_RUN_IN_PROCESS)")
     except Exception:
         log.exception("[startup] autoapply db failed to connect — continuing without it")
 
 
+_sibling_tasks: dict = {}
+
+
 async def _stop_sibling_bots() -> None:
     """Best-effort teardown of the co-hosted bot; never raises."""
+    if "autoapply_runner" in _sibling_tasks:
+        _sibling_tasks["autoapply_runner_stop"].set()
+        try:
+            await asyncio.wait_for(_sibling_tasks.pop("autoapply_runner"), timeout=120)
+        except Exception:
+            log.warning("[shutdown] autoapply runner didn't stop cleanly", exc_info=True)
     for label, fn in (
         ("todo scheduler", lambda: todo_reminders.stop_scheduler()),
     ):

@@ -298,10 +298,15 @@ async def decide_review_by_id(application_id: int, decision: str) -> Application
     return Application(**_out(doc, APPLICATION_TS_FIELDS)) if doc else None
 
 
-async def claim_next_approved() -> Application | None:
-    """Atomically take the oldest approved application for applying."""
+async def claim_next_approved(exclude_targets: list[str] | None = None) -> Application | None:
+    """Atomically take the oldest approved application for applying —
+    skipping any whose target platform is excluded (e.g. LinkedIn while its
+    session is expired: those wait in the queue instead of failing)."""
+    query: dict = {"status": "approved"}
+    if exclude_targets:
+        query["target_platform"] = {"$nin": exclude_targets}
     doc = await _col("applications").find_one_and_update(
-        {"status": "approved"},
+        query,
         {"$set": {"status": "applying", "updated_at": _now()}},
         sort=[("reviewed_at", ASCENDING), ("_id", ASCENDING)],
         return_document=True,
@@ -315,6 +320,14 @@ async def finish_application(application_id: int, status: str, error_message: st
     if status in SUBMITTED_STATUSES:
         fields["submitted_at"] = now
     await _col("applications").update_one({"_id": application_id}, {"$set": fields})
+
+
+async def count_appliable(exclude_targets: list[str] | None = None) -> int:
+    """Approved applications that could be applied right now."""
+    query: dict = {"status": "approved"}
+    if exclude_targets:
+        query["target_platform"] = {"$nin": exclude_targets}
+    return await _col("applications").count_documents(query)
 
 
 async def count_status(status: str) -> int:
@@ -1564,3 +1577,42 @@ async def set_paused(paused: bool) -> None:
         {"$set": {"paused": paused, "changed_at": _now()}},
         upsert=True,
     )
+
+
+# ---------------------------------------------------------------------------
+# One bot loop at a time, across machines (2026-10-02). The Mac and the Render
+# instance share this database, so two loops could otherwise both search,
+# tailor and apply. A lease with an expiry: a crashed holder frees it after
+# LOOP_LOCK_TTL without anyone having to clean up.
+# ---------------------------------------------------------------------------
+
+LOOP_LOCK_ID = "bot_loop"
+LOOP_LOCK_TTL = timedelta(minutes=10)
+
+
+async def acquire_lock(lock_id: str, owner: str, ttl: timedelta) -> dict | None:
+    """Take (or renew) a lease. Returns None on success, else the current
+    holder's lock doc (who holds it, until when)."""
+    from pymongo.errors import DuplicateKeyError
+    now = _now()
+    try:
+        await _col("locks").find_one_and_update(
+            {"_id": lock_id, "$or": [{"owner": owner}, {"expires_at": {"$lt": now}}]},
+            {"$set": {"owner": owner, "expires_at": now + ttl, "renewed_at": now}},
+            upsert=True,
+        )
+        return None
+    except DuplicateKeyError:
+        return await _col("locks").find_one({"_id": lock_id})
+
+
+async def release_lock(lock_id: str, owner: str) -> None:
+    await _col("locks").delete_one({"_id": lock_id, "owner": owner})
+
+
+async def acquire_loop_lock(owner: str) -> dict | None:
+    return await acquire_lock(LOOP_LOCK_ID, owner, LOOP_LOCK_TTL)
+
+
+async def release_loop_lock(owner: str) -> None:
+    await release_lock(LOOP_LOCK_ID, owner)

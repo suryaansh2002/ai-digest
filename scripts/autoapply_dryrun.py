@@ -41,9 +41,14 @@ COVER_LETTER = "Dry run — this text is never submitted."
 
 
 def _dry_run(url, platform, headless, config, call_async, company="(dry run)") -> None:
+    from autoapply import session_store
+    # Exactly what a cloud instance does at loop start: restore missing
+    # profile files and seed the uploaded session.
+    call_async(session_store.restore_profile_files(loop_mod.LOCAL_DATA_DIR / "profile"))
+    seed = call_async(session_store.load_session_cookies()) or []
     manager = BrowserManager(SimpleNamespace(bot=SimpleNamespace(
-        apply_mode="review" if headless else "watch")),
-        profile_dir=loop_mod.LOCAL_DATA_DIR / "profile" / "browser_profile")
+        apply_mode="review" if headless else "watch", headless=headless)),
+        profile_dir=loop_mod.LOCAL_DATA_DIR / "profile" / "browser_profile", seed_cookies=seed)
     page = manager.get_page()
     try:
         source = platform or detect_ats(url) or "unknown"
@@ -58,7 +63,7 @@ def _dry_run(url, platform, headless, config, call_async, company="(dry run)") -
             print(f"NOT auto-appliable: {reason}")
             return
         raw.apply_url = target_url
-        resume = Path(config.profile.fallback_resume_path) if config.profile.fallback_resume_path else None
+        resume = loop_mod._base_resume(config, loop_mod.LOCAL_DATA_DIR / "profile")
         result = loop_mod._apply_to_job(scored, resume, COVER_LETTER, config, page, call_async,
                                         platform=target, dry_run=True)
         OUT_DIR.mkdir(parents=True, exist_ok=True)

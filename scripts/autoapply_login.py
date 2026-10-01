@@ -13,7 +13,12 @@ or app may not be secure"), which is how the first Indeed attempt stalled
     python scripts/autoapply_login.py linkedin
 
 Stop the bot loop first (/autoapply stop): the profile directory can only be
-open in one browser at a time. Launches through BrowserManager in headed mode,
+open in one browser at a time.
+
+After signing in (or if already signed in), the LinkedIn/Indeed session
+cookies are UPLOADED (encrypted) to Mongo — that's how the headless cloud
+instance, which has no window to sign in with, gets logged in. When the
+server says the LinkedIn session expired, run this, then /autoapply start. Launches through BrowserManager in headed mode,
 i.e. with exactly the browser and flags the loop itself uses in watch mode.
 """
 from __future__ import annotations
@@ -49,6 +54,24 @@ def signed_in(context, site: str) -> bool:
     return bool(names & SESSION_COOKIES[site])
 
 
+def _upload(cookies: list[dict]) -> None:
+    """Save the session for the cloud instance (Mongo, encrypted)."""
+    import asyncio
+    from autoapply import db as aa_db, session_store
+
+    async def go():
+        await aa_db.connect()
+        await session_store.save_session_cookies(cookies)
+
+    try:
+        asyncio.run(go())
+        sites = sorted({c.get("domain", "").lstrip(".") for c in cookies})
+        print(f"Session uploaded for the cloud instance ({len(cookies)} cookies: {', '.join(sites)}).",
+              flush=True)
+    except Exception as e:
+        print(f"!! Couldn't upload the session: {e}", flush=True)
+
+
 def main() -> None:
     site = sys.argv[1] if len(sys.argv) > 1 else ""
     if site not in SIGN_IN_URLS:
@@ -60,20 +83,26 @@ def main() -> None:
     page.goto(SIGN_IN_URLS[site], wait_until="domcontentloaded", timeout=45000)
     if signed_in(browser._context, site):
         print(f"Already signed in to {site}.", flush=True)
-        browser.close()
+        cookies = browser.session_cookies()
+        browser.close()  # BEFORE uploading: asyncio can't run inside Playwright's sync loop
+        _upload(cookies)
         return
     print(f"Sign in to {site} in the Chrome window with EMAIL (not Google/Apple).", flush=True)
     ok = False
     deadline = time.time() + TIMEOUT_SECONDS
+    cookies: list[dict] = []
     try:
         while not page.is_closed() and time.time() < deadline:
             if signed_in(browser._context, site):
                 ok = True
                 time.sleep(3)  # let the post-login redirect settle before closing
+                cookies = browser.session_cookies()
                 break
             time.sleep(1)
     finally:
         browser.close()
+    if ok:
+        _upload(cookies)
     print(f"Signed in to {site} — session saved in the bot's profile." if ok
           else f"NOT signed in to {site} (window closed or timed out).", flush=True)
     sys.exit(0 if ok else 1)

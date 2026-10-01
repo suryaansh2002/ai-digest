@@ -147,3 +147,65 @@ async def pdf_exists(path_key: str) -> bool:
 
 async def delete_pdf(path_key: str) -> None:
     await delete_blob("resume_pdfs", path_key)
+
+
+# ---------------------------------------------------------------------------
+# Cloud run support (2026-10-02) — what a fresh Render instance needs that
+# otherwise only exists on the owner's Mac. Deliberately NOT the whole browser
+# profile (250MB locally): only the site session COOKIES (a few KB) move, and
+# the two profile files generation depends on.
+# ---------------------------------------------------------------------------
+
+SESSION_BUCKET = "sessions"
+SESSION_KEY = "browser_cookies"
+PROFILE_FILES_BUCKET = "profile_files"
+PROFILE_FILES = ("experiences/resume.txt", "base_resume.pdf")
+RESUMES_BUCKET = "tailored_resumes"
+
+
+async def save_session_cookies(cookies: list[dict]) -> None:
+    """Encrypted (Fernet, AUTOAPPLY_ENCRYPTION_KEY) — these cookies ARE the
+    owner's LinkedIn/Indeed login."""
+    import json
+    await save_blob(SESSION_BUCKET, SESSION_KEY, encrypt_bytes(json.dumps(cookies).encode()))
+
+
+async def load_session_cookies() -> list[dict] | None:
+    import json
+    blob = await load_blob(SESSION_BUCKET, SESSION_KEY)
+    if not blob:
+        return None
+    return json.loads(decrypt_bytes(blob).decode())
+
+
+async def upload_profile_files(profile_dir: Path) -> list[str]:
+    uploaded = []
+    for rel in PROFILE_FILES:
+        path = profile_dir / rel
+        if path.exists():
+            await save_blob(PROFILE_FILES_BUCKET, rel, path.read_bytes())
+            uploaded.append(rel)
+    return uploaded
+
+
+async def restore_profile_files(profile_dir: Path) -> list[str]:
+    """Write any MISSING profile file from Mongo (a fresh cloud disk)."""
+    restored = []
+    for rel in PROFILE_FILES:
+        path = profile_dir / rel
+        if path.exists():
+            continue
+        data = await load_blob(PROFILE_FILES_BUCKET, rel)
+        if data:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            restored.append(rel)
+    return restored
+
+
+async def save_tailored_resume(application_id: int, data: bytes) -> None:
+    await save_blob(RESUMES_BUCKET, f"{application_id}.pdf", data)
+
+
+async def load_tailored_resume(application_id: int) -> bytes | None:
+    return await load_blob(RESUMES_BUCKET, f"{application_id}.pdf")

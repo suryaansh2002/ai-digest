@@ -26,6 +26,21 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PROFILE_DIR = Path(__file__).resolve().parent.parent / ".autoapply_local" / "browser_profile"
 
+# Cookies that mean "signed in" per site (checked against signed-out profiles).
+SESSION_COOKIE_NAMES = {
+    "linkedin.com": {"li_at"},
+    "indeed.com": {"PPID", "SOCK", "SHOE"},
+}
+BLOCKED_RESOURCE_TYPES = {"image", "media", "font"}
+LOW_MEMORY_ARGS = [
+    "--disable-gpu",
+    "--no-zygote",
+    "--renderer-process-limit=1",
+    "--disable-features=site-per-process,Translate,MediaRouter",
+    "--disable-background-networking",
+    "--js-flags=--max-old-space-size=256",
+]
+
 
 def _find_system_chrome() -> str | None:
     """Find system-installed Chrome for faster browser sessions."""
@@ -58,13 +73,17 @@ class BrowserManager:
     doing, which is exactly the point of running this locally right now.
     """
 
-    def __init__(self, config: "AppConfig", profile_dir: Path | None = None) -> None:
+    def __init__(self, config: "AppConfig", profile_dir: Path | None = None,
+                 seed_cookies: list[dict] | None = None) -> None:
         # Explicit `headless` setting (default True); "watch" mode forces a
         # visible window — it exists to watch the bot (and for Indeed).
         self.headless = (getattr(config.bot, "headless", True)
                          and config.bot.apply_mode != "watch")
         self.profile_dir = profile_dir or DEFAULT_PROFILE_DIR
         self.profile_dir.mkdir(parents=True, exist_ok=True)
+        # Session cookies saved from the owner's Mac (session_store), added to
+        # a profile that has none — how a fresh cloud instance is logged in.
+        self.seed_cookies = seed_cookies or []
 
         self._playwright: Any = None
         self._context: Any = None
@@ -118,9 +137,17 @@ class BrowserManager:
             elif self.headless:
                 logger.info("Headless: using Playwright's bundled Chromium (not system Chrome)")
 
+            if self.headless:
+                # Memory: the browser shares a 512MB instance with the digest
+                # and to-do bots, and an out-of-memory kill takes all three
+                # down. Fewer renderer processes, a smaller JS heap.
+                launch_kwargs["args"] += LOW_MEMORY_ARGS
             self._context = self._playwright.chromium.launch_persistent_context(
                 **launch_kwargs
             )
+            self._seed_session()
+            if self.headless:
+                self._block_heavy_resources()
         except Exception as e:
             error_msg = str(e)
             if "executable doesn't exist" in error_msg.lower():
@@ -148,6 +175,51 @@ class BrowserManager:
             self.headless, self.profile_dir,
         )
         return self._page
+
+    def _block_heavy_resources(self) -> None:
+        """Headless only: don't download images, video or fonts — nothing the
+        bot reads or clicks needs them, and on LinkedIn they're most of a
+        renderer's memory. Measured 2026-10-02 in a 512MB container: without
+        this, Chromium was OOM-killed mid Easy Apply ("Page crashed")."""
+        def route(r):
+            if r.request.resource_type in BLOCKED_RESOURCE_TYPES:
+                return r.abort()
+            return r.continue_()
+        try:
+            self._context.route("**/*", route)
+        except Exception as e:
+            logger.warning("Couldn't install the resource filter: %s", e)
+
+    def _seed_session(self) -> None:
+        """Add the saved cookies for any site this profile isn't signed in
+        to. A site already signed in locally keeps its own (newer) cookies."""
+        if not self.seed_cookies or self._context is None:
+            return
+        try:
+            have = {(c.get("domain", "").lstrip("."), c["name"]) for c in self._context.cookies()}
+            missing_sites = {site for site, names in SESSION_COOKIE_NAMES.items()
+                             if not any(n in names for d, n in have if site in d)}
+            # Only ever FILL a missing session — never overwrite a live local
+            # one. (2026-10-02: an "always overwrite when headless" rule was
+            # removed once the loop moved to the Mac. And a lesson: the session
+            # was used once from a Linux Docker container — a different device
+            # fingerprint — and LinkedIn revoked it within the hour. The li_at
+            # session must only be used by the browser profile it came from.)
+            to_add = [c for c in self.seed_cookies
+                      if any(site in c.get("domain", "") for site in missing_sites)]
+            if to_add:
+                self._context.add_cookies(to_add)
+                logger.info("Restored saved session for: %s", ", ".join(sorted(missing_sites)))
+        except Exception as e:
+            logger.warning("Couldn't restore saved session cookies: %s", e)
+
+    def session_cookies(self) -> list[dict]:
+        """This profile's LinkedIn/Indeed cookies — what scripts/autoapply_login.py
+        uploads for the cloud instance."""
+        if self._context is None:
+            return []
+        return [c for c in self._context.cookies()
+                if any(site in c.get("domain", "") for site in SESSION_COOKIE_NAMES)]
 
     def close(self) -> None:
         if self._context:

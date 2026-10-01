@@ -179,6 +179,11 @@ async def main() -> None:
         )
 
         await aa_db.save_config(config)
+        # A cloud instance starts with an empty disk: put the files generation
+        # depends on in Mongo too (restored at loop start when missing).
+        from autoapply import session_store
+        uploaded = await session_store.upload_profile_files(PROFILE_DIR)
+        print(f"Uploaded for the cloud instance: {', '.join(uploaded) or 'nothing'}")
         print("Saved autoapply AppConfig to Mongo (db=%s)." % aa_db.settings.effective_mongo_db)
         print(f"  Profile: {config.profile.full_name} <{config.profile.email}>")
         print(f"  Job titles: {', '.join(config.search_criteria.job_titles)}")

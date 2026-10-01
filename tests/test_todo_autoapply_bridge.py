@@ -99,42 +99,43 @@ async def test_pause_resume(sent):
     assert "resumed" in sent[-1]["text"].lower()
 
 
-async def test_start_then_stop(sent, monkeypatch):
-    async def fake_to_thread(fn, *a, **k):
-        while not bot_state.stop_flag:
-            await asyncio.sleep(0.01)
-
-    monkeypatch.setattr(aa_loop.asyncio, "to_thread", fake_to_thread)
-    bot_state.start()
-
+async def test_start_then_stop_go_through_the_control_doc(sent):
+    """Render never runs the loop (2026-10-02): start/stop are written to the
+    control doc for the Mac runner (autoapply.control)."""
+    from autoapply import control
     await autoapply_bridge.handle_command(999, OWNER_ID, "start")
-    assert aa_loop.is_running()
-    assert "started" in sent[-1]["text"].lower()
+    ctl = await control.get_control()
+    assert ctl["desired"] == "running" and ctl["run_seq"] == 1
+    assert "OFFLINE" in sent[-1]["text"]           # no runner heartbeat yet
 
+    await control._col("control").update_one(       # the Mac runner reports in, running
+        {"_id": control.RUNNER_ID},
+        {"$set": {"host": "mac:1", "last_seen": control._now(), "loop_running": True}}, upsert=True)
     await autoapply_bridge.handle_command(999, OWNER_ID, "start")
     assert "already running" in sent[-1]["text"].lower()
 
     await autoapply_bridge.handle_command(999, OWNER_ID, "stop")
-    assert not aa_loop.is_running()
-    assert "stopped" in sent[-1]["text"].lower()
+    assert (await control.get_control())["desired"] == "stopped"
+    assert "stopping" in sent[-1]["text"].lower()
 
 
-async def test_status_reflects_gates_and_data(sent):
+async def test_status_reflects_the_mac_runner_and_data(sent):
+    from autoapply import control
     await aa_db.save_application(
         external_id="e1", platform="greenhouse", job_title="Engineer",
         company="Acme", location=None, salary=None, apply_url="https://x",
         match_score=80, resume_path=None, cover_letter_path=None,
         cover_letter_text=None, status="applied", error_message=None,
     )
-    bot_state.begin_login_gate("example.com", "generic", "https://example.com")
-    try:
-        await autoapply_bridge.handle_command(999, OWNER_ID, "status")
-    finally:
-        bot_state.set_login_decision("skip")
-
+    await control._col("control").update_one(
+        {"_id": control.RUNNER_ID},
+        {"$set": {"host": "mac:1", "last_seen": control._now(), "loop_running": True,
+                  "state": {"applied_today": 1, "awaiting_login": True,
+                            "login_context": {"domain": "example.com"}}}}, upsert=True)
+    await autoapply_bridge.handle_command(999, OWNER_ID, "status")
     text = sent[-1]["text"]
-    assert "1 total" in text
-    assert "example.com" in text
+    assert "1 total" in text and "example.com" in text
+    assert "loop running" in text and "online" in text
 
 
 async def test_unknown_action_shows_usage(sent):

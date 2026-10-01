@@ -35,7 +35,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import random
+import socket
 import re
 import time
 import uuid
@@ -44,7 +46,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from autoapply import ai_engine, db as aa_db, screening
+from autoapply import ai_engine, db as aa_db, screening, session_store
 from autoapply.apply.ashby import AshbyApplier
 from autoapply.apply.base import ApplyResult, BaseApplier
 from autoapply.apply.greenhouse import GreenhouseApplier
@@ -312,6 +314,16 @@ def _save_job_description(scored: ScoredJob, profile_dir: Path) -> Path | None:
         return None
 
 
+def _base_resume(config, profile_dir: Path) -> Path | None:
+    """The owner's base resume: the configured path (an absolute path on the
+    Mac), else the copy restored into this machine's profile dir — on a cloud
+    instance the configured path doesn't exist."""
+    for candidate in (config.profile.fallback_resume_path, profile_dir / "base_resume.pdf"):
+        if candidate and Path(candidate).exists():
+            return Path(candidate)
+    return None
+
+
 def _generate_docs(scored: ScoredJob, config, profile_dir: Path):
     """Generate resume + cover letter via ai_engine (validated — see
     ai_engine.generate_documents). No KB-assembly fallback (module docstring).
@@ -347,11 +359,10 @@ def _generate_docs(scored: ScoredJob, config, profile_dir: Path):
             version_meta["source_entry_ids"] = []
     except Exception as e:
         logger.warning("Document generation failed for %s: %s", scored.raw.company, e)
-        if config.profile.fallback_resume_path:
-            fallback = Path(config.profile.fallback_resume_path)
-            if fallback.exists():
-                resume_path = fallback
-                used_base_resume = True
+        fallback = _base_resume(config, profile_dir)
+        if fallback is not None:
+            resume_path = fallback
+            used_base_resume = True
         if not skip_cover_letter:
             cover_letter_text = config.bot.cover_letter_template or ""
 
@@ -626,6 +637,13 @@ def _queue_application(call_async, scored, *, status, target_platform, apply_via
             description_path=str(description_path) if description_path else None,
             extra=extra,
         ))
+        if app_id and resume_path and Path(resume_path).exists():
+            # A cloud disk can be wiped between review and approval (restart,
+            # redeploy): keep the exact tailored PDF in Mongo too.
+            try:
+                call_async(session_store.save_tailored_resume(app_id, Path(resume_path).read_bytes()))
+            except Exception as e:
+                logger.warning("Couldn't store tailored resume #%s in Mongo: %s", app_id, e)
         if version_meta and app_id:
             call_async(aa_db.save_resume_version(
                 application_id=app_id,
@@ -750,6 +768,58 @@ def _status_for(result: ApplyResult) -> str:
     return "error"
 
 
+def _resume_for(app, call_async) -> Path | None:
+    """The approved application's tailored PDF — restored from Mongo if this
+    machine's copy is gone. None means no resume: appliers then refuse."""
+    path = Path(app.resume_path) if app.resume_path else None
+    if path is not None and path.exists():
+        return path
+    try:
+        data = call_async(session_store.load_tailored_resume(app.id))
+    except Exception as e:
+        logger.warning("Couldn't load tailored resume #%s from Mongo: %s", app.id, e)
+        data = None
+    if not data:
+        return None
+    restored = LOCAL_DATA_DIR / "profile" / "resumes" / f"restored_{app.id}.pdf"
+    restored.parent.mkdir(parents=True, exist_ok=True)
+    restored.write_bytes(data)
+    return restored
+
+
+def _headless(config) -> bool:
+    return getattr(config.bot, "headless", True) and config.bot.apply_mode != "watch"
+
+
+LINKEDIN_SESSION_MESSAGE = (
+    "🔑 LinkedIn session expired — the bot can't sign in by itself on the server (no "
+    "browser window there). On your Mac, run:\n"
+    "python scripts/autoapply_login.py linkedin\n"
+    "Sign in; the window closes by itself and the session uploads. Then send "
+    "/autoapply stop and /autoapply start. Approved LinkedIn jobs wait in the queue "
+    "until then; searching continues."
+)
+
+
+def _check_linkedin_session(page, emit) -> bool:
+    """Is the browser signed in to LinkedIn? One feed visit. Applying via
+    LinkedIn waits (stays queued) while this is False."""
+    try:
+        page.goto("https://www.linkedin.com/feed/", wait_until="domcontentloaded", timeout=30000)
+        time.sleep(2)
+        url = page.url.lower()
+        ok = not any(marker in url for marker in ("/login", "authwall", "/signup", "checkpoint", "uas/"))
+    except Exception as e:
+        logger.warning("LinkedIn session check failed to load (%s) — assuming OK", e)
+        return state.linkedin_session_ok is not False
+    if not ok and state.linkedin_session_ok is not False:
+        emit("NOTICE", platform="linkedin", message=LINKEDIN_SESSION_MESSAGE)
+    if ok and state.linkedin_session_ok is False:
+        emit("NOTICE", platform="linkedin", message="✅ LinkedIn session is valid again — applying resumes.")
+    state.linkedin_session_ok = ok
+    return ok
+
+
 def _apply_queued(app, config, page, call_async, emit) -> None:
     """Apply one approved application from the queue and record the outcome."""
     raw = RawJob(
@@ -759,7 +829,7 @@ def _apply_queued(app, config, page, call_async, emit) -> None:
     )
     scored = ScoredJob(id=str(app.id), raw=raw, score=app.match_score,
                        pass_filter=True, skip_reason=None)
-    resume_path = Path(app.resume_path) if app.resume_path else None
+    resume_path = _resume_for(app, call_async)
     cover_letter_text = app.cover_letter_text or ""
     platform = app.target_platform or detect_ats(app.apply_url) or app.platform
     job = dict(job_title=raw.title, company=raw.company, platform=raw.platform)
@@ -773,7 +843,18 @@ def _apply_queued(app, config, page, call_async, emit) -> None:
     result = _apply_to_job(scored, resume_path, cover_letter_text, config, page, call_async,
                            platform=platform)
 
-    if result.login_required:
+    if result.login_required and _headless(config):
+        domain = result.login_domain or "unknown"
+        if "linkedin" in domain or platform == "linkedin":
+            if state.linkedin_session_ok is not False:
+                emit("NOTICE", platform="linkedin", message=LINKEDIN_SESSION_MESSAGE)
+            state.linkedin_session_ok = False
+            result.error_message = (f"LinkedIn session expired — after re-uploading it, "
+                                    f"/autoapply retry {app.id}")
+        else:
+            result.error_message = (f"Sign-in needed at {domain}, which needs a visible browser "
+                                    f"(run in watch mode), then /autoapply retry {app.id}")
+    elif result.login_required:
         domain = result.login_domain or "unknown"
         emit("LOGIN_REQUIRED", **job, domain=domain,
              portal_type=result.login_portal_type or "generic",
@@ -835,7 +916,8 @@ def _process_queue(config, page, call_async, emit) -> int:
                             config.bot.max_applications_per_day)
             limit_logged = True
             break
-        app = call_async(aa_db.claim_next_approved())
+        exclude = ["linkedin"] if state.linkedin_session_ok is False else None
+        app = call_async(aa_db.claim_next_approved(exclude_targets=exclude))
         if app is None:
             break
         if attempted:
@@ -928,9 +1010,17 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
     return QUEUED
 
 
-def _idle_until_next_cycle(config, page, call_async, emit) -> None:
+def _idle_until_next_cycle(config, browser, call_async, emit, renew_lock=lambda: None) -> None:
     """Between search cycles: sleep, but wake to apply approvals as they
-    arrive (the bridge calls state.notify_work() on every Approve)."""
+    arrive (the bridge calls state.notify_work() on every Approve).
+
+    The browser is CLOSED while idle and only relaunched to apply something:
+    on a 512MB instance shared with the digest and to-do bots, an idle Chrome
+    is the difference between fitting and an out-of-memory kill of all three."""
+    try:
+        browser.close()
+    except Exception:
+        pass
     deadline = time.monotonic() + config.bot.search_interval_seconds
     while not state.stop_flag:
         remaining = deadline - time.monotonic()
@@ -939,8 +1029,16 @@ def _idle_until_next_cycle(config, page, call_async, emit) -> None:
         state.wait_for_work(min(IDLE_SLICE_SECONDS, remaining))
         if state.stop_flag:
             return
+        renew_lock()
         _wait_while_paused(call_async)
-        _process_queue(config, page, call_async, emit)
+        exclude = ["linkedin"] if state.linkedin_session_ok is False else None
+        if not call_async(aa_db.count_appliable(exclude_targets=exclude)):
+            continue  # nothing to apply right now — don't launch a browser for it
+        page = _healthy_page(browser, None)
+        try:
+            _process_queue(config, page, call_async, emit)
+        finally:
+            browser.close()
 
 
 CYCLE_BACKOFF_SECONDS = [30, 60, 120, 300]  # after 1, 2, 3, 4+ failed cycles in a row
@@ -1076,6 +1174,33 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
         platform = external_id.split("-", 1)[0]
         return bool(call_async(aa_db.exists(external_id, platform)))
 
+    # One loop at a time across machines (the Mac and Render share this db).
+    lock_owner = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:6]}"
+    try:
+        holder = call_async(aa_db.acquire_loop_lock(lock_owner))
+    except Exception as e:
+        logger.error("Couldn't take the loop lock (%s) — not starting", e)
+        return
+    if holder is not None:
+        until = holder.get("expires_at")
+        _notify_telegram(call_async, "NOTICE", {"message": (
+            f"Not starting: another AutoApply loop is already running ({holder.get('owner')}"
+            f"{f', lease until {until:%H:%M} UTC' if until else ''}). Stop that one first.")})
+        logger.warning("Loop lock held by %s — not starting", holder.get("owner"))
+        return
+    last_renew = [time.monotonic()]
+
+    def renew_lock() -> None:
+        if time.monotonic() - last_renew[0] < 60:
+            return
+        last_renew[0] = time.monotonic()
+        try:
+            if call_async(aa_db.acquire_loop_lock(lock_owner)) is not None:
+                logger.error("Lost the loop lock to another instance — stopping")
+                state.stop()
+        except Exception as e:
+            logger.warning("Couldn't renew the loop lock: %s", e)
+
     browser = None
     state.start()
     state.reset_daily()
@@ -1085,7 +1210,22 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
             emit("NOTICE", message=f"{interrupted} application(s) were interrupted mid-apply "
                                    "last run and are marked 'unconfirmed' — check them by hand.")
 
-        browser = BrowserManager(config, profile_dir=profile_dir / "browser_profile")
+        # A fresh cloud disk has none of the owner's files or browser session:
+        # restore them from Mongo (uploaded by the seed / login scripts).
+        try:
+            restored = call_async(session_store.restore_profile_files(profile_dir))
+            if restored:
+                logger.info("Restored profile files from Mongo: %s", ", ".join(restored))
+        except Exception as e:
+            logger.warning("Couldn't restore profile files: %s", e)
+        try:
+            seed_cookies = call_async(session_store.load_session_cookies()) or []
+        except Exception as e:
+            logger.warning("Couldn't load the saved browser session: %s", e)
+            seed_cookies = []
+
+        browser = BrowserManager(config, profile_dir=profile_dir / "browser_profile",
+                                 seed_cookies=seed_cookies)
         page = browser.get_page()
 
         enabled_searchers = [SEARCHERS[p]() for p in _searchable_platforms(config, browser.headless, emit)]
@@ -1110,8 +1250,11 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
                 if not _in_window(config):
                     _wait_until_active(config, call_async)
                     continue
+                renew_lock()
                 page = _healthy_page(browser, page)
                 call_async(aa_db.write_heartbeat(status="running", applications_today=state.applied_today))
+                if "linkedin" in config.bot.auto_apply_platforms:
+                    _check_linkedin_session(page, emit)
                 _run_cycle(config, enabled_searchers, page, call_async, emit, profile_dir,
                            is_seen, skip_for_run)
                 if state.stop_flag:
@@ -1122,7 +1265,8 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
                     status="idle", applications_today=state.applied_today,
                     jobs_found=state.jobs_found_today, errors=state.errors_today,
                 ))
-                _idle_until_next_cycle(config, page, call_async, emit)
+                _idle_until_next_cycle(config, browser, call_async, emit, renew_lock)
+                page = None  # closed while idle; relaunched next cycle
                 failures = 0
             except Exception as e:
                 failures += 1
@@ -1147,6 +1291,10 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
         state.stop()
         try:
             call_async(aa_db.write_heartbeat(status="stopped", applications_today=state.applied_today))
+        except Exception:
+            pass
+        try:
+            call_async(aa_db.release_loop_lock(lock_owner))
         except Exception:
             pass
         logger.info("Bot loop exited")

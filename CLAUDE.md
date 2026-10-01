@@ -1279,6 +1279,43 @@ problems:
     Note: `scripts/seed_autoapply_profile.py` overwrites them all except
     screening answers.
 
+## Deployment shape: Telegram on Render, the job loop on the Mac (2026-10-02)
+- **Why not Render for the loop (measured, not guessed):** the real image
+  under a 512MB cap idles at 72MB for the whole service, but headless
+  Chromium doing a LinkedIn Easy Apply was OOM-killed twice: once plain
+  (392MB+ sampled, "Page crashed") and once with images/media/fonts blocked
+  and fewer processes (506MB peak, then hung 13+ min on the dead browser).
+  An OOM on Render would take the digest and public to-do bots down too.
+  LinkedIn also trusts the home IP, and Indeed needs a visible browser.
+- **The split (`autoapply/control.py`):** Render's to-do bot handles
+  `/autoapply`, but `start`/`stop`/wake-ups/login taps are written to the
+  `control` collection (`loop_control` doc). The Mac runs
+  `scripts/autoapply_runner.py` (a launchd agent `com.autoapply.runner`,
+  installed by `scripts/install_autoapply_runner.py`; logs in
+  `.autoapply_local/runner.log`). It polls every 3s, starts/stops `bot_loop`,
+  relays wake/login, and writes a `runner` heartbeat. `/autoapply status`
+  shows "Mac runner online/offline", and stale means no heartbeat for 45s.
+  - A run is resumed after a reboot if `desired` is still `running`.
+  - A run that exits by itself (e.g. the loop lock is held) sets `desired`
+    back to stopped, so it isn't restarted in a tight loop.
+  - A runner lease (`locks` doc `runner`, 30s) means only one runner acts;
+    others stand by. The loop lock (`bot_loop`, 10min) still means one loop.
+  - `caffeinate -i` is held only while a run is active. A closed lid still
+    sleeps the Mac.
+  - `AUTOAPPLY_RUN_IN_PROCESS=1` runs the runner inside a local server
+    (dev only). The Render image has NO browser.
+- **Shared database:** Render needs `AUTOAPPLY_MONGO_DB=autoapply_dev`
+  (render.yaml), plus the same `AUTOAPPLY_ENCRYPTION_KEY` as the Mac's
+  `.env`, plus `TODO_OWNER_USER_ID`.
+- **LinkedIn session lesson:** the session was used ONCE from a Linux Docker
+  container (a different device fingerprint, same IP) and LinkedIn revoked
+  `li_at` within the hour. The li_at session must only be used by the Mac
+  profile it came from. `BrowserManager` seeding now only fills a MISSING
+  session and never overwrites. The uploaded-session and profile-file
+  storage (session_store) stays for a possible future cloud move. An expired
+  session triggers the Telegram message to run
+  `python scripts/autoapply_login.py linkedin` on the Mac.
+
 ### Still flagged, not built
 - **The day/hour scheduler** (`core/scheduler.py`'s `BotScheduler` isn't
   ported) — needed before trusting `max_applications_per_day` over an

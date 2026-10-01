@@ -25,4 +25,21 @@ services:
       # PATs it uses are NOT here — they are committed in config/github_accounts.yaml.
       - key: GH_API_KEY
         sync: false
+      # --- AutoApply job bot (/autoapply, driven from the to-do bot) ---
+      # Must be the SAME key as the Mac's .env: it decrypts the LLM key and the
+      # uploaded LinkedIn session stored in Mongo.
+      - key: AUTOAPPLY_ENCRYPTION_KEY
+        sync: false
+      # Protects /autoapply/api/* (fails closed when unset).
+      - key: AUTOAPPLY_API_KEY
+        sync: false
+      # The job loop runs on the owner's Mac (scripts/autoapply_runner.py);
+      # this service only hosts its Telegram commands. Both must use the SAME
+      # database — the commands are passed to the Mac through it.
+      - key: AUTOAPPLY_MONGO_DB
+        value: autoapply_dev
+      # The to-do bot's owner: the only account /autoapply answers, and where
+      # its notifications go.
+      - key: TODO_OWNER_USER_ID
+        sync: false
     # Non-secret tuning (models, cron, thresholds) is in config/config.yaml, committed to the repo.

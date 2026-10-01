@@ -673,16 +673,11 @@ def test_start_arguments():
     assert _parse_start("lots")[1] and _parse_start("500")[1]
 
 
-async def test_start_passes_run_overrides(sent, monkeypatch):
-    seen = {}
-
-    async def fake_start(overrides=None):
-        seen["overrides"] = overrides
-        return True
-
-    monkeypatch.setattr(loop_mod, "start_loop", fake_start)
+async def test_start_passes_run_overrides_to_the_runner(sent):
+    from autoapply import control
     await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "start 5 linkedin")
-    assert seen["overrides"] == {"max_reviews_per_run": 5, "enabled_platforms": ["linkedin"]}
+    ctl = await control.get_control()
+    assert ctl["overrides"] == {"max_reviews_per_run": 5, "enabled_platforms": ["linkedin"]}
     assert "up to 5 job(s)" in sent[-1]["text"]
 
 
@@ -806,3 +801,105 @@ def test_combos_rotate_and_remote_uses_the_remote_filter():
         list(searcher.search(criteria, page=MagicMock()))
         list(searcher.search(criteria, page=MagicMock()))
     assert order == [("A", "X"), ("B", "X"), ("B", "X"), ("A", "X")]
+
+
+# ---------------------------------------------------------------------------
+# Cloud run (2026-10-02): one loop across machines, LinkedIn session, files
+# ---------------------------------------------------------------------------
+
+async def test_only_one_loop_can_hold_the_lock():
+    assert await aa_db.acquire_loop_lock("render:1") is None
+    assert await aa_db.acquire_loop_lock("render:1") is None          # renewal
+    holder = await aa_db.acquire_loop_lock("mac:2")
+    assert holder["owner"] == "render:1"
+    await aa_db.release_loop_lock("render:1")
+    assert await aa_db.acquire_loop_lock("mac:2") is None
+
+
+async def test_an_expired_lock_can_be_taken_over():
+    from datetime import datetime, timedelta, timezone
+    await aa_db.acquire_loop_lock("crashed:1")
+    await aa_db._col("locks").update_one({"_id": aa_db.LOOP_LOCK_ID},
+                                         {"$set": {"expires_at": datetime.now(timezone.utc) - timedelta(minutes=1)}})
+    assert await aa_db.acquire_loop_lock("render:2") is None
+
+
+async def test_linkedin_applies_wait_while_the_session_is_expired(loop_env, monkeypatch):
+    li = await _app(token="li", external_id="linkedin-1")
+    ind = await _app(token="in", external_id="indeed-1", target_platform="indeed")
+    await aa_db._col("applications").update_one({"_id": ind}, {"$set": {"target_platform": "indeed"}})
+    for t in ("li", "in"):
+        await aa_db.decide_review(t, "approve")
+    bot_state.linkedin_session_ok = False
+    assert await aa_db.count_appliable(exclude_targets=["linkedin"]) == 1
+    applied = []
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda scored, *a, **k: applied.append(k["platform"])
+                        or ApplyResult(success=True, submit_clicked=True))
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async, loop_env.emit)
+    assert applied == ["indeed"]
+    assert (await aa_db.get_application(li)).status == "approved"   # still queued, not failed
+
+
+async def test_headless_linkedin_login_wall_sends_the_session_message(loop_env, monkeypatch):
+    app_id = await _app()
+    await aa_db.decide_review("tok1", "approve")
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(
+        success=False, login_required=True, login_domain="www.linkedin.com"))
+    gate = MagicMock()
+    monkeypatch.setattr(bot_state, "begin_login_gate", gate)
+    config = _config()
+    config.bot.headless = True
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    await asyncio.to_thread(loop_mod._process_queue, config, MagicMock(), call_async, loop_env.emit)
+    gate.assert_not_called()                               # no 15-minute wait for a window
+    assert bot_state.linkedin_session_ok is False
+    assert any("autoapply_login.py linkedin" in (k.get("message") or "") for t, k in loop_env.events)
+    app = await aa_db.get_application(app_id)
+    assert app.status == "login_required" and f"retry {app_id}" in app.error_message
+
+
+def test_linkedin_session_check():
+    events = []
+    emit = lambda t, **k: events.append(k.get("message"))
+    page = MagicMock()
+    bot_state.start()
+    page.url = "https://www.linkedin.com/login?session_redirect=feed"
+    assert loop_mod._check_linkedin_session(page, emit) is False
+    assert "session expired" in events[-1]
+    page.url = "https://www.linkedin.com/feed/"
+    assert loop_mod._check_linkedin_session(page, emit) is True
+    assert "valid again" in events[-1]
+
+
+def test_base_resume_falls_back_to_the_restored_copy(tmp_path):
+    (tmp_path / "base_resume.pdf").write_bytes(b"%PDF")
+    config = SimpleNamespace(profile=SimpleNamespace(fallback_resume_path="/Users/someone/Mac/only.pdf"))
+    assert loop_mod._base_resume(config, tmp_path) == tmp_path / "base_resume.pdf"
+
+
+async def test_tailored_resume_is_restored_from_mongo_when_the_file_is_gone(monkeypatch, tmp_path):
+    async def fake_load(app_id):
+        return b"%PDF-tailored"
+    monkeypatch.setattr(loop_mod.session_store, "load_tailored_resume", fake_load)
+    monkeypatch.setattr(loop_mod, "LOCAL_DATA_DIR", tmp_path)
+    app = SimpleNamespace(id=7, resume_path="/gone/7.pdf")
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    path = await asyncio.to_thread(loop_mod._resume_for, app, call_async)
+    assert path.read_bytes() == b"%PDF-tailored"
+
+
+def test_saved_session_only_fills_a_missing_one(tmp_path):
+    from autoapply.browser import BrowserManager
+    li = {"name": "li_at", "value": "x", "domain": ".www.linkedin.com", "path": "/"}
+    other = {"name": "foo", "value": "y", "domain": ".example.com", "path": "/"}
+    bm = BrowserManager(SimpleNamespace(bot=SimpleNamespace(apply_mode="review", headless=True)),
+                        profile_dir=tmp_path, seed_cookies=[li, other])
+    bm._context = MagicMock()
+    bm._context.cookies.return_value = []                      # fresh profile
+    bm._seed_session()
+    bm._context.add_cookies.assert_called_once_with([li])
+    bm._context.reset_mock()
+    bm._context.cookies.return_value = [{"name": "li_at", "value": "live", "domain": ".www.linkedin.com"}]
+    bm._seed_session()
+    bm._context.add_cookies.assert_not_called()                # a local session is never overwritten
