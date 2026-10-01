@@ -1,0 +1,167 @@
+# AutoApply
+
+A job-application bot you run from Telegram. It searches LinkedIn (and
+Indeed) for roles that match your targets, writes a resume and cover letter
+for each job **grounded only in your real resume**, sends each one to you for
+review, and submits it through LinkedIn Easy Apply once you approve. It asks
+you for any screening question it doesn't have an answer to, so it never
+guesses.
+
+```
+ You (Telegram)                  Telegram host (e.g. Render)          Your Mac
+ ───────────────                 ───────────────────────────         ──────────────────────────
+ /autoapply start 5 linkedin ──▶ telegram_bridge ──writes──▶ MongoDB ◀──polls── runner (launchd)
+                                                    (control,          │
+ Review: Approve / Skip   ◀────────────── messages ────────────────────┤  bot_loop
+ "Years of Python?" → 4   ──▶ telegram_bridge ──▶ MongoDB ──wake──────▶│   ├ search LinkedIn
+ "Applied to … ✓"         ◀────────────── messages ────────────────────┘   ├ tailor resume (LLM)
+                                                                           └ apply (Playwright)
+```
+
+The browser work runs on **your own machine**, not in the cloud. On a cloud
+instance headless Chromium was measured running out of memory in 512 MB, and
+LinkedIn revokes a session that suddenly appears on a datacenter IP or a
+different device. The Telegram side can live anywhere and needs no browser.
+
+## What it does
+
+- **Searches** LinkedIn's public job listings for every title × location you
+  set, newest first. It skips jobs it has already seen without even loading
+  them, and remembers filtered ones for the run.
+- **Filters and scores**: location is a hard requirement, the company
+  blacklist uses whole-word matching (so "ST Engineering" never blocks "East
+  Engineering"), and titles are matched.
+- **Routes before spending anything**: it opens each job to see how it
+  actually takes applications. LinkedIn Easy Apply is auto-applied. Anything
+  else (Workday, company career sites, SmartRecruiters…) goes to your
+  apply-by-hand list with the real link.
+- **Tailors** a resume (PDF) and cover letter per job with an LLM (Groq by
+  default), then **validates** them: no placeholder text, no number or
+  "X years" claim that isn't in your real resume, and a real Experience
+  section. A draft that fails gets one retry, then falls back to your own
+  resume. A cover letter that fails is dropped rather than sent.
+- **Asks you to review** each job in Telegram, with the tailored PDF attached.
+  The bot keeps searching while reviews wait.
+- **Applies** after you approve: your contact details, your tailored resume
+  (uploaded and verified as the selected one), the cover letter, and saved
+  answers to screening questions. It unticks "follow company" and submits.
+- **Asks the questions it can't answer**, one Telegram message each: tap an
+  option, or reply with a number or text. Answers are saved per question and
+  reused, so the same LinkedIn question is asked only once, ever.
+- **Confirms** every submission: it only counts as applied when LinkedIn shows
+  "application sent" or the job page says "Application submitted".
+
+## Safety rules (by design)
+
+- **Nothing is submitted without your approval** (in `review`/`watch` mode).
+  Review buttons are tied to one job: a stale button from an old message can't
+  approve a different one.
+- **Never guesses** a screening answer, a salary, a number of years or your
+  work authorisation.
+- **Never submits twice**: nothing is retried after the Submit click. If no
+  confirmation appears, the application is marked `unconfirmed` for you to
+  check, never resubmitted.
+- **Never sends an old resume**: if the tailored resume can't be attached and
+  confirmed selected, it stops.
+- **Daily limit and active hours**, counted on your local day and rebuilt from
+  the database (a restart can't reset them).
+- **Owner-only**: every command and button checks your Telegram id. If that
+  isn't configured, nobody can use them.
+- **Dry-run mode** fills a real form and stops before Submit
+  (`scripts/dry_run.py`).
+
+## Quick start
+
+Full guide: **[docs/setup.md](docs/setup.md)**. In short, on your Mac:
+
+```bash
+git clone <this repo> autoapply-bot && cd autoapply-bot
+python3.11 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m playwright install chromium
+cp .env.example .env              # Mongo URL, encryption key, Telegram bot token + your id, Groq key
+cp profile.example.yaml profile.yaml   # your details, resume path, targets, limits
+.venv/bin/python scripts/seed_profile.py        # load settings + import your resume
+.venv/bin/python scripts/login.py linkedin      # sign in once (email, not Google)
+.venv/bin/python scripts/install_runner.py      # start the runner at login (launchd)
+```
+
+Then wire the Telegram commands into a bot (see
+[docs/setup.md#telegram-host](docs/setup.md#telegram-host)) and send:
+
+```
+/autoapply status          → "Mac runner: 🟢 online"
+/autoapply start 1 linkedin
+```
+
+## Everyday use
+
+| You want to | Send |
+|---|---|
+| A test run of 5 jobs | `/autoapply start 5 linkedin` |
+| Run with no cap | `/autoapply start` |
+| Check it | `/autoapply status` · `/autoapply config` |
+| Stop | `/autoapply stop` |
+| Reviews waiting / approve a lost one | `/autoapply pending` · `/autoapply approve 12` |
+| Jobs to apply to by hand | `/autoapply manual` |
+| Change a setting | `/autoapply set per_day 5` (send `/autoapply set` for the list) |
+
+All commands and buttons: **[docs/telegram.md](docs/telegram.md)**.
+
+## Platforms
+
+| Platform | Search | Auto-apply | Notes |
+|---|---|---|---|
+| LinkedIn | ✅ public job listings | ✅ Easy Apply | Verified live (real applications submitted). Headless OK. |
+| Indeed | ✅ visible window only | ⚠️ not yet verified | Indeed blocks every headless browser; needs `apply_mode: watch`. |
+| Greenhouse, Lever, Ashby, Workday | — (reached via hand-offs) | 🔒 off by default | Appliers exist, but `auto_apply_platforms` limits submitting to LinkedIn/Indeed for now. |
+| SmartRecruiters, Oracle, Taleo, company sites | — | ❌ | Recorded for applying by hand (`/autoapply manual`). |
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/setup.md](docs/setup.md) | Installing the runner, the Telegram host, Render, first run |
+| [docs/telegram.md](docs/telegram.md) | Every command, button and flow |
+| [docs/configuration.md](docs/configuration.md) | Environment variables, `profile.yaml`, live settings |
+| [docs/architecture.md](docs/architecture.md) | Components, the review queue, the control protocol, data model |
+| [docs/operations.md](docs/operations.md) | Runbook: logs, the runner, LinkedIn sessions, troubleshooting |
+| [docs/development.md](docs/development.md) | Tests, dry runs, adding an applier, releasing |
+| [docs/decisions.md](docs/decisions.md) | Why it's built this way — measurements and lessons |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes |
+
+## Repository layout
+
+```
+autoapply/            the package
+  bot_loop.py         the job loop: search → route → tailor → queue → apply
+  control.py          remote control (Mongo control doc) + the runner
+  telegram_bridge.py  /autoapply commands, buttons, typed answers
+  telegram.py         minimal Telegram Bot API client
+  screening.py        screening questions: matching answers, asking you
+  apply/              per-platform appliers (+ base.py: submit-safety rules)
+  search/             LinkedIn (guest API) and Indeed searchers
+  ai_engine.py        LLM tailoring + validators   resume_renderer.py  Markdown → PDF
+  filter.py           scoring / blacklist / ATS detection
+  db.py               MongoDB data layer           schedule.py  local day + active hours
+  browser.py          Playwright persistent profile  session_store.py  GridFS blobs
+scripts/              runner, install_runner, login, seed_profile, dry_run, search_preview
+tests/                pytest suite (mongomock; no network)
+docs/                 documentation
+```
+
+## Limitations
+
+- **Your Mac must be awake** for runs. With the lid closed, runs pause and
+  pick up again when it wakes. `/autoapply status` shows when the runner is
+  offline.
+- **LinkedIn prohibits automated tools** in its user agreement. Keep the
+  volume low (the default is 3/day) and review what's sent; your account
+  carries the risk.
+- **Most jobs aren't Easy Apply**: roughly 60% of results go to company sites
+  and land on the apply-by-hand list.
+- **A LinkedIn re-login needs you**: when the session expires you get a
+  Telegram message, then run `scripts/login.py linkedin` on the Mac.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

@@ -1,0 +1,56 @@
+# AutoApply profile — copy to profile.yaml (git-ignored) and edit, then:
+#   python scripts/seed_profile.py
+# Re-seeding overwrites ALL settings with this file (screening answers given
+# in Telegram are kept). Field reference: docs/configuration.md
+
+# Your real, text-based resume PDF. Its text grounds every tailored resume
+# and cover letter; the PDF itself is the fallback when tailoring fails checks.
+resume_pdf: ~/Documents/My_Resume.pdf
+
+profile:
+  first_name: Jane
+  last_name: Doe
+  email: jane@example.com
+  phone_country_code: "+65"
+  phone: "81234567"          # national number, without the country code
+  city: Singapore
+  state: ""
+  country: Singapore
+  zip_code: ""               # leave empty to be asked when a form needs it
+  bio: >-
+    One or two sentences about you, used as context for tailoring. Stick to
+    facts that appear in your resume.
+  linkedin_url: null
+  portfolio_url: null
+
+# Companies never to apply to (whole-word match; e.g. your current employer).
+company_blacklist:
+  - Example Corp
+
+search:
+  job_titles: [AI Engineer, Machine Learning Engineer]
+  locations: [Singapore, Remote]     # "Remote" = LinkedIn's remote filter on your location
+  remote_only: false
+  salary_min: null
+  keywords_exclude: []
+
+bot:
+  enabled_platforms: [linkedin]      # searched: linkedin, indeed (Indeed needs apply_mode: watch)
+  auto_apply_platforms: [linkedin]   # allowed to submit; other ATSs go to /autoapply manual
+  apply_mode: review                 # review (headless) | watch (visible window) | full_auto
+  headless: true
+  min_match_score: 50
+  max_applications_per_day: 3
+  delay_between_applications_seconds: 60
+  max_pending_reviews: 10
+  timezone: Asia/Singapore
+  schedule:
+    enabled: false
+    days_of_week: [mon, tue, wed, thu, fri, sat, sun]
+    start_time: "08:00"
+    end_time: "23:00"
+
+llm:
+  provider: groq
+  model: ""        # empty = the provider default (autoapply/ai_engine.py)
+  # api_key: ...   # omit to use GROQ_API_KEY from the environment

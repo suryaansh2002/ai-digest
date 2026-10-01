@@ -1,0 +1,181 @@
+# Decisions and lessons
+
+Why AutoApply is built the way it is. Each entry is something that was
+measured or observed against real sites, not guessed. Code comments refer to
+these sections.
+
+## The loop runs on your Mac, not in the cloud
+
+**Measured (2026-10-02)** with the real image under a 512 MB cap:
+
+| Setup | Idle | During a LinkedIn Easy Apply | Result |
+|---|---|---|---|
+| Plain headless Chromium | 72 MB (whole service) | 392 MB+ sampled | OOM-killed, "Page crashed" mid-form |
+| Images/media/fonts blocked, fewer processes | 72 MB | 506 MB peak | OOM-killed again, then hung 13+ min on the dead browser |
+
+An out-of-memory kill on a shared instance takes every co-hosted service down
+with it. Datacenter IPs and new device fingerprints also make LinkedIn
+suspicious, and Indeed only works with a visible browser. So the browser runs
+on the owner's Mac, and the Telegram side, which needs no browser, runs on a
+cheap host. They meet in MongoDB (see
+[architecture.md](architecture.md#control-protocol-controlpy)).
+
+## LinkedIn session revocation
+
+The LinkedIn `li_at` session was used **once** from a Linux Docker container:
+a different browser and OS fingerprint, the same IP. LinkedIn revoked it
+within the hour; the cookie was deleted the moment it was next used. **A
+session must only be used by the browser profile it was created in.** So:
+
+- the loop runs where the session was created;
+- `BrowserManager` seeding only fills a *missing* session and never
+  overwrites a live one;
+- an expired session sends a Telegram notice instead of trying to log in.
+
+## Search: LinkedIn's guest API, not the logged-in UI
+
+LinkedIn's logged-in job search has moved to an "AI job search" UI with
+hashed class names, and it rendered a sign-up wall to headless browsers even
+with a valid session. The guest endpoints
+(`jobs-guest/jobs/api/seeMoreJobPostings/search`,
+`jobs-guest/jobs/api/jobPosting/{id}`) are server-rendered and semantic, and
+behave the same headless. Only the apply step uses the logged-in session.
+
+**Coverage.** The first version paged one title/location pair until 100
+results, counting jobs it had already seen. Two live runs only ever searched
+"AI Engineer" in Singapore, and each seen job still cost a description
+request. Now:
+
+- each pair gets ≤3 pages and ≤10 *new* jobs, and the first pair rotates;
+- seen jobs are skipped before any request;
+- filtered jobs are remembered for the run;
+- results are sorted newest first.
+
+## Route before tailoring
+
+Every LinkedIn result's link is a linkedin.com page, so everything used to go
+to the Easy Apply applier. That included postings that hand off to a company
+site, where Approve could only fail. Each job is now opened (read-only) to
+find out how it really applies. Only routes that can be auto-submitted get
+an LLM call and a review; the rest go to `/autoapply manual` with the real
+link. About 60% of LinkedIn results are company-site hand-offs.
+
+## Grounded generation
+
+An early run generated from an **empty** experience folder:
+
+- resumes came out as a name plus placeholder text;
+- one cover letter invented a project and an "18%" metric.
+
+The fixes:
+
+- generation refuses to run without the imported resume text;
+- outputs are validated: no placeholders, an Experience section with ≥3
+  bullets, every number present in the source, and "X years" claims only if
+  the resume states them (a JD's "3+ years" was copied in once);
+- one retry carries the rejection reasons;
+- after that, it falls back to your real resume, and a failing cover letter
+  is dropped.
+
+## Review queue, not a blocking review
+
+The loop originally blocked on each review in memory. One unanswered prompt
+stalled it for two days, and earlier the same silent wait was misdiagnosed
+for hours as a hang. Reviews are now Mongo documents:
+
+- the loop never waits;
+- every step is logged;
+- buttons carry a per-review token, after a stale Approve once applied to
+  whatever happened to be pending.
+
+## Never submit twice; success means confirmation
+
+- **No retries after Submit.** The original retried any failed attempt, and
+  "clicked Submit, saw no confirmation" counted as a failure, so a real
+  application could be sent up to three times. Nothing after the click is
+  retried. The flag is set *before* the click, since a click can dispatch and
+  then raise.
+- **Success needs confirmation.** Several appliers returned success on the
+  click alone. Success now needs the site's own confirmation.
+- **Surviving the re-render.** LinkedIn re-renders right after Submit, which
+  destroyed the context the confirmation check waited in. Two real
+  submissions were reported "unconfirmed". The check now retries through the
+  re-render, and falls back to the job page's "Application submitted" line.
+- **Workday's last button.** On the review page, Workday's "next" button
+  reads **Submit**. It now goes through the submit hook like every other
+  final click.
+
+## LinkedIn Easy Apply against the 2026 dialog
+
+Dry runs (fill everything, stop before Submit) found, before any real
+submission:
+
+- **Wrong phone number.** Fields are identified only by visible labels
+  ("Mobile phone number*"), with generated ids. The old selectors matched
+  nothing, so LinkedIn's pre-filled number from the account, not the
+  owner's, would have been sent.
+- **Wrong resume.** The resume step pre-selects the newest of the account's
+  stored resumes. The tailored one is now uploaded via the file chooser
+  under a per-company name and **verified selected**, or the application
+  stops.
+- **Radio options.** They're `div[role=radio]` elements whose accessible name
+  is the *question*, so options are matched by visible text.
+- **"Follow company".** It's a `div[role=checkbox]` around an input with an
+  empty label. It's unticked.
+- **Cover-letter crash.** On the review page "Cover letter" labels a
+  read-only section, so only an actual textbox is filled.
+
+## Screening answers: asked once, never guessed
+
+Answers are factual and personal (work authorisation, years of a skill,
+salary). They're asked in Telegram as buttons (the form's own options) or
+replies, saved per normalized question, and reused. Near-matches are **not**
+reused: "Current Salary" (monthly?) ≠ "Current Annual Salary". Profile fields
+answer only exact labels: a keyword match on "city" would answer "willing to
+relocate to another city?" with "Singapore".
+
+## Indeed
+
+- **Headed only.** Every headless browser gets "Blocked - Indeed.com", while
+  real Chrome with a window loads normally. It's skipped (not even contacted)
+  when headless, because repeated blocked hits escalated to an IP block once.
+- **No direct job pages.** Direct `/viewjob` visits get a Cloudflare page,
+  but clicking result cards doesn't. The searcher reads the detail pane on
+  the results page.
+- **Honeypot cards.** Hidden cards are never clicked.
+- **Signed-out pages.** A signed-out "Apply now" lands on "Sign In | Indeed
+  Accounts" at the same URL. That's detected, so the sign-in form is never
+  filled as if it were the application.
+- **The application form is not yet verified live.**
+
+## SmartRecruiters: deliberately manual
+
+The apply form sits behind DataDome. It served a CAPTCHA headless, and after
+three test loads a slider CAPTCHA to real Chrome ("automated activity on
+your network"). Solving or bypassing it isn't something this project does,
+so those jobs go to the manual list.
+
+## Daily limit and schedule
+
+- The day is the owner's local day.
+- `applied` + `unconfirmed` are counted from the database, so neither
+  midnight nor a restart hands out a fresh quota early.
+- The limit is read live, so `/autoapply set per_day` works mid-run.
+- An approval while the limit is used up says so; it once said "applied
+  shortly" while it sat queued.
+
+## Resilience
+
+A Mongo blip, a Telegram timeout or a crashed browser used to end the loop
+silently. Now:
+
+- a failed cycle backs off (30s → 5 min) and retries;
+- one bad job is skipped rather than abandoning the platform's search;
+- a dead browser is relaunched;
+- the browser is closed while idle (memory).
+
+## Kept from the original
+
+The per-platform applier structure, the search and scoring foundations, the
+AI document engine and the data models started as ports of the original MIT
+project (see [NOTICE.md](../NOTICE.md)).
