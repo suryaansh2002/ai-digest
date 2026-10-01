@@ -52,13 +52,17 @@ class BrowserManager:
     """Manages a Playwright persistent browser context.
 
     Preserves login sessions between bot runs via a persistent user-data
-    directory. `headless` follows `config.bot.apply_mode != "watch"` — "watch"
+    directory. `headless` is `config.bot.headless` (default True) unless
+    `apply_mode == "watch"`, which always opens a window — "watch"
     mode opens a real, visible browser window so you can see what the bot is
     doing, which is exactly the point of running this locally right now.
     """
 
     def __init__(self, config: "AppConfig", profile_dir: Path | None = None) -> None:
-        self.headless = config.bot.apply_mode != "watch"
+        # Explicit `headless` setting (default True); "watch" mode forces a
+        # visible window — it exists to watch the bot (and for Indeed).
+        self.headless = (getattr(config.bot, "headless", True)
+                         and config.bot.apply_mode != "watch")
         self.profile_dir = profile_dir or DEFAULT_PROFILE_DIR
         self.profile_dir.mkdir(parents=True, exist_ok=True)
 

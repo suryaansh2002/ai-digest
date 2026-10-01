@@ -26,8 +26,10 @@ from todo_bot.config import settings
 logger = logging.getLogger(__name__)
 
 
-USAGE = ("Usage: /autoapply [status|start|stop|pause|resume|pending|manual|retry &lt;id&gt;|"
-         "answer k=v|answers]\n"
+USAGE = ("Usage: /autoapply [status|start [N] [linkedin|indeed]|stop|pause|resume|pending|"
+         "approve &lt;id&gt;|skip &lt;id&gt;|manual|retry &lt;id&gt;|answer k=v|answers|config|set]\n"
+         "• start 5 — tailor at most 5 jobs this run (start 5 linkedin: LinkedIn only)\n"
+         "• config — current settings · set — change one (send /autoapply set for the list)\n"
          "• pending — reviews waiting for you\n"
          "• manual — jobs to apply to by hand (with links)\n"
          "• retry &lt;id&gt; — re-queue a login_required/error/needs_answers application\n"
@@ -43,16 +45,45 @@ def _job_line(app) -> str:
 
 
 async def _send_pending(chat_id: int) -> None:
+    """List waiting reviews — each RE-SENT with its Approve/Skip buttons, so
+    a review whose original prompt never arrived can still be answered."""
     from autoapply import db as aa_db
+    esc = telegram.html_escape
     apps = await aa_db.get_all_applications(status="pending_review", limit=LIST_LIMIT)
     approved = await aa_db.count_status("approved")
     if not apps:
         await telegram.send_message(chat_id, f"No reviews waiting. Approved and queued: {approved}.")
         return
-    lines = [f"<b>{len(apps)} review(s) waiting</b> (buttons are on each review message):"]
-    lines += [f"{_job_line(a)} · via {telegram.html_escape(a.apply_via or '?')}" for a in apps]
-    lines.append(f"\nApproved and queued to apply: {approved}")
-    await telegram.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
+    await telegram.send_message(
+        chat_id, f"<b>{len(apps)} review(s) waiting</b> · approved and queued: {approved}",
+        parse_mode="HTML")
+    for a in apps:
+        text = (f"{_job_line(a)} · via {esc(a.apply_via or '?')}\n"
+                f'<a href="{esc(a.apply_url)}">Open job posting</a>')
+        kb = {"inline_keyboard": [[
+            {"text": "✅ Approve", "callback_data": f"aa_review:approve:{a.review_token}"},
+            {"text": "⏭ Skip", "callback_data": f"aa_review:skip:{a.review_token}"},
+        ]]} if a.review_token else None
+        await telegram.send_message(chat_id, text, reply_markup=kb, parse_mode="HTML")
+
+
+async def _decide_by_id(chat_id: int, decision: str, arg: str) -> None:
+    from autoapply import db as aa_db
+    from autoapply.state import bot_state
+    try:
+        app_id = int(arg.strip().lstrip("#"))
+    except ValueError:
+        await telegram.send_message(chat_id, f"Usage: /autoapply {decision} &lt;id&gt;", parse_mode="HTML")
+        return
+    app = await aa_db.decide_review_by_id(app_id, decision)
+    if app is None:
+        await telegram.send_message(chat_id, f"#{app_id} isn't waiting for review.")
+        return
+    if decision == "approve":
+        bot_state.notify_work()
+        await telegram.send_message(chat_id, f"✅ Approved {_job_line(app)} — queued.", parse_mode="HTML")
+    else:
+        await telegram.send_message(chat_id, f"⏭ Skipped {_job_line(app)}.", parse_mode="HTML")
 
 
 async def _send_manual(chat_id: int) -> None:
@@ -109,14 +140,152 @@ async def _answer(chat_id: int, arg: str) -> None:
 async def _send_answers(chat_id: int) -> None:
     from autoapply import db as aa_db
     esc = telegram.html_escape
-    config = await aa_db.load_config()
-    answers = (config.profile.screening_answers if config else {}) or {}
+    answers = await aa_db.get_screening_answers()
     if not answers:
         await telegram.send_message(chat_id, "No screening answers saved yet.")
         return
     lines = ["<b>Screening answers</b> (keyword → answer):"]
     lines += [f"• {esc(k)} → {esc(str(v))}" for k, v in sorted(answers.items())]
     await telegram.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
+
+
+SEARCH_PLATFORMS = ("linkedin", "indeed")
+SET_HELP = (
+    "<b>/autoapply set</b> &lt;setting&gt; &lt;value&gt; — saved, used from the next start:\n"
+    "• titles AI Engineer, ML Engineer\n"
+    "• locations Singapore, Remote\n"
+    "• platforms linkedin[, indeed]\n"
+    "• per_day 5 — max applications submitted per day\n"
+    "• min_score 50\n"
+    "• pending_cap 10 — max reviews waiting before it stops tailoring\n"
+    "• headless on|off\n"
+    "• schedule 09:00-21:00 | off\n"
+    "• blacklist add|remove &lt;company&gt;"
+)
+
+
+def _parse_start(rest: str) -> tuple[dict, str | None]:
+    """`start [N] [linkedin|indeed]` -> (run overrides, error)."""
+    overrides: dict = {}
+    for token in rest.replace(",", " ").split():
+        t = token.lower()
+        if t.isdigit() and 0 < int(t) <= 50:
+            overrides["max_reviews_per_run"] = int(t)
+        elif t in SEARCH_PLATFORMS:
+            overrides.setdefault("enabled_platforms", []).append(t)
+        else:
+            return {}, (f"Didn't understand “{telegram.html_escape(token)}”. Usage: "
+                        "/autoapply start [number of jobs, 1-50] [linkedin|indeed]")
+    return overrides, None
+
+
+async def _send_config(chat_id: int) -> None:
+    from autoapply import db as aa_db
+    esc = telegram.html_escape
+    c = await aa_db.load_config()
+    if c is None:
+        await telegram.send_message(chat_id, "No AutoApply config yet — run the seed script.")
+        return
+    b, sc = c.bot, c.search_criteria
+    headless = b.headless and b.apply_mode != "watch"
+    sched = (f"{b.schedule.start_time}-{b.schedule.end_time} ({', '.join(b.schedule.days_of_week)})"
+             if b.schedule.enabled else "off (runs any time)")
+    lines = [
+        "<b>AutoApply settings</b>",
+        f"Titles: {esc(', '.join(sc.job_titles))}",
+        f"Locations: {esc(', '.join(sc.locations))}",
+        f"Platforms: {', '.join(b.enabled_platforms)} · may submit via: {', '.join(b.auto_apply_platforms)}",
+        f"Mode: {b.apply_mode} · {'headless' if headless else 'visible window'}"
+        + (" (Indeed is skipped while headless)" if headless and "indeed" in b.enabled_platforms else ""),
+        f"Per day: {b.max_applications_per_day} · min score: {b.min_match_score} · "
+        f"pending cap: {b.max_pending_reviews}",
+        f"Schedule: {sched} · timezone {b.timezone}",
+        f"Blacklist: {esc(', '.join(c.company_blacklist)) or '—'}",
+        "",
+        "Run: /autoapply start [N] [linkedin|indeed] · change: /autoapply set (see /autoapply set)",
+    ]
+    await telegram.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
+
+
+def _apply_setting(c, key: str, value: str) -> str:
+    """Change one setting on the AppConfig `c`; returns a confirmation, or
+    raises ValueError with a message for the owner."""
+    import re
+    items = [v.strip() for v in value.split(",") if v.strip()]
+    b = c.bot
+    if key == "titles":
+        if not items:
+            raise ValueError("Give at least one title.")
+        c.search_criteria.job_titles = items
+        return f"Titles: {', '.join(items)}"
+    if key == "locations":
+        if not items:
+            raise ValueError("Give at least one location.")
+        c.search_criteria.locations = items
+        return f"Locations: {', '.join(items)}"
+    if key == "platforms":
+        bad = [p for p in items if p.lower() not in SEARCH_PLATFORMS]
+        if not items or bad:
+            raise ValueError("Platforms are linkedin and/or indeed.")
+        b.enabled_platforms = [p.lower() for p in items]
+        return f"Platforms: {', '.join(b.enabled_platforms)}"
+    if key in ("per_day", "min_score", "pending_cap"):
+        limits = {"per_day": (1, 50), "min_score": (0, 100), "pending_cap": (1, 50)}[key]
+        if not value.strip().isdigit() or not limits[0] <= int(value) <= limits[1]:
+            raise ValueError(f"{key} must be a number from {limits[0]} to {limits[1]}.")
+        attr = {"per_day": "max_applications_per_day", "min_score": "min_match_score",
+                "pending_cap": "max_pending_reviews"}[key]
+        setattr(b, attr, int(value))
+        return f"{key}: {int(value)}"
+    if key == "headless":
+        if value.lower() not in ("on", "off"):
+            raise ValueError("headless on|off")
+        b.headless = value.lower() == "on"
+        if b.headless and b.apply_mode == "watch":
+            b.apply_mode = "review"  # watch always shows the window
+        return f"headless: {value.lower()}"
+    if key == "schedule":
+        if value.lower() == "off":
+            b.schedule.enabled = False
+            return "schedule: off (runs any time)"
+        m = re.fullmatch(r"\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s*", value)
+        if not m:
+            raise ValueError("schedule 09:00-21:00, or schedule off")
+        b.schedule.enabled, b.schedule.start_time, b.schedule.end_time = True, m.group(1), m.group(2)
+        return f"schedule: {m.group(1)}-{m.group(2)} ({', '.join(b.schedule.days_of_week)})"
+    if key == "blacklist":
+        op, _, name = value.partition(" ")
+        name = name.strip()
+        if op.lower() not in ("add", "remove") or not name:
+            raise ValueError("blacklist add &lt;company&gt; | blacklist remove &lt;company&gt;")
+        if op.lower() == "add":
+            if name.lower() not in (x.lower() for x in c.company_blacklist):
+                c.company_blacklist.append(name)
+        else:
+            c.company_blacklist = [x for x in c.company_blacklist if x.lower() != name.lower()]
+        return f"Blacklist: {', '.join(c.company_blacklist) or '—'}"
+    raise ValueError(f"Unknown setting “{key}”.")
+
+
+async def _set(chat_id: int, rest: str) -> None:
+    from autoapply import bot_loop as aa_loop
+    from autoapply import db as aa_db
+    key, _, value = rest.strip().partition(" ")
+    if not key or not value.strip():
+        await telegram.send_message(chat_id, SET_HELP, parse_mode="HTML")
+        return
+    c = await aa_db.load_config()
+    if c is None:
+        await telegram.send_message(chat_id, "No AutoApply config yet — run the seed script.")
+        return
+    try:
+        done = _apply_setting(c, key.lower(), value.strip())
+    except ValueError as e:
+        await telegram.send_message(chat_id, f"⚠️ {e}", parse_mode="HTML")
+        return
+    await aa_db.save_config(c)
+    note = " Takes effect at the next /autoapply start." if aa_loop.is_running() else ""
+    await telegram.send_message(chat_id, f"✅ {telegram.html_escape(done)}.{note}")
 
 
 async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
@@ -133,10 +302,28 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
     action = action.lower()
     try:
         if action == "start":
-            started = await aa_loop.start_loop()
+            overrides, problem = _parse_start(rest)
+            if problem:
+                await telegram.send_message(chat_id, problem)
+                return
+            started = await aa_loop.start_loop(overrides or None)
+            if not started:
+                await telegram.send_message(chat_id, "Already running — /autoapply stop first to change the run.")
+                return
+            parts = []
+            if "max_reviews_per_run" in overrides:
+                parts.append(f"up to {overrides['max_reviews_per_run']} job(s)")
+            if "enabled_platforms" in overrides:
+                parts.append(" + ".join(overrides["enabled_platforms"]))
             await telegram.send_message(
-                chat_id, "▶️ AutoApply bot loop started." if started else "Already running.",
-            )
+                chat_id, "▶️ AutoApply started" + (f" — {', '.join(parts)} this run" if parts else "")
+                + ". Reviews will arrive here; /autoapply status anytime.")
+            return
+        if action == "config":
+            await _send_config(chat_id)
+            return
+        if action == "set":
+            await _set(chat_id, rest)
             return
         if action == "stop":
             stopped = await aa_loop.stop_loop()
@@ -166,6 +353,9 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
             return
         if action == "answer":
             await _answer(chat_id, rest)
+            return
+        if action in ("approve", "skip"):
+            await _decide_by_id(chat_id, action, rest)
             return
         if action == "answers":
             await _send_answers(chat_id)
@@ -203,16 +393,73 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
         await telegram.send_message(chat_id, "AutoApply isn't reachable right now (Mongo connection issue?).")
 
 
+async def _save_answer_and_requeue(chat_id: int, question: dict, answer: str) -> None:
+    """Store the owner's answer under the exact question, then re-queue any
+    application that now has every answer it was waiting for."""
+    from autoapply import db as aa_db
+    from autoapply.state import bot_state
+    esc = telegram.html_escape
+    await aa_db.save_screening_answer(question["key"], answer, question=question["text"])
+    await telegram.send_message(
+        chat_id, f"✅ Saved: <i>{esc(question['text'])}</i> → <b>{esc(answer)}</b>", parse_mode="HTML")
+    requeued = await aa_db.requeue_answered_applications()
+    if requeued:
+        bot_state.notify_work()
+        names = ", ".join(_job_line(a) for a in requeued)
+        await telegram.send_message(chat_id, f"▶️ All answers in — re-queued {names}.", parse_mode="HTML")
+
+
+async def handle_reply(chat_id: int, user_id: int, reply_to_message_id: int, text: str) -> bool:
+    """A typed answer: the owner REPLIED to a screening-question prompt.
+    Returns False when the reply isn't to one of our prompts, so the to-do
+    bot handles the message as usual."""
+    if not settings.is_owner(user_id) or not reply_to_message_id:
+        return False
+    from autoapply import db as aa_db
+    from autoapply.screening import valid_answer
+    try:
+        question = await aa_db.get_question_by_prompt(reply_to_message_id)
+    except Exception:
+        # autoapply's db unavailable — never swallow the owner's to-do message.
+        logger.warning("Screening-question lookup failed; treating as a to-do message", exc_info=True)
+        return False
+    if question is None:
+        return False
+    answer = (text or "").strip()
+    options = question.get("options") or []
+    if question.get("kind") in ("choice", "select") and options:
+        # accept any capitalisation, but store the form's own spelling
+        answer = next((o for o in options if o.lower() == answer.lower()), answer)
+    problem = valid_answer(question.get("kind") or "text", answer, options)
+    if problem:
+        await telegram.send_message(chat_id, f"⚠️ {problem} Reply to the question again.")
+        return True
+    await _save_answer_and_requeue(chat_id, question, answer)
+    return True
+
+
 async def handle_callback(user_id: int, data: str) -> bool:
-    """Review / login button taps. Returns True if `data` was one of ours (so
-    the caller knows not to fall through to its own routing)."""
-    if not (data.startswith("aa_review:") or data.startswith("aa_login:")):
+    """Review / login / screening-answer button taps. Returns True if `data`
+    was one of ours (so the caller knows not to fall through to its own
+    routing)."""
+    if not (data.startswith("aa_review:") or data.startswith("aa_login:") or data.startswith("aa_q:")):
         return False
     if not settings.is_owner(user_id):
         return True  # ours, but silently ignored for a non-owner
 
     from autoapply import db as aa_db
     from autoapply.state import bot_state
+
+    if data.startswith("aa_q:"):
+        # "aa_q:<question id>:<option index>" — a tapped answer option.
+        _, qid, index = (data.split(":") + ["", ""])[:3]
+        question = await aa_db.get_screening_question(qid)
+        options = (question or {}).get("options") or []
+        if question is None or not index.isdigit() or int(index) >= len(options):
+            await telegram.send_message(user_id, "That question is no longer active.")
+            return True
+        await _save_answer_and_requeue(user_id, question, options[int(index)])
+        return True
 
     if data.startswith("aa_review:"):
         # "aa_review:<action>:<token>" — the token names ONE queued review

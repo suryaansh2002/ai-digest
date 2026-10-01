@@ -82,8 +82,9 @@ async def main() -> None:
 
     await aa_db.connect()
     try:
-        # Screening answers are the owner's own, given over Telegram
-        # (/autoapply answer) — carry them over instead of wiping them.
+        # Screening answers are the owner's own, given over Telegram — the
+        # legacy profile ones are carried over (newer ones live in their own
+        # collection, which this script never touches).
         existing = await aa_db.load_config()
         screening_answers = existing.profile.screening_answers if existing else {}
         config = AppConfig(
@@ -142,20 +143,24 @@ async def main() -> None:
                 # Indeed re-enabled 2026-09-26: the earlier IP block (from an
                 # unpaced test run) had expired, and a real visible Chrome
                 # loads sg.indeed.com with no challenge. Indeed blocks EVERY
-                # headless browser, though, hence "watch" below — the bot loop
-                # drops Indeed (without contacting it) if run headless.
+                # headless browser, though: with the headless default below
+                # the loop skips Indeed (without contacting it) and says so
+                # once per run; use apply_mode="watch" to include it.
                 enabled_platforms=["linkedin", "indeed"],
-                apply_mode="watch",    # visible Chrome window; still review-gated
-                                       # exactly like "review": tailored jobs are
-                                       # queued in Telegram and only applied once
-                                       # approved. The loop never waits on a
-                                       # review (2026-09-28 review queue).
+                # Headless by default (owner's call, 2026-10-02). Every job is
+                # still review-gated in Telegram. For a visible window — to
+                # watch a run, or to include Indeed — set apply_mode="watch".
+                apply_mode="review",
+                headless=True,
                 min_match_score=50,   # location is a hard disqualifier now, so
                                       # this only ranks jobs already in
                                       # Singapore/Remote (see autoapply/filter.py).
                 max_applications_per_day=3,        # conservative for a first real run
                 delay_between_applications_seconds=60,
                 max_pending_reviews=10,  # stop tailoring past 10 unanswered reviews
+                # Only these may submit; Greenhouse/Lever/Ashby/Workday hand-offs
+                # go to /autoapply manual for now (owner's call, 2026-10-01).
+                auto_apply_platforms=["linkedin", "indeed"],
                 timezone="Asia/Singapore",  # the day max_applications_per_day counts
                 # Active hours. Configured but OFF while testing end to end at
                 # night; set enabled=True to only search/apply inside the window.
@@ -178,7 +183,8 @@ async def main() -> None:
         print(f"  Profile: {config.profile.full_name} <{config.profile.email}>")
         print(f"  Job titles: {', '.join(config.search_criteria.job_titles)}")
         print(f"  Locations: {', '.join(config.search_criteria.locations)}")
-        print(f"  Platforms: {', '.join(config.bot.enabled_platforms)}, mode={config.bot.apply_mode}")
+        print(f"  Platforms: {', '.join(config.bot.enabled_platforms)}, mode={config.bot.apply_mode}, "
+              f"headless={config.bot.headless and config.bot.apply_mode != 'watch'}")
         print(f"  Company blacklist: {', '.join(config.company_blacklist)}")
     finally:
         await aa_db.close()

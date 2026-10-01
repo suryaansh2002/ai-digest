@@ -1190,6 +1190,95 @@ problems:
   - The local to-do bot also serves real prod data whenever the webhook
     points at ngrok.
 
+## Screening answers via Telegram, LinkedIn/Indeed-only scope, closed postings (2026-10-01)
+- **Answering is now tap-or-reply** (`autoapply/screening.py`).
+  - An applier that hits required questions with no saved answer returns
+    `needs_answers=[{"text","kind","options"}]`, where kind is choice, select,
+    number or text and the options are read from the form.
+  - `screening.request_answers` sends one header message and then one
+    message per question. Choice/select questions with ≤12 options get the
+    form's real options as buttons (`aa_q:<qid>:<i>`). Everything else is a
+    force-reply prompt; the owner's reply is routed by `todo_bot/main.py`
+    (reply_to_message) → `autoapply_bridge.handle_reply`. Non-matching replies
+    fall through to the to-do bot, and a db error falls through too.
+  - Answers are saved in the `screening_answers` collection, keyed by the
+    NORMALIZED question (`screening.normalize`), so LinkedIn's standard
+    questions are answered once and reused. Full question text can contain
+    ".", so it can't be a field name in the config doc.
+  - `requeue_answered_applications` moves a `needs_answers` app back to
+    `approved` once every one of its `question_keys` has an acceptable
+    answer. No `/autoapply retry` is needed.
+  - A saved answer the form still rejected is remembered on the question
+    (`rejected`), NOT deleted (a keyword answer may be right elsewhere). It is
+    re-asked, and the application won't re-queue on that same answer.
+  - Matching order (`find_answer`): exact question, then the longest
+    contained keyword, then EXACT profile labels (City/Country/Postal Code,
+    exact only: "relocate to another city?" must not get "Singapore").
+  - `/autoapply answer k=v` and `/autoapply answers` still work, and the
+    legacy `profile.screening_answers` are merged in on read.
+- **Scope:** `bot.auto_apply_platforms` = `["linkedin", "indeed"]`. A
+  Greenhouse/Lever/Ashby/Workday hand-off still has an applier but is
+  recorded as `manual_required` ("auto-apply is limited to …").
+- **Closed postings:** LinkedIn's "No longer accepting applications" gives
+  status `closed`, at routing time or at apply time (an old approval).
+  Before, it was "Easy Apply button not found → manual".
+- **Old approvals:** approving a still-pending review applies the STORED
+  tailored resume, cover letter and link. Nothing is re-searched or
+  re-generated, and there's no expiry yet. A deleted or decided review says
+  "no longer active".
+- `_final_submit` now sets `_submit_clicked` BEFORE `element.click()` (a
+  click can dispatch and then raise, which must not be retried).
+
+## First real LinkedIn run + hardening (2026-10-02)
+- **5 real Easy Apply submissions**, all confirmed on LinkedIn's job page
+  ("Application submitted"): MS Capital (#38), SHIELD (#40), Hays (#41),
+  TCS (#42), Unison (#45). 13 screening answers were given via Telegram
+  tap/reply, and apps re-queued themselves.
+- **Confirmation bug (fixed):** LinkedIn re-renders right after Submit,
+  destroying the context `_wait_for_confirmation` waited in, and ANY error
+  counted as "not confirmed". MS Capital and Hays were sent but reported
+  unconfirmed. Now only a timeout means no; other errors retry. LinkedIn also
+  falls back to re-reading the job page (`confirm_on_job_page`, read-only).
+  #38/#41 were re-marked applied after that check.
+- **Cover-letter crash (fixed):** on the review page "Cover letter" also
+  labels a read-only section; `get_by_label` matched it and `input_value()`
+  threw (SHIELD, before Submit). Now `get_by_role("textbox", name=/cover letter/)`.
+- **Follow-company (fixed, verified live):** the box is `div[role=checkbox]
+  [aria-label^="Follow …"][aria-checked]` around a hidden input with an empty
+  label. The old code read the label and never unticked it, so the 5 run
+  companies are probably followed.
+- "Location (city)" shows `urn:li:geo:…` on the review page. That is
+  LinkedIn's own unlabelled, optional autocomplete; the bot doesn't touch it.
+- **Headless by default:** `bot.headless=True`, and `apply_mode="watch"`
+  forces a window. A headless Easy Apply dry run was verified end to end, but
+  Indeed is skipped headless. The seed uses `review` + headless.
+- **Search coverage (fixed):** each title×location combo gets ≤3 pages / ≤10
+  NEW jobs, and the starting combo rotates per cycle. `is_seen(external_id)`
+  (recorded in Mongo, or skipped this run) is checked BEFORE a description
+  fetch, and seen jobs don't count. Results are sorted by date (`sortBy=DD`).
+  "Remote" = `f_WT=2` on the real location. Both earlier live runs had only
+  ever searched "AI Engineer"/Singapore.
+- **Resilience:** `run_bot` wraps each cycle and backs off 30s→5min on
+  failure (Mongo blip, Telegram timeout); only Stop ends it.
+  `_healthy_page` relaunches a dead browser, and `_run_cycle` skips one bad
+  job (`JOB_ERROR`) instead of abandoning the platform. Unrecorded outcomes
+  (filtered, sign-in-needed, no resume) are `SKIPPED_FOR_RUN`.
+- **Lost review prompts:** `/autoapply approve|skip <id>`; `/autoapply
+  pending` re-sends each review with live buttons. The review text shrinks
+  the RAW cover letter to fit 4000 chars (the old `[:4000]` on finished HTML
+  could split an entity and get the whole message rejected).
+- **Daily limit:** `unconfirmed` (Submit clicked) counts, via
+  `SUBMITTED_STATUSES` + `submitted_at`. The BotConfig default per_day is now
+  5 (it was 50, risky for a deploy that never ran the seed).
+- **Run settings from Telegram:**
+  - `/autoapply start [N] [linkedin|indeed]` sets per-run overrides
+    (`max_reviews_per_run`, `enabled_platforms`), not saved.
+  - `/autoapply config` shows the settings.
+  - `/autoapply set <titles|locations|platforms|per_day|min_score|
+    pending_cap|headless|schedule|blacklist add/remove> <value>` saves them.
+    Note: `scripts/seed_autoapply_profile.py` overwrites them all except
+    screening answers.
+
 ### Still flagged, not built
 - **The day/hour scheduler** (`core/scheduler.py`'s `BotScheduler` isn't
   ported) — needed before trusting `max_applications_per_day` over an

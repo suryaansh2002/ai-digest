@@ -203,6 +203,13 @@ async def _route_update(update: dict[str, Any]) -> None:
 
     if "text" in message:
         text = message["text"].strip()
+        reply_to = (message.get("reply_to_message") or {}).get("message_id")
+        if reply_to and not text.startswith("/"):
+            # The owner answering an AutoApply screening question by replying
+            # to it — must not become a to-do task. Anything else falls through.
+            from todo_bot import autoapply_bridge
+            if await autoapply_bridge.handle_reply(chat_id, user_id, reply_to, text):
+                return
         if text.startswith("/"):
             await _handle_command(chat_id, user_id, text)
         else:
@@ -889,7 +896,7 @@ async def _handle_callback(cq: dict[str, Any]) -> None:
         await _handle_habit_button(cq_id or "", chat_id, user_id, message, data)
         return
 
-    if data.startswith("aa_review:") or data.startswith("aa_login:"):
+    if data.startswith("aa_review:") or data.startswith("aa_login:") or data.startswith("aa_q:"):
         from todo_bot import autoapply_bridge
         await telegram.answer_callback_query(cq_id or "", "")
         await autoapply_bridge.handle_callback(user_id, data)

@@ -50,94 +50,113 @@ MIN_DETAIL_GAP_SECONDS = 3
 MAX_DETAIL_GAP_SECONDS = 8
 
 
+# Coverage (2026-10-02). The original paged ONE title/location combo until
+# 100 results — counting jobs already seen — so both live runs only ever
+# searched "AI Engineer" in Singapore; the other 7 combos (ML Engineer,
+# Backend, Full-Stack, Remote) were never reached. And every seen job still
+# cost a description request before the loop's dedup check. Now each combo
+# gets a bounded share, seen jobs are skipped BEFORE any request and don't
+# count, and the starting combo rotates per cycle.
+MAX_PAGES_PER_COMBO = 3       # 30 listings per title/location per cycle
+MAX_NEW_PER_COMBO = 10        # then move on to the next combo
+REMOTE_WORK_TYPE = "2"        # LinkedIn f_WT: 1 on-site, 2 remote, 3 hybrid
+
+
+def search_location(location: str, all_locations) -> tuple[str, bool]:
+    """("Singapore", remote?) for one configured location. "Remote" means
+    LinkedIn's remote filter applied to the owner's real location — searching
+    for a place literally called "Remote" returns noise."""
+    if location.strip().lower() != "remote":
+        return location, False
+    base = next((l for l in all_locations if l.strip().lower() != "remote"), "Worldwide")
+    return base, True
+
+
 class LinkedInSearcher(BaseSearcher):
     """Search LinkedIn jobs via the guest jobs API."""
 
-    def search(self, criteria: SearchCriteria, page=None) -> Iterator[RawJob]:
+    def __init__(self) -> None:
+        self._cycle = 0  # rotates which combo goes first
+
+    def search(self, criteria: SearchCriteria, page=None, is_seen=None) -> Iterator[RawJob]:
+        """Yield NEW jobs across every title x location combo. `is_seen(
+        external_id) -> bool` (from the bot loop: already recorded, or
+        filtered earlier this run) is checked before a job's description is
+        fetched; seen jobs cost nothing and count toward nothing."""
         if page is None:
             logger.warning("LinkedInSearcher requires a Playwright page")
             return
+        is_seen = is_seen or (lambda external_id: False)
+        max_new = getattr(criteria, "max_results_per_search", 100)
+        combos = [(t, l) for t in criteria.job_titles for l in criteria.locations]
+        if not combos:
+            return
+        offset = self._cycle % len(combos)
+        self._cycle += 1
+        combos = combos[offset:] + combos[:offset]
 
-        max_results = getattr(criteria, "max_results_per_search", 100)
         found = 0
-        first = True
+        for i, (title, location) in enumerate(combos):
+            if found >= max_new:
+                return
+            if i:
+                time.sleep(random.uniform(MIN_SEARCH_GAP_SECONDS, MAX_SEARCH_GAP_SECONDS))
+            try:
+                for raw_job in self._search_combo(page, title, location, criteria, is_seen=is_seen,
+                                                  remaining=min(MAX_NEW_PER_COMBO, max_new - found)):
+                    found += 1
+                    yield raw_job
+            except BotChallengeDetected:
+                logger.warning("LinkedIn: blocked by a bot-detection challenge page — "
+                               "stopping this cycle's LinkedIn searches.")
+                return
+            except Exception as e:
+                logger.error("LinkedIn search failed for '%s' in '%s': %s", title, location, e)
 
-        for title in criteria.job_titles:
-            for location in criteria.locations:
-                if found >= max_results:
-                    return
-
-                if not first:
-                    time.sleep(random.uniform(MIN_SEARCH_GAP_SECONDS, MAX_SEARCH_GAP_SECONDS))
-                first = False
-
-                try:
-                    for raw_job in self._search_combo(
-                        page, title, location, criteria, max_results - found
-                    ):
-                        found += 1
-                        yield raw_job
-                        if found >= max_results:
-                            return
-                except BotChallengeDetected:
-                    logger.warning(
-                        "LinkedIn: blocked by a bot-detection challenge page — "
-                        "stopping this cycle's LinkedIn searches."
-                    )
-                    return
-                except Exception as e:
-                    logger.error(
-                        "LinkedIn search failed for '%s' in '%s': %s",
-                        title, location, e,
-                    )
-
-    def _search_combo(
-        self, page, title: str, location: str, criteria, remaining: int
-    ) -> Iterator[RawJob]:
-        found = 0
-        start = 0
-        first_page = True
-
-        while found < remaining:
-            if not first_page:
+    def _search_combo(self, page, title: str, location: str, criteria, is_seen=None,
+                      remaining: int = MAX_NEW_PER_COMBO) -> Iterator[RawJob]:
+        is_seen = is_seen or (lambda external_id: False)
+        where, remote = search_location(location, criteria.locations)
+        remote = remote or getattr(criteria, "remote_only", False)
+        found = seen = 0
+        for page_num in range(MAX_PAGES_PER_COMBO):
+            if found >= remaining:
+                break
+            if page_num:
                 time.sleep(random.uniform(2, 5))
-            first_page = False
+            start = page_num * PAGE_SIZE
+            url = (f"{GUEST_SEARCH_URL}?keywords={quote_plus(title)}"
+                   f"&location={quote_plus(where)}&sortBy=DD&start={start}")
+            if remote:
+                url += f"&f_WT={REMOTE_WORK_TYPE}"
 
-            url = (
-                f"{GUEST_SEARCH_URL}?keywords={quote_plus(title)}"
-                f"&location={quote_plus(location)}&start={start}"
-            )
-            if getattr(criteria, "remote_only", False):
-                url += "&f_WT=2"
-
-            logger.info("LinkedIn: searching '%s' in '%s' (start=%d)", title, location, start)
+            logger.info("LinkedIn: searching '%s' in '%s'%s (start=%d)",
+                        title, where, " [remote]" if remote else "", start)
             page.goto(url, wait_until="domcontentloaded", timeout=30000)
             time.sleep(2)
 
             if "login" in page.url or "authwall" in page.url:
-                logger.warning(
-                    "LinkedIn requires login. Please log in via the browser "
-                    "and restart the bot."
-                )
+                logger.warning("LinkedIn requires login. Please log in via the browser "
+                               "and restart the bot.")
                 return
-
             if is_bot_challenge(page):
                 raise BotChallengeDetected(f"LinkedIn challenge page at {page.url}")
 
             drafts = self._collect_page_drafts(page)
             if not drafts:
-                logger.info("LinkedIn: no more results at start=%d", start)
-                return
-
+                break
             for draft in drafts:
                 if found >= remaining:
-                    return
+                    break
+                if is_seen(f"linkedin-{draft['job_id']}"):
+                    seen += 1
+                    continue
                 raw_job = self._hydrate_job(page, draft)
                 if raw_job:
                     found += 1
                     yield raw_job
-
-            start += PAGE_SIZE
+        logger.info("LinkedIn: '%s' in '%s'%s — %d new, %d already seen",
+                    title, where, " [remote]" if remote else "", found, seen)
 
     def _collect_page_drafts(self, page) -> list[dict]:
         """Extract every field available on the RESULTS page itself (title,

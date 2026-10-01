@@ -26,6 +26,7 @@ from mongomock_motor import AsyncMongoMockClient
 from autoapply import bot_loop as loop_mod
 from autoapply import db as aa_db
 from autoapply import schedule
+from autoapply.screening import normalize as schedule_key
 from autoapply.apply.base import ApplyResult, BaseApplier
 from autoapply.config import ScheduleConfig
 from autoapply.filter import ScoredJob
@@ -172,10 +173,27 @@ async def test_stop_button_stops_but_keeps_pending_reviews(sent):
     assert (await aa_db.get_all_applications())[0].status == "pending_review"
 
 
-async def test_pending_command_lists_waiting_reviews(sent):
+async def test_pending_resends_each_review_with_working_buttons(sent):
+    """A review whose prompt never arrived must still be answerable."""
     await _app()
     await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "pending")
-    assert "1 review(s) waiting" in sent[-1]["text"] and "MS Capital" in sent[-1]["text"]
+    assert "1 review(s) waiting" in sent[-2]["text"]
+    assert "MS Capital" in sent[-1]["text"]
+    approve = sent[-1]["kb"]["inline_keyboard"][0][0]["callback_data"]
+    assert approve == "aa_review:approve:tok1"
+    await autoapply_bridge.handle_callback(OWNER_ID, approve)
+    assert (await aa_db.get_all_applications())[0].status == "approved"
+
+
+async def test_approve_and_skip_by_id(sent):
+    a = await _app(token="a", external_id="linkedin-a")
+    b = await _app(token="b", external_id="linkedin-b")
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"approve {a}")
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"skip #{b}")
+    assert (await aa_db.get_application(a)).status == "approved"
+    assert (await aa_db.get_application(b)).status == "skipped"
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"approve {a}")  # already decided
+    assert "isn't waiting" in sent[-1]["text"]
 
 
 async def test_manual_command_lists_links_escaped(sent):
@@ -207,6 +225,7 @@ def _config(apply_mode="review", max_pending=10, max_per_day=3, schedule_cfg=Non
     return SimpleNamespace(
         bot=SimpleNamespace(
             apply_mode=apply_mode, max_pending_reviews=max_pending,
+            auto_apply_platforms=["linkedin", "indeed"],
             max_applications_per_day=max_per_day, delay_between_applications_seconds=0,
             timezone="Asia/Singapore", schedule=schedule_cfg or ScheduleConfig(),
             cover_letter_enabled=True, cover_letter_template="",
@@ -249,7 +268,7 @@ async def test_found_job_is_queued_for_review_without_blocking(loop_env):
         loop_mod._handle_found_job, _raw(), _config(), MagicMock(), call_async,
         loop_env.emit, loop_env.tmp,
     )
-    assert outcome is None  # returned straight away — nothing waited on the owner
+    assert outcome == loop_mod.QUEUED  # returned straight away — nothing waited on the owner
     [app] = await aa_db.get_all_applications()
     assert app.status == "pending_review" and app.review_token and app.target_platform == "linkedin"
     review = [k for t, k in loop_env.events if t == "REVIEW"][0]
@@ -299,7 +318,8 @@ async def test_process_queue_applies_and_records_outcome(loop_env, monkeypatch, 
 
     assert n == 1 and calls[0]["platform"] == "linkedin"
     assert (await aa_db.get_application(app_id)).status == status
-    assert bot_state.applied_today == (1 if status == "applied" else 0)
+    # "unconfirmed" = Submit clicked: counts toward the daily limit (2026-10-02)
+    assert bot_state.applied_today == (1 if status in ("applied", "unconfirmed") else 0)
 
 
 async def test_daily_limit_leaves_approved_in_the_queue(loop_env, monkeypatch):
@@ -445,36 +465,119 @@ async def _seed_config():
     ))
 
 
-async def test_needs_answers_is_recorded_retryable_and_notified(loop_env, monkeypatch):
+SPONSOR_Q = "Will you now or in the future require sponsorship for employment visa status?"
+PYTHON_Q = "How many years of work experience do you have with Python (Programming Language)?"
+
+
+@pytest.fixture
+def prompts(monkeypatch):
+    """Captures what autoapply.screening sends to the owner (worker thread)."""
+    from todo_bot import telegram as todo_telegram
+    calls = []
+
+    async def fake_send(chat_id, text, reply_markup=None, parse_mode=None):
+        calls.append({"text": text, "kb": reply_markup})
+        return {"ok": True, "result": {"message_id": 1000 + len(calls)}}
+
+    monkeypatch.setattr(todo_telegram, "send_message", fake_send)
+    return calls
+
+
+async def _needs_answers(loop_env, monkeypatch, questions):
     await _seed_config()
     app_id = await _app()
     await aa_db.decide_review("tok1", "approve")
-    question = "Will you now or in the future require sponsorship for employment visa status?"
     monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(
-        success=False, needs_answers=[question]))
+        success=False, needs_answers=questions))
     call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
     await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async, loop_env.emit)
+    return app_id
 
+
+async def test_missing_answers_are_asked_one_message_per_question(loop_env, monkeypatch, prompts):
+    app_id = await _needs_answers(loop_env, monkeypatch, [
+        {"text": SPONSOR_Q, "kind": "choice", "options": ["Yes", "No"]},
+        {"text": PYTHON_Q, "kind": "number", "options": []},
+    ])
     assert (await aa_db.get_application(app_id)).status == "needs_answers"
-    event = [k for t, k in loop_env.events if t == "NEEDS_ANSWERS"][0]
-    assert event["questions"] == [question] and event["application_id"] == app_id
-    assert (await aa_db.requeue_application(app_id)).status == "approved"
+    header, choice, number = prompts
+    assert f"#{app_id}" in header["text"] and "Nothing was submitted" in header["text"]
+    # choice question: the form's real options as buttons
+    labels = [b["text"] for row in choice["kb"]["inline_keyboard"] for b in row]
+    assert labels == ["Yes", "No"] and choice["kb"]["inline_keyboard"][0][0]["callback_data"].startswith("aa_q:")
+    # number question: a force-reply prompt
+    assert number["kb"]["force_reply"] is True and "number" in number["text"]
+
+
+async def test_tapping_an_option_saves_it_and_requeues_when_complete(loop_env, monkeypatch, prompts):
+    app_id = await _needs_answers(loop_env, monkeypatch, [
+        {"text": SPONSOR_Q, "kind": "choice", "options": ["Yes", "No"]},
+        {"text": PYTHON_Q, "kind": "number", "options": []},
+    ])
+    tap_no = prompts[1]["kb"]["inline_keyboard"][0][1]["callback_data"]
+    await autoapply_bridge.handle_callback(OWNER_ID, tap_no)
+    assert (await aa_db.get_screening_answers())[schedule_key(SPONSOR_Q)] == "No"
+    assert (await aa_db.get_application(app_id)).status == "needs_answers"  # Python still open
+
+    handled = await autoapply_bridge.handle_reply(OWNER_ID, OWNER_ID, 1003, "4")  # reply to the Python prompt
+    assert handled is True
+    assert (await aa_db.get_application(app_id)).status == "approved"
+    assert "re-queued" in prompts[-1]["text"]
+
+
+async def test_reply_validation_and_non_question_replies(loop_env, monkeypatch, prompts):
+    await _needs_answers(loop_env, monkeypatch, [{"text": PYTHON_Q, "kind": "number", "options": []}])
+    assert await autoapply_bridge.handle_reply(OWNER_ID, OWNER_ID, 1002, "about four") is True
+    assert "needs a number" in prompts[-1]["text"]
+    # a reply to some other message is NOT ours — the to-do bot must get it
+    assert await autoapply_bridge.handle_reply(OWNER_ID, OWNER_ID, 5555, "buy milk") is False
+    # and a non-owner's reply is never ours
+    assert await autoapply_bridge.handle_reply(222, 222, 1002, "4") is False
+
+
+async def test_an_answered_question_is_reused_across_applications():
+    from autoapply.screening import find_answer
+    await aa_db.save_screening_answer(schedule_key(PYTHON_Q), "4", question=PYTHON_Q)
+    answers = await aa_db.get_screening_answers()
+    assert find_answer(PYTHON_Q + "*", answers) == "4"   # same question on another job's form
+    assert find_answer("How many years of work experience do you have with Git?", answers) is None
+
+
+async def test_a_rejected_saved_answer_is_reasked_and_blocks_requeue(loop_env, monkeypatch, prompts):
+    await _seed_config()
+    await aa_db.save_screening_answer("sponsorship", "Yes")
+    app_id = await _needs_answers(loop_env, monkeypatch, [
+        {"text": SPONSOR_Q, "kind": "choice", "options": ["Yes", "No"]}])
+    assert "wasn't accepted" in prompts[1]["text"]
+    assert await aa_db.requeue_answered_applications() == []   # same answer: not re-queued
+    assert (await aa_db.get_screening_answers())["sponsorship"] == "Yes"  # kept for other questions
+    await aa_db.save_screening_answer(schedule_key(SPONSOR_Q), "No", question=SPONSOR_Q)
+    assert [a.id for a in await aa_db.requeue_answered_applications()] == [app_id]
+
+
+def test_profile_fields_answer_only_exact_labels():
+    from autoapply.screening import find_answer
+    profile = SimpleNamespace(city="Singapore", country="Singapore", zip_code="")
+    assert find_answer("City*", {}, profile) == "Singapore"
+    assert find_answer("Country", {}, profile) == "Singapore"
+    assert find_answer("Postal Code*", {}, profile) is None          # not in the profile -> ask
+    assert find_answer("Are you willing to relocate to another city?", {}, profile) is None
 
 
 async def test_answer_command_saves_and_removes(sent):
     await _seed_config()
     await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "answer Sponsorship = No")
-    assert (await aa_db.load_config()).profile.screening_answers == {"sponsorship": "No"}
+    assert (await aa_db.get_screening_answers()) == {"sponsorship": "No"}
     await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "answers")
     assert "sponsorship → No" in sent[-1]["text"]
     await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "answer sponsorship=")
-    assert (await aa_db.load_config()).profile.screening_answers == {}
+    assert (await aa_db.get_screening_answers()) == {}
 
 
 async def test_answer_keys_cannot_inject_mongo_paths(sent):
     await _seed_config()
     await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "answer a.b=1")
-    assert (await aa_db.load_config()).profile.screening_answers == {}
+    assert (await aa_db.get_screening_answers()) == {}
 
 
 async def test_answers_given_mid_run_are_used_for_the_next_application(loop_env, monkeypatch):
@@ -496,9 +599,210 @@ async def test_answers_given_mid_run_are_used_for_the_next_application(loop_env,
     assert seen == {"sponsorship": "No"}
 
 
+async def test_closed_posting_is_recorded_as_closed(loop_env, monkeypatch):
+    app_id = await _app()
+    await aa_db.decide_review("tok1", "approve")
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(
+        success=False, closed=True, error_message="Posting closed"))
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async, loop_env.emit)
+    assert (await aa_db.get_application(app_id)).status == "closed"
+
+
+async def test_non_linkedin_indeed_appliers_go_to_manual_for_now(loop_env, monkeypatch):
+    monkeypatch.setattr(loop_mod, "_resolve_apply_target",
+                        lambda page, scored: ("greenhouse", "https://boards.greenhouse.io/a/jobs/1", ""))
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    await asyncio.to_thread(loop_mod._handle_found_job, _raw(), _config(), MagicMock(), call_async,
+                            loop_env.emit, loop_env.tmp)
+    [app] = await aa_db.get_all_applications()
+    assert app.status == "manual_required" and "limited to linkedin, indeed" in app.error_message
+    assert not any(t == "REVIEW" for t, _ in loop_env.events)
+
+
 def test_linkedin_resume_upload_name_is_distinct_per_company():
     from autoapply.apply.linkedin import _resume_upload_name
     profile = SimpleNamespace(first_name="Suryaansh", last_name="Rathinam")
     assert _resume_upload_name(profile, "MS Capital Singapore") == \
         "Suryaansh_Rathinam_Resume_MS_Capital_Singapore.pdf"
     assert _resume_upload_name(profile, "R&D / Co.") == "Suryaansh_Rathinam_Resume_R_D_Co.pdf"
+
+
+async def test_run_cap_stops_tailoring_after_n_jobs(loop_env):
+    """Trial runs (2026-10-02, "run the actual flow for 5 posts"): the pending
+    cap alone isn't a limit once the owner starts approving."""
+    config = _config()
+    config.bot.max_reviews_per_run = 2
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    outcomes = [
+        await asyncio.to_thread(loop_mod._handle_found_job, _raw(f"linkedin-{i}"), config,
+                                MagicMock(), call_async, loop_env.emit, loop_env.tmp)
+        for i in range(3)
+    ]
+    assert outcomes == [loop_mod.QUEUED, loop_mod.QUEUED, loop_mod.RUN_CAP_REACHED]
+    assert len(await aa_db.get_all_applications()) == 2
+
+
+@patch("autoapply.apply.base.time.sleep")
+def test_confirmation_survives_a_rerender_after_submit(_sleep):
+    """LinkedIn re-renders after Submit; the destroyed context used to count
+    as "no confirmation" (MS Capital and Hays were sent but reported
+    unconfirmed, 2026-10-02)."""
+    page = MagicMock()
+    page.wait_for_function.side_effect = [RuntimeError("Execution context was destroyed"), None]
+    assert _Applier(page, "x")._wait_for_confirmation(("your application was sent",)) is True
+
+
+@patch("autoapply.apply.base.time.sleep")
+def test_confirmation_timeout_is_still_a_no(_sleep):
+    page = MagicMock()
+    page.wait_for_function.side_effect = TimeoutError("not found")
+    assert _Applier(page, "x")._wait_for_confirmation(("your application was sent",)) is False
+    assert page.wait_for_function.call_count == 1
+
+
+# ---------------------------------------------------------------------------
+# Run settings from Telegram (2026-10-02): start N, config, set
+# ---------------------------------------------------------------------------
+
+def test_start_arguments():
+    from todo_bot.autoapply_bridge import _parse_start
+    assert _parse_start("5") == ({"max_reviews_per_run": 5}, None)
+    assert _parse_start("3 linkedin") == ({"max_reviews_per_run": 3, "enabled_platforms": ["linkedin"]}, None)
+    assert _parse_start("")[0] == {}
+    assert _parse_start("lots")[1] and _parse_start("500")[1]
+
+
+async def test_start_passes_run_overrides(sent, monkeypatch):
+    seen = {}
+
+    async def fake_start(overrides=None):
+        seen["overrides"] = overrides
+        return True
+
+    monkeypatch.setattr(loop_mod, "start_loop", fake_start)
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "start 5 linkedin")
+    assert seen["overrides"] == {"max_reviews_per_run": 5, "enabled_platforms": ["linkedin"]}
+    assert "up to 5 job(s)" in sent[-1]["text"]
+
+
+def test_run_overrides_change_only_allowed_keys():
+    config = _config()
+    loop_mod._apply_overrides(config, {"max_reviews_per_run": 5, "enabled_platforms": ["linkedin"],
+                                       "max_applications_per_day": 999})
+    assert config.bot.max_reviews_per_run == 5 and config.bot.enabled_platforms == ["linkedin"]
+    assert config.bot.max_applications_per_day == 3  # not overridable per run
+
+
+async def test_set_changes_are_saved_and_validated(sent):
+    await _seed_config()
+    for cmd in ("set titles AI Engineer, Machine Learning Engineer", "set per_day 5",
+                "set headless off", "set schedule 09:00-21:00", "set blacklist add Acme Corp"):
+        await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, cmd)
+        assert sent[-1]["text"].startswith("✅"), (cmd, sent[-1]["text"])
+    c = await aa_db.load_config()
+    assert c.search_criteria.job_titles == ["AI Engineer", "Machine Learning Engineer"]
+    assert c.bot.max_applications_per_day == 5 and c.bot.headless is False
+    assert c.bot.schedule.enabled and c.bot.schedule.start_time == "09:00"
+    assert "Acme Corp" in c.company_blacklist
+    for bad in ("set per_day 500", "set platforms greenhouse", "set headless maybe", "set schedule 9am"):
+        await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, bad)
+        assert sent[-1]["text"].startswith("⚠️"), bad
+    assert (await aa_db.load_config()).bot.max_applications_per_day == 5
+
+
+async def test_config_command_shows_settings(sent):
+    await _seed_config()
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "config")
+    assert "AutoApply settings" in sent[-1]["text"] and "Per day" in sent[-1]["text"]
+
+
+async def test_set_and_config_are_owner_only(sent):
+    await _seed_config()
+    before = (await aa_db.load_config()).bot.max_applications_per_day
+    await autoapply_bridge.handle_command(222, 222, "set per_day 42")
+    assert sent[-1]["text"] == "Unknown command. Try /help."
+    assert (await aa_db.load_config()).bot.max_applications_per_day == before
+
+
+# ---------------------------------------------------------------------------
+# Resilience + search coverage (2026-10-02)
+# ---------------------------------------------------------------------------
+
+class _Searcher:
+    def __init__(self, jobs):
+        self.jobs = jobs
+
+    def search(self, criteria, page=None, is_seen=None):
+        yield from self.jobs
+
+
+async def test_one_bad_job_no_longer_aborts_the_platform(loop_env, monkeypatch):
+    handled = []
+
+    def handle(raw_job, *a, **k):
+        if raw_job.external_id == "linkedin-bad":
+            raise RuntimeError("page.goto timeout")
+        handled.append(raw_job.external_id)
+        return loop_mod.QUEUED
+
+    monkeypatch.setattr(loop_mod, "_handle_found_job", handle)
+    monkeypatch.setattr(loop_mod, "_process_queue", lambda *a, **k: 0)
+    config = _config()
+    config.bot.max_reviews_per_run = None
+    config.search_criteria = MagicMock()
+    page = MagicMock()
+    page.is_closed.return_value = False
+    skip = set()
+    def not_paused(coro):  # stands in for call_async: every Mongo call answers "no"
+        coro.close()
+        return False
+
+    await asyncio.to_thread(loop_mod._run_cycle, config,
+                            [_Searcher([_raw("linkedin-bad"), _raw("linkedin-ok")])],
+                            page, not_paused, loop_env.emit, loop_env.tmp, lambda e: False, skip)
+    assert handled == ["linkedin-ok"] and skip == {"linkedin-bad"}
+
+
+def test_dead_browser_is_relaunched():
+    browser, dead, fresh = MagicMock(), MagicMock(), MagicMock()
+    dead.is_closed.return_value = True
+    browser.get_page.return_value = fresh
+    assert loop_mod._healthy_page(browser, dead) is fresh
+    browser.close.assert_called_once()
+    alive = MagicMock()
+    alive.is_closed.return_value = False
+    assert loop_mod._healthy_page(browser, alive) is alive
+
+
+@patch("autoapply.search.linkedin.time.sleep")
+def test_seen_jobs_cost_no_request_and_dont_count(_sleep):
+    from autoapply.search.linkedin import LinkedInSearcher
+    searcher = LinkedInSearcher()
+    drafts = [{"job_id": str(i), "href": f"https://www.linkedin.com/jobs/view/{i}/", "title": "AI Engineer",
+               "company": "Acme", "location": "Singapore", "salary": None} for i in range(10)]
+    page = MagicMock(url="https://www.linkedin.com/jobs-guest/x")
+    page.title.return_value = "Jobs"
+    page.inner_text.return_value = "jobs"
+    page.query_selector.return_value = None
+    monkey = patch.object(LinkedInSearcher, "_collect_page_drafts", side_effect=[drafts, []])
+    hydrate = patch.object(LinkedInSearcher, "_hydrate_job", side_effect=lambda p, d: _raw(f"linkedin-{d['job_id']}"))
+    criteria = SimpleNamespace(job_titles=["AI Engineer"], locations=["Singapore"])
+    with monkey, hydrate as h:
+        jobs = list(searcher.search(criteria, page=page, is_seen=lambda e: e != "linkedin-7"))
+    assert [j.external_id for j in jobs] == ["linkedin-7"]
+    assert h.call_count == 1  # the 9 seen jobs were never fetched
+
+
+def test_combos_rotate_and_remote_uses_the_remote_filter():
+    from autoapply.search.linkedin import LinkedInSearcher, search_location
+    assert search_location("Remote", ["Singapore", "Remote"]) == ("Singapore", True)
+    assert search_location("Singapore", ["Singapore", "Remote"]) == ("Singapore", False)
+    searcher = LinkedInSearcher()
+    order = []
+    searcher._search_combo = lambda page, t, l, c, is_seen=None, remaining=10: order.append((t, l)) or iter(())
+    criteria = SimpleNamespace(job_titles=["A", "B"], locations=["X"])
+    with patch("autoapply.search.linkedin.time.sleep"):
+        list(searcher.search(criteria, page=MagicMock()))
+        list(searcher.search(criteria, page=MagicMock()))
+    assert order == [("A", "X"), ("B", "X"), ("B", "X"), ("A", "X")]

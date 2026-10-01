@@ -110,12 +110,13 @@ def viewjob_url(host: str, job_id: str) -> str:
 class IndeedSearcher(BaseSearcher):
     """Search Indeed jobs via browser automation (headed browser only)."""
 
-    def search(self, criteria: SearchCriteria, page=None) -> Iterator[RawJob]:
+    def search(self, criteria: SearchCriteria, page=None, is_seen=None) -> Iterator[RawJob]:
         if page is None:
             logger.warning("IndeedSearcher requires a Playwright page")
             return
 
         host = indeed_host_for(criteria.locations)
+        self._is_seen = is_seen or (lambda external_id: False)
         max_results = getattr(criteria, "max_results_per_search", 100)
         found = 0
         first = True
@@ -204,6 +205,8 @@ class IndeedSearcher(BaseSearcher):
         if not title_link or not title_link.is_visible():
             return None
         job_id = title_link.get_attribute("data-jk") or ""
+        if job_id and getattr(self, "_is_seen", None) and self._is_seen(f"indeed-{job_id}"):
+            return None  # known job: don't click it (no pane load, no request)
         title_span = title_link.query_selector("span[title]")
         title = ((title_span.get_attribute("title") if title_span else None)
                  or title_link.inner_text() or "").strip()

@@ -101,6 +101,8 @@ async def init_indexes() -> None:
     await db["applications"].create_index("status")
     await db["applications"].create_index("applied_at")
     await db["applications"].create_index("review_token", sparse=True)
+    await db["screening_questions"].create_index("key")
+    await db["screening_questions"].create_index("prompt_message_id", sparse=True)
     await db["resume_versions"].create_index("application_id")
     await db["resume_versions"].create_index("created_at")
     await db["knowledge_base"].create_index(
@@ -281,6 +283,21 @@ async def decide_review(token: str, decision: str) -> Application | None:
     return Application(**_out(doc, APPLICATION_TS_FIELDS)) if doc else None
 
 
+async def decide_review_by_id(application_id: int, decision: str) -> Application | None:
+    """/autoapply approve|skip <id> — for a review whose Telegram prompt was
+    lost (a failed send left it pending with no buttons to tap)."""
+    status = REVIEW_DECISIONS.get(decision)
+    if status is None:
+        return None
+    now = _now()
+    doc = await _col("applications").find_one_and_update(
+        {"_id": application_id, "status": "pending_review"},
+        {"$set": {"status": status, "reviewed_at": now, "updated_at": now}},
+        return_document=True,
+    )
+    return Application(**_out(doc, APPLICATION_TS_FIELDS)) if doc else None
+
+
 async def claim_next_approved() -> Application | None:
     """Atomically take the oldest approved application for applying."""
     doc = await _col("applications").find_one_and_update(
@@ -295,7 +312,7 @@ async def claim_next_approved() -> Application | None:
 async def finish_application(application_id: int, status: str, error_message: str | None) -> None:
     now = _now()
     fields = {"status": status, "error_message": error_message, "updated_at": now}
-    if status == "applied":
+    if status in SUBMITTED_STATUSES:
         fields["submitted_at"] = now
     await _col("applications").update_one({"_id": application_id}, {"$set": fields})
 
@@ -304,11 +321,16 @@ async def count_status(status: str) -> int:
     return await _col("applications").count_documents({"status": status})
 
 
+# "unconfirmed" = Submit was clicked (probably sent): it counts toward the
+# daily limit too (2026-10-02 — it didn't, so the limit could be exceeded).
+SUBMITTED_STATUSES = ("applied", "unconfirmed")
+
+
 async def count_applied_since(since: datetime) -> int:
     """Submitted applications since `since` (UTC) — the daily-limit count,
     rebuilt from Mongo so a restart doesn't hand out a fresh day's quota."""
     return await _col("applications").count_documents(
-        {"status": "applied", "submitted_at": {"$gte": since}}
+        {"status": {"$in": list(SUBMITTED_STATUSES)}, "submitted_at": {"$gte": since}}
     )
 
 
@@ -339,15 +361,107 @@ async def requeue_application(application_id: int) -> Application | None:
     return Application(**_out(doc, APPLICATION_TS_FIELDS)) if doc else None
 
 
-async def set_screening_answer(key: str, answer: str | None) -> dict:
-    """Owner-provided screening answer (question keyword -> answer), stored
-    in the config's profile. answer=None removes it. Returns all answers."""
-    field = f"profile.screening_answers.{key}"
-    update = {"$unset": {field: ""}} if answer is None else {"$set": {field: answer}}
-    doc = await _col("config").find_one_and_update(
-        {"_id": _APP_CONFIG_ID}, update, return_document=True,
+# ---------------------------------------------------------------------------
+# Screening answers & questions (2026-10-01) — see autoapply/screening.py.
+# Answers live in their own collection keyed by the normalized question text
+# (or a short keyword): full question text can contain "." and so can't be a
+# field name inside the config document.
+# ---------------------------------------------------------------------------
+
+async def get_screening_answers() -> dict[str, str]:
+    """All saved answers, key -> answer. Includes answers saved the old way
+    (config profile.screening_answers) — the collection wins on conflicts."""
+    answers: dict[str, str] = {}
+    cfg = await _col("config").find_one({"_id": _APP_CONFIG_ID}, {"profile.screening_answers": 1})
+    answers.update(((cfg or {}).get("profile") or {}).get("screening_answers") or {})
+    async for doc in _col("screening_answers").find({}):
+        answers[doc["_id"]] = doc["answer"]
+    return answers
+
+
+async def save_screening_answer(key: str, answer: str, question: str | None = None) -> None:
+    await _col("screening_answers").update_one(
+        {"_id": key},
+        {"$set": {"answer": answer, "question": question or key, "updated_at": _now()}},
+        upsert=True,
     )
-    return ((doc or {}).get("profile") or {}).get("screening_answers") or {}
+    # A fresh answer clears a previous rejection of this exact question.
+    await _col("screening_questions").update_one({"key": key}, {"$set": {"rejected": None}})
+
+
+async def delete_screening_answer(key: str) -> bool:
+    deleted = (await _col("screening_answers").delete_one({"_id": key})).deleted_count
+    cfg = await _col("config").update_one(
+        {"_id": _APP_CONFIG_ID, f"profile.screening_answers.{key}": {"$exists": True}},
+        {"$unset": {f"profile.screening_answers.{key}": ""}},
+    ) if "." not in key and not key.startswith("$") else None
+    return bool(deleted or (cfg and cfg.modified_count))
+
+
+async def set_screening_answer(key: str, answer: str | None) -> dict:
+    """`/autoapply answer key=value` (answer None/empty removes it)."""
+    if answer:
+        await save_screening_answer(key, answer)
+    else:
+        await delete_screening_answer(key)
+    return await get_screening_answers()
+
+
+async def upsert_screening_question(key: str, text: str, kind: str, options: list[str],
+                                    rejected: str | None = None) -> tuple[dict, bool]:
+    from autoapply.screening import question_id
+    qid = question_id(key)
+    existing = await _col("screening_questions").find_one({"_id": qid})
+    fields = {"key": key, "text": text, "kind": kind, "options": options, "updated_at": _now()}
+    if rejected is not None:
+        fields["rejected"] = rejected
+    await _col("screening_questions").update_one(
+        {"_id": qid}, {"$set": fields, "$setOnInsert": {"created_at": _now()}}, upsert=True,
+    )
+    doc = await _col("screening_questions").find_one({"_id": qid})
+    return doc, existing is None
+
+
+async def set_question_prompt(qid: str, message_id: int) -> None:
+    await _col("screening_questions").update_one(
+        {"_id": qid}, {"$set": {"prompt_message_id": message_id}})
+
+
+async def get_screening_question(qid: str) -> dict | None:
+    return await _col("screening_questions").find_one({"_id": qid})
+
+
+async def get_question_by_prompt(message_id: int) -> dict | None:
+    return await _col("screening_questions").find_one({"prompt_message_id": message_id})
+
+
+async def set_application_questions(application_id: int, keys: list[str]) -> None:
+    await _col("applications").update_one(
+        {"_id": application_id}, {"$set": {"question_keys": keys, "updated_at": _now()}})
+
+
+async def requeue_answered_applications(profile=None) -> list[Application]:
+    """Re-queue every needs_answers application whose questions now all have
+    an acceptable answer. Returns the re-queued applications."""
+    from autoapply.screening import is_answered
+    answers = await get_screening_answers()
+    requeued = []
+    async for app in _col("applications").find({"status": "needs_answers"}):
+        keys = app.get("question_keys") or []
+        if not keys:
+            continue
+        questions = [q async for q in _col("screening_questions").find({"key": {"$in": keys}})]
+        if len(questions) < len(set(keys)) or not all(is_answered(q, answers, profile) for q in questions):
+            continue
+        now = _now()
+        doc = await _col("applications").find_one_and_update(
+            {"_id": app["_id"], "status": "needs_answers"},
+            {"$set": {"status": "approved", "reviewed_at": now, "updated_at": now}},
+            return_document=True,
+        )
+        if doc:
+            requeued.append(Application(**_out(doc, APPLICATION_TS_FIELDS)))
+    return requeued
 
 
 async def export_csv(path) -> None:

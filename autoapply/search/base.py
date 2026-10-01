@@ -29,8 +29,9 @@ class BaseSearcher(ABC):
     """Abstract base for platform-specific job searchers."""
 
     @abstractmethod
-    def search(self, criteria: SearchCriteria, page=None) -> Iterator[RawJob]:
-        """Yield RawJob objects one at a time as discovered."""
+    def search(self, criteria: SearchCriteria, page=None, is_seen=None) -> Iterator[RawJob]:
+        """Yield NEW RawJob objects one at a time. `is_seen(external_id)`
+        lets the searcher skip known jobs before spending a request on them."""
         ...
 
 

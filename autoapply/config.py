@@ -182,10 +182,17 @@ class LatexConfig(BaseModel):
 class BotConfig(BaseModel):
     enabled_platforms: list[str] = ["linkedin", "indeed"]
     min_match_score: int = 75
-    max_applications_per_day: int = 50
+    # Conservative default (was 50): a deploy that never ran the seed must not
+    # be able to send 50 real applications a day.
+    max_applications_per_day: int = 5
     delay_between_applications_seconds: int = 45
     search_interval_seconds: int = 1800
     apply_mode: str = "review"  # "full_auto" | "review" | "watch" — start in review (plan Phase 5.5)
+    # Headless by default (2026-10-02, owner's call — a headless LinkedIn
+    # Easy Apply dry run was verified end to end). "watch" mode always shows
+    # the window, whatever this says. Indeed only works with a window: it is
+    # skipped (without being contacted) while headless.
+    headless: bool = True
     watch_mode: bool = False  # deprecated: use apply_mode
     cover_letter_enabled: bool = True
     cover_letter_template: str = ""
@@ -198,6 +205,12 @@ class BotConfig(BaseModel):
     # but keeps applying approved ones. Jobs skipped for this are NOT
     # recorded, so they come back once the queue has room.
     max_pending_reviews: int = 10
+    # Which appliers may actually submit. Others (Greenhouse/Lever/Ashby/
+    # Workday) are routed to the manual list. 2026-10-01: LinkedIn + Indeed only.
+    auto_apply_platforms: list[str] = ["linkedin", "indeed"]
+    # Trial runs: stop SEARCHING once this many jobs have been tailored and
+    # queued in one run (approvals are still applied). None = no cap.
+    max_reviews_per_run: int | None = None
 
 
 class AppConfig(BaseModel):

@@ -91,3 +91,19 @@ def test_no_system_chrome_found_falls_back_cleanly(mock_sync_playwright, _stealt
 
     kwargs = mock_pw.chromium.launch_persistent_context.call_args.kwargs
     assert "executable_path" not in kwargs
+
+
+def test_headless_is_the_default_and_watch_forces_a_window(tmp_path):
+    """2026-10-02: headless by default; "watch" always shows the window."""
+    from types import SimpleNamespace
+    review = SimpleNamespace(bot=SimpleNamespace(apply_mode="review"))            # no setting -> default
+    assert BrowserManager(review, profile_dir=tmp_path).headless is True
+    watch = SimpleNamespace(bot=SimpleNamespace(apply_mode="watch", headless=True))
+    assert BrowserManager(watch, profile_dir=tmp_path).headless is False
+    headed = SimpleNamespace(bot=SimpleNamespace(apply_mode="review", headless=False))
+    assert BrowserManager(headed, profile_dir=tmp_path).headless is False
+
+
+def test_config_default_is_headless():
+    from autoapply.config import BotConfig
+    assert BotConfig().headless is True

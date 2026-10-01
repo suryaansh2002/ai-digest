@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from autoapply.apply.base import ApplyResult, BaseApplier
+from autoapply.screening import find_answer
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,23 @@ EASY_APPLY_SELECTOR = (
 EXTERNAL_APPLY_SELECTOR = "a[aria-label*='Apply on company website']"
 # The post-submit dialog: "Your application was sent to <Company>".
 CONFIRMATION_TEXT = ("your application was sent", "application sent")
+# What the job page itself shows once applied (verified 2026-10-02 on MS
+# Capital's posting: "Application status" / "Application submitted").
+JOB_PAGE_APPLIED_TEXT = ("application submitted",)
+
+
+CLOSED_TEXT = ("no longer accepting applications",)
+
+
+def posting_closed(page) -> bool:
+    """LinkedIn shows "No longer accepting applications" on a closed posting
+    (and no apply control) — reported as closed, not as "needs a manual
+    application", which is what an old approval of a closed job used to say."""
+    try:
+        body = page.inner_text("body", timeout=3000).lower()
+    except Exception:
+        return False
+    return any(t in body for t in CLOSED_TEXT)
 
 
 def _unwrap_safety_redirect(href: str) -> str:
@@ -59,7 +77,7 @@ def resolve_apply_target(page, job_url: str) -> tuple[str, str]:
             f"{EASY_APPLY_SELECTOR}, {EXTERNAL_APPLY_SELECTOR}", timeout=8000, state="attached",
         )
     except Exception:
-        return "unknown", job_url
+        return ("closed" if posting_closed(page) else "unknown"), job_url
 
     if page.query_selector(EASY_APPLY_SELECTOR):
         return "easy_apply", job_url
@@ -82,6 +100,12 @@ DIALOG_SELECTOR = "dialog[open], [role='dialog'][aria-modal='true']"
 # A radio group's question: its <legend> if it has one, else the group's text
 # minus the option labels and the "This field is required" error (live: MS
 # Capital's sponsorship question has no <legend>).
+# A form field's question text: its <label>, else aria-label, else the
+# nearest preceding label-like text in its wrapper.
+FIELD_LABEL_JS = r"""(e) => {
+    const l = (e.labels && e.labels[0] && e.labels[0].innerText) || e.getAttribute('aria-label') || '';
+    return l.replace(/\s+/g, ' ').trim();
+}"""
 QUESTION_TEXT_JS = r"""(fs) => {
     const lg = fs.querySelector('legend');
     const lbId = fs.getAttribute('aria-labelledby');
@@ -117,6 +141,9 @@ class LinkedInApplier(BaseApplier):
             return ApplyResult(success=False, captcha_detected=True, error_message="CAPTCHA detected")
 
         easy_apply_btn = self._wait_and_query(EASY_APPLY_SELECTOR, timeout=8000)
+        if not easy_apply_btn and posting_closed(self.page):
+            return ApplyResult(success=False, closed=True,
+                               error_message="Posting closed — LinkedIn no longer accepts applications")
         if not easy_apply_btn:
             return ApplyResult(
                 success=False, manual_required=True,
@@ -161,6 +188,8 @@ class LinkedInApplier(BaseApplier):
                 self._random_pause(2, 4)
                 confirmed = self._wait_for_confirmation(CONFIRMATION_TEXT)
                 self._close_post_submit_dialog()
+                if not confirmed:
+                    confirmed = self.confirm_on_job_page(job.raw.apply_url)
                 return self._after_submit("LinkedIn", confirmed)
 
             advance = None
@@ -180,14 +209,28 @@ class LinkedInApplier(BaseApplier):
                 # LinkedIn stays on the page when a required answer is missing.
                 unanswered = self._unanswered_required(self.page.locator(DIALOG_SELECTOR).first)
                 return ApplyResult(
-                    success=False, needs_answers=unanswered or ["(an unlabelled required field)"],
+                    success=False,
+                    needs_answers=unanswered or [{"text": "(an unlabelled required field)",
+                                                  "kind": "text", "options": []}],
                     error_message="LinkedIn needs answers the bot doesn't have: "
-                                  + "; ".join(unanswered or ["a required field"]),
+                                  + "; ".join(q["text"] for q in unanswered) if unanswered
+                                  else "LinkedIn needs an answer for an unlabelled required field",
                 )
 
         return ApplyResult(success=False, error_message="Could not complete Easy Apply — ran out of steps")
 
     # ------------------------------------------------------------------
+
+    def confirm_on_job_page(self, job_url: str) -> bool:
+        """Read-only fallback: reload the job page and look for LinkedIn's own
+        "Application status: Application submitted" line."""
+        try:
+            self.page.goto(job_url, wait_until="domcontentloaded", timeout=30000)
+            self._random_pause(3, 5)
+            return self._wait_for_confirmation(JOB_PAGE_APPLIED_TEXT, timeout_ms=10000)
+        except Exception as e:
+            logger.warning("LinkedIn: couldn't re-check the job page: %s", e)
+            return False
 
     def _progress(self, dialog) -> str:
         """The dialog's step marker ("1/4 pages", or the header text)."""
@@ -250,62 +293,92 @@ class LinkedInApplier(BaseApplier):
     def _fill_cover_letter(self, dialog, text: str) -> None:
         if not text:
             return
-        area = dialog.get_by_label("Cover letter")
-        if area.count() and area.first.is_visible() and not area.first.input_value():
-            area.first.fill(text)
-            self._random_pause(0.5, 1)
+        # A TEXT BOX named "Cover letter" only: on the review page "Cover
+        # letter" also labels a read-only summary section, and get_by_label
+        # matched that — input_value() then crashed the application (SHIELD,
+        # 2026-10-02, before Submit).
+        area = dialog.get_by_role("textbox", name=re.compile("cover letter", re.I))
+        try:
+            if area.count() and area.first.is_visible() and not area.first.input_value():
+                area.first.fill(text)
+                self._random_pause(0.5, 1)
+        except Exception as e:
+            logger.debug("LinkedIn: cover letter field not fillable: %s", e)
 
     def _answer_known_questions(self, dialog, profile) -> None:
-        """Fill required text/select questions ONLY from the owner's own
-        profile.screening_answers (label keyword -> answer). Nothing is ever
-        guessed — an unanswered required question stops the application."""
-        answers = {k.replace("_", " ").lower(): v for k, v in (profile.screening_answers or {}).items() if v}
-        if not answers:
-            return
-        self._answer_choice_questions(dialog, answers)
-        for field in dialog.locator("input[type='text'], input[type='number'], textarea, select").all():
+        """Fill questions ONLY from the owner's saved answers (autoapply.
+        screening.find_answer: exact question, then keyword, then exact
+        profile fields like City/Country). Nothing is ever guessed — an
+        unanswered required question stops the application and is asked in
+        Telegram (see _unanswered_required)."""
+        answers = profile.screening_answers or {}
+        self._answer_choice_questions(dialog, answers, profile)
+        for field in dialog.locator("input[type='text'], input[type='number'], input:not([type]), "
+                                    "textarea, select").all():
             try:
                 if not field.is_visible():
                     continue
-                label = (field.evaluate("e => e.labels && e.labels[0] ? e.labels[0].innerText : ''") or "").lower()
-                answer = next((v for k, v in answers.items() if k in label), None)
+                label = field.evaluate(FIELD_LABEL_JS) or ""
+                if not label or "phone" in label.lower() or "email" in label.lower():
+                    continue  # contact fields are _fill_contact's job
+                answer = find_answer(label, answers, profile)
                 if not answer:
                     continue
                 tag = field.evaluate("e => e.tagName.toLowerCase()")
                 if tag == "select":
-                    field.select_option(label=str(answer))
+                    if field.input_value() != answer:
+                        field.select_option(label=str(answer))
                 elif not field.input_value():
                     field.fill(str(answer))
+                    self._random_pause(0.2, 0.5)
             except Exception as e:
                 logger.debug("LinkedIn: couldn't answer a question: %s", e)
 
-    def _unanswered_required(self, dialog) -> list[str]:
+    def _unanswered_required(self, dialog) -> list[dict]:
+        """Required questions still empty/invalid on the current step, as
+        {"text", "kind", "options"} — kind is choice/select/number/text and
+        options are the form's real choices (for Telegram buttons)."""
         try:
             return dialog.evaluate(r"""d => {
-                const out = [];
+                const out = [], seen = new Set();
+                const fieldLabel = FIELD_LABEL_JS;
+                const push = (q) => { if (q.text && !seen.has(q.text)) { seen.add(q.text); out.push(q); } };
                 for (const e of d.querySelectorAll('input, select, textarea')) {
+                    if (e.type === 'radio' || e.type === 'checkbox' || e.type === 'file' || e.type === 'hidden') continue;
                     const req = e.required || e.getAttribute('aria-required') === 'true';
                     const invalid = e.getAttribute('aria-invalid') === 'true';
-                    const empty = e.type === 'radio' || e.type === 'checkbox' ? false : !e.value || /select an option/i.test(e.value);
-                    if ((req && empty) || invalid) {
-                        const l = e.labels && e.labels[0] ? e.labels[0].innerText : (e.getAttribute('aria-label') || '');
-                        if (l) out.push(l.replace(/\s+/g, ' ').trim().slice(0, 90));
+                    const empty = !e.value || /^select an option$/i.test(e.value);
+                    if (!((req && empty) || invalid)) continue;
+                    const text = fieldLabel(e).replace(/\*\s*$/, '').trim().slice(0, 200);
+                    if (e.tagName === 'SELECT') {
+                        const options = [...e.options].map(o => o.text.trim())
+                            .filter(t => t && !/^select an option$/i.test(t));
+                        push({text, kind: 'select', options});
+                    } else {
+                        const numeric = e.type === 'number' || /numeric/i.test(e.id || '') ||
+                            /how many|years of|number of/i.test(text);
+                        push({text, kind: numeric ? 'number' : 'text', options: []});
                     }
                 }
                 const questionText = QUESTION_TEXT_JS;
                 for (const fs of d.querySelectorAll('fieldset')) {
-                    const radios = fs.querySelectorAll('input[type=radio], [role=radio]');
-                    const picked = [...radios].some(r => r.checked || r.getAttribute('aria-checked') === 'true');
-                    if (radios.length && !picked) out.push(questionText(fs));
+                    const radios = [...fs.querySelectorAll('[role=radio]')];
+                    const inputs = fs.querySelectorAll('input[type=radio]');
+                    const picked = radios.some(r => r.getAttribute('aria-checked') === 'true') ||
+                        [...inputs].some(r => r.checked);
+                    if (!(radios.length || inputs.length) || picked) continue;
+                    const options = radios.length ? radios.map(r => r.innerText.trim()).filter(Boolean)
+                        : [...inputs].map(i => (i.labels && i.labels[0] ? i.labels[0].innerText.trim() : '')).filter(Boolean);
+                    push({text: questionText(fs), kind: 'choice', options});
                 }
-                return [...new Set(out)];
-            }""".replace("QUESTION_TEXT_JS", QUESTION_TEXT_JS))
+                return out;
+            }""".replace("QUESTION_TEXT_JS", QUESTION_TEXT_JS).replace("FIELD_LABEL_JS", FIELD_LABEL_JS))
         except Exception:
             return []
 
-    def _answer_choice_questions(self, dialog, answers: dict) -> None:
-        """Yes/No style radio groups: match the question text against the
-        answer keys, then pick the option whose label equals the answer."""
+    def _answer_choice_questions(self, dialog, answers: dict, profile=None) -> None:
+        """Yes/No style radio groups: find the saved answer for the question
+        text, then pick the option whose visible text equals it."""
         for group in dialog.locator("fieldset").all():
             try:
                 options = group.locator("[role='radio']")
@@ -313,8 +386,7 @@ class LinkedInApplier(BaseApplier):
                     continue
                 if group.locator("[role='radio'][aria-checked='true'], input[type='radio']:checked").count():
                     continue
-                question = group.evaluate(QUESTION_TEXT_JS).lower()
-                answer = next((str(v) for k, v in answers.items() if k in question), None)
+                answer = find_answer(group.evaluate(QUESTION_TEXT_JS), answers, profile)
                 if answer:
                     # Live markup: each option is <div role="radio" aria-label=
                     # "<the QUESTION>"><input type=radio><p>Yes</p></div> — the
@@ -328,21 +400,19 @@ class LinkedInApplier(BaseApplier):
 
     def _uncheck_follow_company(self, dialog) -> None:
         """LinkedIn pre-ticks "Follow <company> to stay up to date"; untick it
-        (the owner shouldn't end up following every company applied to)."""
+        (the owner shouldn't end up following every company applied to).
+        Live markup (2026-10-02): <div role="checkbox" aria-label="Follow
+        Robert Walters to stay up to date…" aria-checked="true"> wrapping a
+        hidden input with an EMPTY <label> — the first version read that
+        label, matched nothing, and every application followed the company."""
+        box = dialog.locator("[role='checkbox'][aria-checked='true']").filter(
+            has_text=re.compile(r"^\s*follow\b", re.I))
         try:
-            ticked = dialog.evaluate(r"""d => {
-                for (const box of d.querySelectorAll('input[type=checkbox]')) {
-                    const label = (box.labels && box.labels[0]) || box.closest('label');
-                    const text = (label ? label.innerText : box.parentElement.innerText) || '';
-                    if (/^\s*follow\b/i.test(text) && box.checked) {
-                        (label || box).click();
-                        return true;
-                    }
-                }
-                return false;
-            }""")
-            if ticked:
+            if box.count():
+                box.first.click()
                 self._random_pause(0.3, 0.6)
+                if box.count():
+                    logger.warning("LinkedIn: 'Follow company' is still ticked after clicking it")
         except Exception as e:
             logger.debug("LinkedIn: couldn't untick Follow: %s", e)
 

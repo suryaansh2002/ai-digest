@@ -93,6 +93,8 @@ async def main() -> None:
     config = await aa_db.load_config()
     if config is None:
         sys.exit("No AutoApply config in Mongo — run scripts/seed_autoapply_profile.py")
+    # Same answers the loop uses (Telegram-saved + legacy profile ones).
+    config.profile.screening_answers = await aa_db.get_screening_answers()
     for pair in args.answer:
         key, _, value = pair.partition("=")
         config.profile.screening_answers[key.strip()] = value.strip()

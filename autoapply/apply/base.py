@@ -45,9 +45,10 @@ class ApplyResult:
     attempts: int = 1
     dry_run: bool = False          # stopped before the final Submit on purpose
     submit_clicked: bool = False   # final Submit was clicked (never retry)
-    # Required screening questions the owner hasn't answered (profile.
-    # screening_answers) — never guessed; the owner answers, then retries.
-    needs_answers: list[str] | None = None
+    # Required screening questions with no saved answer, as {"text", "kind",
+    # "options"} — never guessed; asked in Telegram (autoapply/screening.py).
+    needs_answers: list[dict] | None = None
+    closed: bool = False           # the posting no longer accepts applications
 
 
 class BaseApplier(ABC):
@@ -93,7 +94,7 @@ class BaseApplier(ABC):
 
                 if (result.success or result.captcha_detected or result.manual_required
                         or result.login_required or result.dry_run or result.submit_clicked
-                        or result.needs_answers):
+                        or result.needs_answers or result.closed):
                     return result
 
                 last_result = result
@@ -146,25 +147,42 @@ class BaseApplier(ABC):
                 success=False, dry_run=True,
                 error_message="Dry run: form filled, stopped before the final Submit",
             )
-        element.click()
+        # Flag BEFORE the click: a click can dispatch the submit and THEN raise
+        # (navigation, target closed) — that must count as clicked, or apply()
+        # would retry and submit twice.
         self._submit_clicked = True
+        element.click()
         return None
 
-    def _wait_for_confirmation(self, text_markers, url_markers=(), timeout_ms: int = 10000) -> bool:
+    def _wait_for_confirmation(self, text_markers, url_markers=(), timeout_ms: int = 15000) -> bool:
         """True once the page shows one of `text_markers` (case-insensitive,
-        anywhere in the body text) or its URL contains one of `url_markers`."""
-        try:
-            self.page.wait_for_function(
-                """([texts, urls]) => {
-                    const t = document.body ? document.body.innerText.toLowerCase() : '';
-                    return texts.some(m => t.includes(m)) || urls.some(u => location.href.includes(u));
-                }""",
-                arg=[[m.lower() for m in text_markers], list(url_markers)],
-                timeout=timeout_ms,
-            )
-            return True
-        except Exception:
-            return False
+        whitespace-normalised body text) or its URL contains one of
+        `url_markers`.
+
+        Only a TIMEOUT means "not confirmed". Any other error — typically the
+        page re-rendering/navigating right after Submit, which destroys the
+        context being waited in — retries for the remaining time. Before
+        2026-10-02 every error counted as "not confirmed": LinkedIn's
+        "Your application was sent to <Company>!" was on screen for MS Capital
+        and Hays, yet both were reported unconfirmed."""
+        deadline = time.monotonic() + timeout_ms / 1000
+        script = """([texts, urls]) => {
+            const t = document.body ? document.body.innerText.toLowerCase().replace(/\\s+/g, ' ') : '';
+            return texts.some(m => t.includes(m)) || urls.some(u => location.href.includes(u));
+        }"""
+        arg = [[m.lower() for m in text_markers], list(url_markers)]
+        while True:
+            remaining = int((deadline - time.monotonic()) * 1000)
+            if remaining <= 0:
+                return False
+            try:
+                self.page.wait_for_function(script, arg=arg, timeout=remaining)
+                return True
+            except Exception as e:
+                if type(e).__name__ == "TimeoutError":
+                    return False
+                logger.debug("Confirmation check interrupted (%s) — retrying", e)
+                time.sleep(0.5)
 
     def _after_submit(self, platform: str, confirmed: bool, form_error: str | None = None) -> ApplyResult:
         """The only three outcomes once Submit has been clicked."""

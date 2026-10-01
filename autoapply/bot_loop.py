@@ -44,7 +44,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from autoapply import ai_engine, db as aa_db
+from autoapply import ai_engine, db as aa_db, screening
 from autoapply.apply.ashby import AshbyApplier
 from autoapply.apply.base import ApplyResult, BaseApplier
 from autoapply.apply.greenhouse import GreenhouseApplier
@@ -82,8 +82,9 @@ LOCAL_DATA_DIR = Path(__file__).resolve().parent.parent / ".autoapply_local"
 # Feed events important enough to interrupt the owner on Telegram, vs. ones
 # that only go to the feed_events log (FOUND/FILTERED/GENERATING/APPLYING
 # would be constant noise at any real volume).
-NOTIFY_EVENTS = {"REVIEW", "LOGIN_REQUIRED", "APPLIED", "ERROR", "CAPTCHA", "NOTICE", "UNCONFIRMED",
-                 "NEEDS_ANSWERS"}
+# NEEDS_ANSWERS isn't here: autoapply.screening.request_answers sends its own
+# per-question prompts.
+NOTIFY_EVENTS = {"REVIEW", "LOGIN_REQUIRED", "APPLIED", "ERROR", "CAPTCHA", "NOTICE", "UNCONFIRMED"}
 
 
 # Bound on every call_async(...) round trip, so a stalled Mongo/Telegram call
@@ -149,15 +150,28 @@ def _notify_telegram(call_async, event_type: str, kwargs: dict) -> None:
                 if kwargs.get("used_base_resume") else ""
             )
             cover = kwargs.get("cover_letter") or ""
-            cover_block = f"\n\n<b>Cover letter:</b>\n{esc(cover[:1500])}" if cover else "\n\n(no cover letter)"
             app_id = kwargs.get("application_id")
-            text = (
-                f"<b>Review needed</b> (#{app_id})\n{job_title} at {company}\n"
-                f"Score: {kwargs.get('match_score')} · Applies via: {esc(kwargs.get('apply_via') or '?')}\n"
-                f'<a href="{esc(apply_url)}">Open job posting</a>'
-                f"{resume_note}{cover_block}"
-                f"\n\n<i>The bot keeps searching meanwhile; approved jobs are applied in order.</i>"
-            )[:4000]
+            def review_text(cover_chars: int) -> str:
+                cover_block = (f"\n\n<b>Cover letter:</b>\n{esc(cover[:cover_chars])}"
+                               if cover else "\n\n(no cover letter)")
+                return (
+                    f"<b>Review needed</b> (#{app_id})\n{job_title} at {company}\n"
+                    f"Score: {kwargs.get('match_score')} · Applies via: {esc(kwargs.get('apply_via') or '?')}\n"
+                    f'<a href="{esc(apply_url)}">Open job posting</a>'
+                    f"{resume_note}{cover_block}"
+                    f"\n\n<i>The bot keeps searching meanwhile; approved jobs are applied in order. "
+                    f"Lost these buttons? /autoapply approve {app_id}</i>"
+                )
+
+            # Shorten the RAW cover letter, never the finished HTML: cutting
+            # the message (it used to be `[:4000]`) could split an "&amp;" and
+            # Telegram then rejects the whole message — the review was left
+            # pending with no buttons.
+            text = review_text(1500)
+            for cover_chars in (1000, 500, 0):
+                if len(text) <= 4000:
+                    break
+                text = review_text(cover_chars)
             kb = {"inline_keyboard": [[
                 {"text": "✅ Approve", "callback_data": f"aa_review:approve:{token}"},
                 {"text": "⏭ Skip", "callback_data": f"aa_review:skip:{token}"},
@@ -533,6 +547,8 @@ def _resolve_apply_target(page, scored) -> tuple[str, str, str]:
     time.sleep(random.uniform(4, 10))  # a job-page view, paced like the searches
     if kind in ("easy_apply", "login_required"):
         return "linkedin", url, ""
+    if kind == "closed":
+        return "closed", url, "the posting is closed (no longer accepting applications)"
     if kind == "external":
         return _classify_external(url)
     if kind == "external_unresolved":
@@ -554,7 +570,7 @@ def _searchable_platforms(config, headless: bool, emit) -> list[str]:
     return platforms
 
 
-def _record_manual(call_async, scored, url: str, reason: str) -> None:
+def _record_manual(call_async, scored, url: str, reason: str, status: str = "manual_required") -> None:
     """Record a job the bot can't submit as manual_required (with the real
     application link), so it dedups next cycle and can be applied to by hand.
     No documents are generated for these — no LLM spend, and nothing
@@ -572,8 +588,8 @@ def _record_manual(call_async, scored, url: str, reason: str) -> None:
             resume_path=None,
             cover_letter_path=None,
             cover_letter_text=None,
-            status="manual_required",
-            error_message=f"Apply manually: {reason}",
+            status=status,
+            error_message=f"Apply manually: {reason}" if status == "manual_required" else reason,
         ))
     except Exception as e:
         logger.warning("Failed to record manual job %s: %s", scored.raw.external_id, e)
@@ -634,7 +650,7 @@ def is_running() -> bool:
     return _task is not None and not _task.done()
 
 
-async def start_loop() -> bool:
+async def start_loop(overrides: dict | None = None) -> bool:
     """Start the bot loop as a background task on THIS event loop, running
     `run_bot` on a worker thread. Returns False if already running. Not
     auto-started at app boot — an explicit `/autoapply start` in Telegram is
@@ -644,7 +660,7 @@ async def start_loop() -> bool:
     if is_running():
         return False
     loop = asyncio.get_running_loop()
-    _task = asyncio.create_task(asyncio.to_thread(run_bot, loop))
+    _task = asyncio.create_task(asyncio.to_thread(run_bot, loop, overrides=overrides))
     _task.add_done_callback(_log_task_failure)
     return True
 
@@ -674,8 +690,10 @@ async def stop_loop() -> bool:
 LOGIN_WAIT_SECONDS = 15 * 60   # how long a login gate waits before giving up
 IDLE_SLICE_SECONDS = 60        # idle sleep granularity (wakes early on notify_work)
 
-# Outcome of _handle_found_job that tells the search loop to stop this cycle.
+# Outcomes of _handle_found_job that tell the search loop to stop this cycle.
 QUEUE_FULL = "queue_full"
+RUN_CAP_REACHED = "run_cap_reached"
+QUEUED = "queued"
 
 
 def _roll_day(config, call_async) -> None:
@@ -721,6 +739,8 @@ def _status_for(result: ApplyResult) -> str:
         return "applied"
     if result.submit_clicked:
         return "unconfirmed"  # clicked Submit, no confirmation: a human must check
+    if result.closed:
+        return "closed"
     if result.needs_answers:
         return "needs_answers"
     if result.login_required:
@@ -743,11 +763,9 @@ def _apply_queued(app, config, page, call_async, emit) -> None:
     cover_letter_text = app.cover_letter_text or ""
     platform = app.target_platform or detect_ats(app.apply_url) or app.platform
     job = dict(job_title=raw.title, company=raw.company, platform=raw.platform)
-    # Answers given via /autoapply answer since the loop started count now.
+    # Answers given in Telegram since the loop started count now.
     try:
-        fresh = call_async(aa_db.load_config())
-        if fresh is not None:
-            config.profile.screening_answers = fresh.profile.screening_answers
+        config.profile.screening_answers = call_async(aa_db.get_screening_answers())
     except Exception as e:
         logger.warning("Couldn't reload screening answers: %s", e)
 
@@ -781,11 +799,16 @@ def _apply_queued(app, config, page, call_async, emit) -> None:
     if status in ("unconfirmed", "error") or result.captcha_detected:
         shot = _capture_failure_screenshot(page, call_async, raw.platform, raw.external_id)
     if status == "unconfirmed":
+        state.increment_applied()  # Submit was clicked: count it toward the day's limit
         emit("UNCONFIRMED", **job, screenshot=shot,
              message=f"{result.error_message} (#{app.id}) — NOT retried automatically")
     elif status == "needs_answers":
-        emit("NEEDS_ANSWERS", **job, application_id=app.id, questions=result.needs_answers,
-             message=f"#{app.id} needs answers: {'; '.join(result.needs_answers)}")
+        emit("NEEDS_ANSWERS", **job,
+             message=f"#{app.id} needs answers: {'; '.join(q['text'] for q in result.needs_answers)}")
+        screening.request_answers(call_async, app.id, f"{raw.title} @ {raw.company}",
+                                  result.needs_answers)
+    elif status == "closed":
+        emit("NOTICE", **job, message=f"Not applied (#{app.id}): the posting has closed.")
     elif result.captcha_detected:
         emit("CAPTCHA", **job, screenshot=shot, message=f"CAPTCHA at {raw.company} (#{app.id})")
     elif status == "manual_required":
@@ -843,9 +866,12 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
     emit("FOUND", **job, message=f"Found: {raw_job.title} at {raw_job.company}")
     if not scored.pass_filter:
         emit("FILTERED", **job, message=f"Filtered: {scored.skip_reason}")
-        return None
+        return SKIPPED_FOR_RUN
 
     reviewing = config.bot.apply_mode in ("review", "watch")
+    run_cap = getattr(config.bot, "max_reviews_per_run", None)
+    if run_cap is not None and state.queued_this_run >= run_cap:
+        return RUN_CAP_REACHED
     if reviewing and call_async(aa_db.count_status("pending_review")) >= config.bot.max_pending_reviews:
         return QUEUE_FULL  # checked BEFORE routing: that costs a page visit
 
@@ -855,7 +881,17 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
              message="Indeed isn't signed in in the bot's browser, so jobs with 'Apply on "
                      "company site' can't be routed and are left for a later cycle. Run "
                      "scripts/autoapply_login.py indeed to fix this.")
+        return SKIPPED_FOR_RUN
+    if target_platform == "closed":
+        _record_manual(call_async, scored, target_url, manual_reason, status="closed")
+        emit("FILTERED", **job, message=f"Closed posting: {raw_job.title} at {raw_job.company}")
         return None
+    if target_platform in APPLIERS and target_platform not in config.bot.auto_apply_platforms:
+        # An applier exists but auto-apply is limited (2026-10-01: LinkedIn and
+        # Indeed only for now) — record it for applying by hand.
+        manual_reason = (f"external application on {APPLY_VIA_LABELS.get(target_platform, target_platform)}"
+                         f" — auto-apply is limited to {', '.join(config.bot.auto_apply_platforms)} for now")
+        target_platform = "external"
     if target_platform not in APPLIERS:
         _record_manual(call_async, scored, target_url, manual_reason)
         emit("MANUAL", **job, message=f"Can't auto-apply ({manual_reason}) — recorded for "
@@ -871,7 +907,7 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
     if resume_path is None:
         emit("ERROR", **job, message="No valid resume (tailoring rejected and no base "
                                      "resume configured) — skipped, nothing sent")
-        return None
+        return SKIPPED_FOR_RUN  # don't re-tailor (and re-alert) every cycle
 
     token = uuid.uuid4().hex[:12] if reviewing else None
     app_id = _queue_application(
@@ -882,13 +918,14 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
     )
     if app_id is None:
         return None
+    state.increment_queued()
     if reviewing:
         emit("REVIEW", **job, review_token=token, application_id=app_id,
              match_score=scored.score, cover_letter=cover_letter_text,
              apply_url=raw_job.apply_url, resume_path=str(resume_path),
              used_base_resume=used_base_resume, apply_via=apply_via,
              message=f"Review: {raw_job.title} at {raw_job.company} (score {scored.score})")
-    return None
+    return QUEUED
 
 
 def _idle_until_next_cycle(config, page, call_async, emit) -> None:
@@ -906,14 +943,92 @@ def _idle_until_next_cycle(config, page, call_async, emit) -> None:
         _process_queue(config, page, call_async, emit)
 
 
-def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR / "profile") -> None:
+CYCLE_BACKOFF_SECONDS = [30, 60, 120, 300]  # after 1, 2, 3, 4+ failed cycles in a row
+SKIPPED_FOR_RUN = "skipped_for_run"  # not recorded; don't look at it again this run
+
+# Keys a /autoapply start can override for ONE run (not saved).
+RUN_OVERRIDE_KEYS = {"max_reviews_per_run", "enabled_platforms"}
+
+
+def _healthy_page(browser, page):
+    """The browser page, relaunching Chrome if it has died (OOM, crash, a
+    closed window). Before 2026-10-02 the page was created once, so a dead
+    browser made every later search and apply fail until a manual restart."""
+    try:
+        if page is not None and not page.is_closed():
+            page.evaluate("1")
+            return page
+    except Exception as e:
+        logger.warning("Browser page unusable (%s) — relaunching", e)
+    try:
+        browser.close()
+    except Exception:
+        pass
+    return browser.get_page()
+
+
+def _apply_overrides(config, overrides: dict | None) -> None:
+    for key, value in (overrides or {}).items():
+        if key in RUN_OVERRIDE_KEYS and value is not None:
+            setattr(config.bot, key, value)
+
+
+def _run_cycle(config, searchers, page, call_async, emit, profile_dir, is_seen, skip_for_run) -> None:
+    """One search cycle across every enabled platform. A failure on one job
+    is logged and skipped — it no longer abandons the platform's search."""
+    _process_queue(config, page, call_async, emit)
+    run_cap = config.bot.max_reviews_per_run
+    if run_cap is not None and state.queued_this_run >= run_cap:
+        return
+    for searcher in searchers:
+        if state.stop_flag:
+            return
+        for raw_job in searcher.search(config.search_criteria, page=page, is_seen=is_seen):
+            if state.stop_flag:
+                return
+            _wait_while_paused(call_async)
+            if state.stop_flag or not _in_window(config):
+                return
+            try:
+                outcome = _handle_found_job(raw_job, config, page, call_async, emit, profile_dir)
+            except Exception as e:
+                logger.exception("Skipping %s after an error", raw_job.external_id)
+                skip_for_run.add(raw_job.external_id)
+                state.increment_errors()
+                emit("JOB_ERROR", job_title=raw_job.title, company=raw_job.company,
+                     platform=raw_job.platform, message=f"Skipped after an error: {e}")
+                if page.is_closed():
+                    raise  # browser gone: let run_bot relaunch it
+                continue
+            if outcome == SKIPPED_FOR_RUN:
+                skip_for_run.add(raw_job.external_id)
+            _process_queue(config, page, call_async, emit)
+            if outcome == QUEUE_FULL:
+                emit("NOTICE_ONCE", message=(
+                    f"{config.bot.max_pending_reviews} reviews are waiting in Telegram — not "
+                    "tailoring more until you answer some (/autoapply pending lists them)."))
+                break
+            if run_cap is not None and state.queued_this_run >= run_cap:
+                emit("NOTICE_ONCE", message=(
+                    f"Run cap reached: {state.queued_this_run} job(s) tailored this run — no "
+                    "more searching. Approvals are still applied; /autoapply stop when done."))
+                return
+
+
+def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR / "profile",
+            overrides: dict | None = None) -> None:
     """Main bot loop — runs on a worker thread for the process's lifetime.
     Call via `asyncio.to_thread(run_bot, asyncio.get_running_loop())` from
     the FastAPI lifespan (see app/main.py).
 
     Never blocks on a review (2026-09-28): each tailored job is queued in
     Mongo as pending_review and the loop moves on; approved ones are applied
-    between search results and while idle (see _process_queue)."""
+    between search results and while idle (see _process_queue).
+
+    Never dies on a transient error (2026-10-02): a failed cycle (Mongo
+    blip, Telegram timeout, crashed browser) backs off and retries; only
+    Stop ends the loop. `overrides` (from /autoapply start N) change this
+    run's settings without saving them."""
     call_async = _call_async_factory(loop)
     notified_once: set[str] = set()
 
@@ -948,6 +1063,18 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
     if config is None:
         logger.error("autoapply: no AppConfig in Mongo — bot loop not starting")
         return
+    _apply_overrides(config, overrides)
+
+    # Jobs filtered out (wrong location, blacklisted, low score…) aren't
+    # recorded, so remember them for this run — the searcher then skips them
+    # without fetching their page again every cycle.
+    skip_for_run: set[str] = set()
+
+    def is_seen(external_id: str) -> bool:
+        if external_id in skip_for_run:
+            return True
+        platform = external_id.split("-", 1)[0]
+        return bool(call_async(aa_db.exists(external_id, platform)))
 
     browser = None
     state.start()
@@ -964,52 +1091,51 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
         enabled_searchers = [SEARCHERS[p]() for p in _searchable_platforms(config, browser.headless, emit)]
         if not enabled_searchers:
             logger.warning("No enabled search platforms configured")
+            emit("NOTICE", message="No platform can be searched with these settings — not starting.")
             return
+        emit("NOTICE", message=(
+            f"Started: {', '.join(p for p in config.bot.enabled_platforms if p in SEARCHERS)}"
+            f"{' (headless)' if browser.headless else ' (visible window)'}, "
+            f"{config.bot.max_applications_per_day}/day"
+            + (f", {config.bot.max_reviews_per_run} job(s) this run"
+               if config.bot.max_reviews_per_run is not None else "")))
 
+        failures = 0
         while not state.stop_flag:
-            _wait_while_paused(call_async)
-            if state.stop_flag:
-                break
-            _roll_day(config, call_async)
-            if not _in_window(config):
-                _wait_until_active(config, call_async)
-                continue
-
-            call_async(aa_db.write_heartbeat(status="running", applications_today=state.applied_today))
-            _process_queue(config, page, call_async, emit)
-
-            for searcher in enabled_searchers:
+            try:
+                _wait_while_paused(call_async)
                 if state.stop_flag:
                     break
+                _roll_day(config, call_async)
+                if not _in_window(config):
+                    _wait_until_active(config, call_async)
+                    continue
+                page = _healthy_page(browser, page)
+                call_async(aa_db.write_heartbeat(status="running", applications_today=state.applied_today))
+                _run_cycle(config, enabled_searchers, page, call_async, emit, profile_dir,
+                           is_seen, skip_for_run)
+                if state.stop_flag:
+                    break
+                logger.info("Search cycle complete. Next in %ds (approvals are applied meanwhile).",
+                            config.bot.search_interval_seconds)
+                call_async(aa_db.write_heartbeat(
+                    status="idle", applications_today=state.applied_today,
+                    jobs_found=state.jobs_found_today, errors=state.errors_today,
+                ))
+                _idle_until_next_cycle(config, page, call_async, emit)
+                failures = 0
+            except Exception as e:
+                failures += 1
+                state.increment_errors()
+                delay = CYCLE_BACKOFF_SECONDS[min(failures, len(CYCLE_BACKOFF_SECONDS)) - 1]
+                logger.exception("Cycle failed (%d in a row) — retrying in %ds", failures, delay)
+                if failures in (1, 5):  # don't flood Telegram during an outage
+                    emit("ERROR", message=f"Cycle failed ({e}); retrying in {delay}s — the bot keeps running.")
+                state.wait_for_work(delay)
                 try:
-                    for raw_job in searcher.search(config.search_criteria, page=page):
-                        if state.stop_flag:
-                            break
-                        _wait_while_paused(call_async)
-                        if state.stop_flag or not _in_window(config):
-                            break
-                        outcome = _handle_found_job(raw_job, config, page, call_async, emit, profile_dir)
-                        _process_queue(config, page, call_async, emit)
-                        if outcome == QUEUE_FULL:
-                            emit("NOTICE_ONCE", message=(
-                                f"{config.bot.max_pending_reviews} reviews are waiting in "
-                                "Telegram — not tailoring more until you answer some "
-                                "(/autoapply pending lists them)."))
-                            break
-                except Exception as e:
-                    logger.error("Search/apply cycle error: %s", e)
-                    state.increment_errors()
-                    emit("ERROR", message=f"Search cycle error: {e}")
-
-            if state.stop_flag:
-                break
-            logger.info("Search cycle complete. Next in %ds (approvals are applied meanwhile).",
-                        config.bot.search_interval_seconds)
-            call_async(aa_db.write_heartbeat(
-                status="idle", applications_today=state.applied_today,
-                jobs_found=state.jobs_found_today, errors=state.errors_today,
-            ))
-            _idle_until_next_cycle(config, page, call_async, emit)
+                    page = _healthy_page(browser, page)
+                except Exception:
+                    logger.exception("Couldn't relaunch the browser — will retry next cycle")
 
     except Exception as exc:
         logger.exception("Bot crashed")

@@ -29,6 +29,7 @@ class BotState:
         self._start_time: datetime | None = None
         self._errors_today: int = 0
         self._day: date | None = None
+        self._queued_this_run: int = 0
 
         # Set when something needs the loop's attention now (an approval,
         # stop) — wakes it from idle sleep between search cycles.
@@ -71,6 +72,15 @@ class BotState:
             return self._errors_today
 
     @property
+    def queued_this_run(self) -> int:
+        with self._lock:
+            return self._queued_this_run
+
+    def increment_queued(self) -> None:
+        with self._lock:
+            self._queued_this_run += 1
+
+    @property
     def day(self) -> date | None:
         with self._lock:
             return self._day
@@ -90,6 +100,7 @@ class BotState:
             self._status = "running"
             self._stop_flag = False
             self._start_time = datetime.now(timezone.utc)
+            self._queued_this_run = 0
             self._work_event.clear()
 
     def pause(self) -> None:
