@@ -7,6 +7,10 @@ COPY requirements.txt .
 # the digest bot, the to-do bot and AutoApply's Telegram commands.
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
+# The AutoApply package (Telegram commands only here) — vendored from
+# github.com/suryaansh2002/autoapply-bot with git subtree; its dependencies
+# are already in requirements.txt.
+RUN pip install --no-cache-dir --no-deps ./vendor/autoapply-bot
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
