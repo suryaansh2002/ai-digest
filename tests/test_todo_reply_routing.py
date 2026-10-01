@@ -5,7 +5,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from todo_bot import autoapply_bridge, main
+from autoapply import telegram_bridge as autoapply_bridge
+from todo_bot import main
 
 
 def _update(text, reply_to=None):

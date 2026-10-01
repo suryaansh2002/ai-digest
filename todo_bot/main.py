@@ -207,7 +207,7 @@ async def _route_update(update: dict[str, Any]) -> None:
         if reply_to and not text.startswith("/"):
             # The owner answering an AutoApply screening question by replying
             # to it — must not become a to-do task. Anything else falls through.
-            from todo_bot import autoapply_bridge
+            from autoapply import telegram_bridge as autoapply_bridge
             if await autoapply_bridge.handle_reply(chat_id, user_id, reply_to, text):
                 return
         if text.startswith("/"):
@@ -724,7 +724,7 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
         await telegram.send_long(chat_id, "\n".join(lines), parse_mode="HTML")
     elif cmd == "/autoapply":
         # Owner-gated inside the bridge itself, same reasoning as /users above.
-        from todo_bot import autoapply_bridge
+        from autoapply import telegram_bridge as autoapply_bridge
         await autoapply_bridge.handle_command(chat_id, user_id, arg)
     else:
         await telegram.send_message(chat_id, "Unknown command. Try /help.")
@@ -897,7 +897,7 @@ async def _handle_callback(cq: dict[str, Any]) -> None:
         return
 
     if data.startswith("aa_review:") or data.startswith("aa_login:") or data.startswith("aa_q:"):
-        from todo_bot import autoapply_bridge
+        from autoapply import telegram_bridge as autoapply_bridge
         await telegram.answer_callback_query(cq_id or "", "")
         await autoapply_bridge.handle_callback(user_id, data)
         return
