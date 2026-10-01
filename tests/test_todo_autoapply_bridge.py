@@ -138,6 +138,17 @@ async def test_status_reflects_the_mac_runner_and_data(sent):
     assert "loop running" in text and "online" in text
 
 
+async def test_status_counts_applied_today_from_the_db_not_the_runner(sent):
+    """Loop stopped (runner state says 0) — but 1 was submitted today."""
+    app_id = await aa_db.save_application(
+        external_id="e2", platform="linkedin", job_title="AI Engineer", company="Acme",
+        location=None, salary=None, apply_url="https://x", match_score=75, resume_path=None,
+        cover_letter_path=None, cover_letter_text=None, status="applying", error_message=None)
+    await aa_db.finish_application(app_id, "applied", None)
+    await autoapply_bridge.handle_command(999, OWNER_ID, "status")
+    assert "applied today: 1/" in sent[-1]["text"]
+
+
 async def test_unknown_action_shows_usage(sent):
     await autoapply_bridge.handle_command(999, OWNER_ID, "frobnicate")
     assert "Usage:" in sent[-1]["text"]

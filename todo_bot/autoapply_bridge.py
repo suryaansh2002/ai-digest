@@ -390,6 +390,14 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
         running = bool(runner.get("online") and runner.get("loop_running"))
         pending = await aa_db.count_status("pending_review")
         approved = await aa_db.count_status("approved")
+        # From Mongo, for the owner's local day — the runner's in-memory
+        # counter is 0 whenever the loop is stopped (it showed "applied
+        # today: 0" right after 5 real applications that day).
+        from autoapply.schedule import day_start_utc
+        cfg = await aa_db.load_config()
+        tz = cfg.bot.timezone if cfg else "Asia/Singapore"
+        applied_today = await aa_db.count_applied_since(day_start_utc(tz))
+        per_day = cfg.bot.max_applications_per_day if cfg else "?"
         if runner.get("online"):
             runner_line = f"Mac runner: 🟢 online ({telegram.html_escape(str(runner.get('host', '?')))})"
         else:
@@ -407,12 +415,12 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
             by_status = ", ".join(f"{k}: {v}" for k, v in summary["by_status"].items())
             lines.append(f"By status: {by_status}")
         lines.append(f"Reviews waiting: {pending} · approved, queued: {approved} "
-                     f"· applied today: {loop_status['applied_today']}")
+                     f"· applied today: {applied_today}/{per_day}")
         if loop_status["awaiting_login"]:
             ctx = loop_status["login_context"] or {}
             lines.append(f"⏳ Waiting on manual login at {ctx.get('domain', '?')}.")
         if heartbeat:
-            lines.append(f"Last heartbeat: {heartbeat.get('ts')} ({heartbeat.get('status', '?')})")
+            lines.append(f"Last heartbeat: {heartbeat.get('ts')} UTC ({heartbeat.get('status', '?')})")
         else:
             lines.append("Last heartbeat: none yet — run /autoapply start.")
         await telegram.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
