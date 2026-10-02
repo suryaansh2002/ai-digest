@@ -237,23 +237,21 @@ def test_other_platforms_are_decided_from_the_url_without_a_page_visit():
 
 
 # ---------------------------------------------------------------------------
-# Indeed is never searched headless
+# Indeed always gets a visible window (it blocks headless browsers)
 # ---------------------------------------------------------------------------
 
-def _config(platforms):
-    return MagicMock(bot=MagicMock(enabled_platforms=platforms))
+def _config(platforms, headless=True):
+    return MagicMock(bot=MagicMock(enabled_platforms=platforms, headless=headless, apply_mode="review"))
 
 
-def test_indeed_dropped_when_headless_with_a_notice():
-    emit = MagicMock()
-    assert loop_mod._searchable_platforms(_config(["linkedin", "indeed"]), True, emit) == ["linkedin"]
-    assert emit.call_args.args[0] == "NOTICE"
+def test_indeed_is_searched_even_when_headless():
+    assert loop_mod._searchable_platforms(_config(["linkedin", "indeed"])) == ["linkedin", "indeed"]
 
 
-def test_indeed_kept_when_headed():
-    emit = MagicMock()
-    assert loop_mod._searchable_platforms(_config(["linkedin", "indeed"]), False, emit) == ["linkedin", "indeed"]
-    emit.assert_not_called()
+def test_indeed_gets_a_window_and_the_rest_follow_the_setting():
+    assert loop_mod._headless_for(_config(["linkedin", "indeed"]), "indeed") is False
+    assert loop_mod._headless_for(_config(["linkedin", "indeed"]), "linkedin") is True
+    assert loop_mod._headless_for(_config(["linkedin"], headless=False), "linkedin") is False
 
 
 @pytest.fixture

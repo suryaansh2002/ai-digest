@@ -224,6 +224,16 @@ class BrowserManager:
         return [c for c in self._context.cookies()
                 if any(site in c.get("domain", "") for site in SESSION_COOKIE_NAMES)]
 
+    def use_mode(self, headless: bool) -> None:
+        """Switch between headless and a visible window. Chrome can't open one
+        profile twice, so a running browser in the other mode is closed; the
+        next get_page() launches in the new mode (same profile and sessions)."""
+        if headless == self.headless:
+            return
+        if self._context:
+            self.close()
+        self.headless = headless
+
     def close(self) -> None:
         if self._context:
             try:
