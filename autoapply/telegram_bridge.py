@@ -68,6 +68,25 @@ async def _wake() -> None:
     await control.wake()
 
 
+def _local_time(ts, tz: str) -> str:
+    """A stored UTC timestamp (naive datetime or ISO string) as the owner's
+    local time, e.g. "2 Oct 18:26 Singapore time" or "2 Oct 11:26 BST"."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    try:
+        if isinstance(ts, str):
+            ts = datetime.fromisoformat(ts)
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        local = ts.astimezone(ZoneInfo(tz))
+        abbr = local.strftime("%Z")
+        # Some zones have no letters abbreviation (Asia/Singapore is "+08").
+        zone = abbr if abbr.isalpha() else tz.split("/")[-1].replace("_", " ") + " time"
+        return f"{local:%-d %b %H:%M} {zone}"
+    except Exception:
+        return f"{ts} UTC"
+
+
 def _job_line(app) -> str:
     esc = telegram.html_escape
     return f"#{app.id} {esc(app.job_title)} @ {esc(app.company)}"
@@ -434,15 +453,19 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
         if summary.get("by_status"):
             by_status = ", ".join(f"{k}: {v}" for k, v in summary["by_status"].items())
             lines.append(f"By status: {by_status}")
+        limit_note = (" (limit reached — approved ones apply after midnight)"
+                      if isinstance(per_day, int) and per_day and applied_today >= per_day else "")
         lines.append(f"Reviews waiting: {pending} · approved, queued: {approved} "
-                     f"· applied today: {applied_today}/{per_day}")
+                     f"· applied today: {applied_today}/{per_day}{limit_note}")
         if loop_status["awaiting_login"]:
             ctx = loop_status["login_context"] or {}
             lines.append(f"⏳ Waiting on manual login at {ctx.get('domain', '?')}.")
-        if heartbeat:
-            lines.append(f"Last heartbeat: {heartbeat.get('ts')} UTC ({heartbeat.get('status', '?')})")
+        # The loop's last tick — NOT the runner's heartbeat (that's the
+        # "online" line above). Shown as the last run, in the owner's zone.
+        if heartbeat and heartbeat.get("ts"):
+            lines.append(f"Last run: {_local_time(heartbeat['ts'], tz)} ({heartbeat.get('status', '?')})")
         else:
-            lines.append("Last heartbeat: none yet — run /autoapply start.")
+            lines.append("Last run: none yet — run /autoapply start.")
         await telegram.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
     except Exception:
         logger.exception("/autoapply command failed")

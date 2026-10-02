@@ -8,7 +8,7 @@ command", and button taps from others are ignored.
 
 | Command | What it does |
 |---|---|
-| `/autoapply status` | Loop running or stopped, **Mac runner online/offline**, application counts by status, reviews waiting, queued approvals, today's submissions against the daily limit, last heartbeat (UTC). |
+| `/autoapply status` | Loop running or stopped, **Mac runner online/offline**, application counts by status, reviews waiting, queued approvals, today's submissions against the daily limit (flagged when reached), and when the loop last ran, in your time zone. |
 | `/autoapply start` | Start a run with the saved settings. Searching repeats every cycle (30 min) until you stop it. |
 | `/autoapply start 5` | Tailor at most 5 jobs this run, then stop searching. Approvals are still applied. 1–50. |
 | `/autoapply start 5 linkedin` | Same, LinkedIn only (`indeed` also allowed). Run options aren't saved. |
