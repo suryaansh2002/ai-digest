@@ -314,6 +314,12 @@ async def claim_next_approved(exclude_targets: list[str] | None = None) -> Appli
     return Application(**_out(doc, APPLICATION_TS_FIELDS)) if doc else None
 
 
+async def count_approved_for(target_platform: str) -> int:
+    """Approved applications waiting for one target platform."""
+    return await _col("applications").count_documents(
+        {"status": "approved", "target_platform": target_platform})
+
+
 async def finish_application(application_id: int, status: str, error_message: str | None) -> None:
     now = _now()
     fields = {"status": status, "error_message": error_message, "updated_at": now}

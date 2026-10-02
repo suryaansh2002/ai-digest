@@ -294,3 +294,13 @@ def test_hand_off_to_an_external_ats_is_reported_for_the_redirect_retry(_sleep, 
     page = FakeIndeedPage([{"url": "https://boards.greenhouse.io/acme/jobs/1", "buttons": []}])
     result = IndeedApplier(page)._do_apply(_job(), resume, "", _profile())
     assert result.manual_required is True and "external ats" in result.error_message.lower()
+
+
+@patch("autoapply.apply.base.time.sleep")
+def test_blocked_page_is_reported_not_filled(_sleep, resume):
+    """What a headless browser gets on the form (live 2026-10-02)."""
+    page = FakeIndeedPage(_steps())
+    page.title = lambda: "Blocked - Indeed.com"
+    result = IndeedApplier(page)._do_apply(_job(), resume, "", _profile())
+    assert result.success is False and "blocked" in result.error_message.lower()
+    assert page.uploaded is None and page.clicked == []
