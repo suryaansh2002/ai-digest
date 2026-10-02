@@ -149,6 +149,27 @@ async def test_status_counts_applied_today_from_the_db_not_the_runner(sent):
     assert "applied today: 1/" in sent[-1]["text"]
 
 
+async def test_status_shows_the_last_run_in_local_time_and_the_limit(sent, monkeypatch):
+    """Live 2026-10-02: "Last heartbeat: 2026-10-02 10:26:02 UTC" read like a
+    dead runner (it's the loop's last tick), and "applied today: 5/3" gave no
+    hint that approved ones wait for tomorrow."""
+    await aa_db.write_heartbeat(status="stopped", applications_today=0)
+    from types import SimpleNamespace
+    cfg = SimpleNamespace(bot=SimpleNamespace(timezone="Asia/Singapore", max_applications_per_day=3))
+    monkeypatch.setattr(aa_db, "load_config", AsyncMock(return_value=cfg))
+    monkeypatch.setattr(aa_db, "count_applied_since", AsyncMock(return_value=5))
+    await autoapply_bridge.handle_command(999, OWNER_ID, "status")
+    text = sent[-1]["text"]
+    assert "Last heartbeat" not in text and "Last run: " in text and "(stopped)" in text
+    assert "applied today: 5/3 (limit reached" in text
+
+
+def test_local_time_names_the_zone():
+    from datetime import datetime
+    assert autoapply_bridge._local_time(datetime(2026, 10, 2, 10, 26), "Asia/Singapore") == "2 Oct 18:26 Singapore time"
+    assert autoapply_bridge._local_time("2026-10-02T10:26:00", "Europe/London") == "2 Oct 11:26 BST"
+
+
 async def test_unknown_action_shows_usage(sent):
     await autoapply_bridge.handle_command(999, OWNER_ID, "frobnicate")
     assert "Usage:" in sent[-1]["text"]
