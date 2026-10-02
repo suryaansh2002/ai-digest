@@ -634,8 +634,13 @@ async def test_run_cap_stops_tailoring_after_n_jobs(loop_env):
     config = _config()
     config.bot.max_reviews_per_run = 2
     call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    def distinct(i):  # different companies: the same role twice is now a duplicate
+        raw = _raw(f"linkedin-{i}")
+        raw.company = f"Company {i}"
+        return raw
+
     outcomes = [
-        await asyncio.to_thread(loop_mod._handle_found_job, _raw(f"linkedin-{i}"), config,
+        await asyncio.to_thread(loop_mod._handle_found_job, distinct(i), config,
                                 MagicMock(), call_async, loop_env.emit, loop_env.tmp)
         for i in range(3)
     ]
@@ -903,3 +908,45 @@ def test_saved_session_only_fills_a_missing_one(tmp_path):
     bm._context.cookies.return_value = [{"name": "li_at", "value": "live", "domain": ".www.linkedin.com"}]
     bm._seed_session()
     bm._context.add_cookies.assert_not_called()                # a local session is never overwritten
+
+
+
+# ---------------------------------------------------------------------------
+# Cross-platform duplicates (autoapply/dedup.py)
+# ---------------------------------------------------------------------------
+
+async def test_same_role_found_again_is_recorded_as_duplicate(loop_env):
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    first = _raw("linkedin-1")
+    await asyncio.to_thread(loop_mod._handle_found_job, first, _config(), MagicMock(), call_async,
+                            loop_env.emit, loop_env.tmp)
+    again = _raw("indeed-abc")
+    again.platform, again.company = "indeed", "MS Capital Singapore Pte. Ltd."
+    outcome = await asyncio.to_thread(loop_mod._handle_found_job, again, _config(), MagicMock(),
+                                      call_async, loop_env.emit, loop_env.tmp)
+    assert outcome is None
+    statuses = {a.external_id: a.status for a in await aa_db.get_all_applications()}
+    assert statuses == {"linkedin-1": "pending_review", "indeed-abc": "duplicate"}
+
+
+async def test_similar_role_is_reviewed_with_a_warning(loop_env):
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    li = _raw("linkedin-1")
+    li.company, li.title = "Unison Group", "AI Engineer (Generative AI / AI-ML / Microsoft Copilot)"
+    await asyncio.to_thread(loop_mod._handle_found_job, li, _config(), MagicMock(), call_async,
+                            loop_env.emit, loop_env.tmp)
+    ind = _raw("indeed-2")
+    ind.platform, ind.company, ind.title = "indeed", "Unison Group", "AI Engineer (GenAI)"
+    await asyncio.to_thread(loop_mod._handle_found_job, ind, _config(), MagicMock(), call_async,
+                            loop_env.emit, loop_env.tmp)
+    reviews = [k for t, k in loop_env.events if t == "REVIEW"]
+    assert len(reviews) == 2 and reviews[0]["similar_to"] is None
+    assert "Microsoft Copilot" in reviews[1]["similar_to"]
+
+
+def test_title_similarity_rules():
+    from autoapply.dedup import normalize_company, title_similarity
+    assert normalize_company("Unison Group Pte. Ltd.") == normalize_company("unison group")
+    assert title_similarity("Senior AI Engineer", "Sr. AI Engineer") == 1.0
+    assert title_similarity("AI Engineer Intern", "AI Engineer") < 0.8      # never auto-skipped
+    assert title_similarity("Data Engineer", "AI Engineer (GenAI)") < 0.4

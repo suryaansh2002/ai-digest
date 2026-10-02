@@ -27,6 +27,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+CAPTCHA_SELECTORS = (
+    "iframe[src*='recaptcha']",
+    "iframe[src*='hcaptcha']",
+    "iframe[src*='captcha-delivery.com']",       # DataDome
+    "iframe[src*='challenges.cloudflare.com']",  # Turnstile
+    "iframe[src*='captcha']",
+    "#captcha",
+)
+
 MAX_RETRIES = 2
 RETRY_DELAYS = [3, 8]
 
@@ -208,16 +217,33 @@ class BaseApplier(ABC):
         time.sleep(random.uniform(min_s, max_s))
 
     def _detect_captcha(self) -> bool:
-        captcha_indicators = [
-            "iframe[src*='captcha']",
-            "iframe[src*='recaptcha']",
-            "#captcha",
-            ".g-recaptcha",
-            "[data-sitekey]",
-        ]
-        for selector in captcha_indicators:
-            if self.page.query_selector(selector):
-                return True
+        """A CAPTCHA a person would have to solve: a VISIBLE challenge frame
+        (reCAPTCHA, hCaptcha, DataDome, Cloudflare Turnstile) or #captcha.
+
+        NOT the invisible reCAPTCHA badge ("This site is protected by
+        reCAPTCHA"), which Indeed Apply puts on every form: the original
+        flagged any reCAPTCHA iframe or [data-sitekey] on the page, so every
+        Indeed application would have been aborted as a CAPTCHA (2026-10-02)."""
+        for selector in CAPTCHA_SELECTORS:
+            try:
+                elements = self.page.query_selector_all(selector)
+            except Exception:
+                continue
+            for el in elements:
+                try:
+                    if not el.is_visible():
+                        continue
+                    src = (el.get_attribute("src") or "").lower()
+                    if "size=invisible" in src:
+                        continue
+                    if el.evaluate("e => !!e.closest('.grecaptcha-badge')"):
+                        continue
+                    box = el.bounding_box()
+                    if box and (box["width"] < 40 or box["height"] < 40):
+                        continue  # a badge or a tracking pixel, not a challenge
+                    return True
+                except Exception:
+                    continue
         return False
 
     def _safe_goto(self, url: str, **kwargs) -> None:

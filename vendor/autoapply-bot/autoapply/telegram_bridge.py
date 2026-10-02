@@ -21,6 +21,7 @@ loop on the Telegram host.
 from __future__ import annotations
 
 import logging
+import re
 
 from autoapply import telegram
 from autoapply.config import settings
@@ -485,6 +486,11 @@ async def handle_reply(chat_id: int, user_id: int, reply_to_message_id: int, tex
     if question.get("kind") in ("choice", "select") and options:
         # accept any capitalisation, but store the form's own spelling
         answer = next((o for o in options if o.lower() == answer.lower()), answer)
+    elif question.get("kind") == "multi" and options:
+        parts = [p.strip() for p in re.split(r"[;,]", answer) if p.strip()]
+        spelled = [next((o for o in options if o.lower() == p.lower()), p) for p in parts]
+        whole = next((o for o in options if o.lower() == answer.lower()), None)
+        answer = whole or ", ".join(spelled)
     problem = valid_answer(question.get("kind") or "text", answer, options)
     if problem:
         await telegram.send_message(chat_id, f"⚠️ {problem} Reply to the question again.")

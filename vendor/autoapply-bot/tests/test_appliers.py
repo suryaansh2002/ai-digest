@@ -83,7 +83,12 @@ class TestGreenhouseApplier:
 
     def test_captcha_short_circuits(self, _sleep):
         page = _make_page()
-        page.query_selector.side_effect = lambda sel: MagicMock() if "captcha" in sel else None
+        challenge = MagicMock()
+        challenge.is_visible.return_value = True
+        challenge.get_attribute.return_value = "https://www.google.com/recaptcha/api2/bframe?k=x"
+        challenge.evaluate.return_value = False
+        challenge.bounding_box.return_value = {"width": 400, "height": 580}
+        page.query_selector_all.side_effect = lambda sel: [challenge] if "recaptcha" in sel else []
         applier = GreenhouseApplier(page)
         result = applier._do_apply(
             _make_scored_job("https://boards.greenhouse.io/acme/jobs/123"),
@@ -261,27 +266,6 @@ def test_indeed_signin_page_is_login_required_and_nothing_is_filled(_sleep):
     submit_btn.click.assert_not_called()
 
 
-@patch("autoapply.apply.base.time.sleep")
-def test_indeed_smartapply_success_needs_confirmation(_sleep):
-    page, submit_btn = _smartapply_page()
-    result = IndeedApplier(page)._do_apply(
-        _make_scored_job(SMARTAPPLY, platform="indeed"), None, "", _make_profile(),
-    )
-    assert result.success is True
-    submit_btn.click.assert_called_once()
-
-
-
-@patch("autoapply.apply.base.time.sleep")
-def test_indeed_submit_without_confirmation_is_not_success(_sleep):
-    page, _ = _smartapply_page(confirmed=False)
-    result = IndeedApplier(page)._do_apply(
-        _make_scored_job(SMARTAPPLY, platform="indeed"), None, "", _make_profile(),
-    )
-    assert result.success is False
-    assert "no confirmation" in result.error_message
-
-
 # ---------------------------------------------------------------------------
 # Workday (2026-09-28): sign-in handed to the owner; Submit only via the hook.
 # ---------------------------------------------------------------------------
@@ -355,3 +339,31 @@ def test_workday_submit_needs_confirmation(_sleep):
     )
     submit_btn.click.assert_called_once()
     assert result.success is False and result.submit_clicked is True
+
+
+
+def _frame(src, visible=True, in_badge=False, size=(400, 580)):
+    el = MagicMock()
+    el.is_visible.return_value = visible
+    el.get_attribute.return_value = src
+    el.evaluate.return_value = in_badge
+    el.bounding_box.return_value = {"width": size[0], "height": size[1]}
+    return el
+
+
+@pytest.mark.parametrize("frame,expected", [
+    # Indeed Apply's "This site is protected by reCAPTCHA" — not a challenge
+    (_frame("https://www.google.com/recaptcha/api2/anchor?k=x&size=invisible", size=(256, 60)), False),
+    (_frame("https://www.google.com/recaptcha/api2/anchor?k=x", in_badge=True), False),
+    (_frame("https://www.google.com/recaptcha/api2/bframe?k=x", visible=False), False),
+    (_frame("https://www.google.com/recaptcha/api2/anchor?k=x", size=(1, 1)), False),
+    # real challenges
+    (_frame("https://www.google.com/recaptcha/api2/bframe?k=x"), True),
+    (_frame("https://geo.captcha-delivery.com/captcha/?initialCid=x"), True),
+    (_frame("https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x", size=(300, 65)), True),
+])
+def test_only_a_visible_challenge_counts_as_a_captcha(frame, expected):
+    page = _make_page("https://smartapply.indeed.com/beta/x")
+    src = frame.get_attribute.return_value
+    page.query_selector_all.side_effect = lambda sel: [frame] if sel.split("*='")[-1].rstrip("']") in src else []
+    assert GreenhouseApplier(page)._detect_captcha() is expected

@@ -329,6 +329,21 @@ async def get_daily_limit() -> int | None:
     return ((doc or {}).get("bot") or {}).get("max_applications_per_day")
 
 
+async def get_active_at_company(company: str, statuses) -> list[Application]:
+    """Applications in `statuses` whose company starts with the same first
+    word — the candidate pool for autoapply.dedup.best_match (which then
+    compares normalized company names and titles)."""
+    import re as _re
+    first = (company or "").strip().split(" ")[0]
+    if not first:
+        return []
+    cursor = _col("applications").find({
+        "status": {"$in": list(statuses)},
+        "company": {"$regex": f"^{_re.escape(first)}", "$options": "i"},
+    }).limit(50)
+    return [Application(**_out(doc, APPLICATION_TS_FIELDS)) async for doc in cursor]
+
+
 async def count_appliable(exclude_targets: list[str] | None = None) -> int:
     """Approved applications that could be applied right now."""
     query: dict = {"status": "approved"}

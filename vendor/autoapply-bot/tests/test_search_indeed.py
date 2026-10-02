@@ -27,6 +27,12 @@ class _El:
     def query_selector(self, selector):
         return self._children.get(selector)
 
+    def wait_for_selector(self, selector, timeout=None):
+        el = self._children.get(selector)
+        if el is None:
+            raise TimeoutError(selector)
+        return el
+
     def is_visible(self):
         return self._visible
 
@@ -148,3 +154,19 @@ def test_detect_ats_ignores_destinations_in_query_strings():
     assert detect_ats("https://job-boards.greenhouse.io/acme/jobs/1") == "greenhouse"
     assert detect_ats("https://smartapply.indeed.com/beta/x") == "indeed"
     assert detect_ats("https://notgreenhouse.io/x") is None
+
+
+@patch("autoapply.search.indeed.time.sleep")
+def test_apply_link_that_renders_late_is_still_read(_sleep):
+    """Live 2026-10-02 (signed in): the pane's title/description render
+    before its "Apply now" link — read immediately, every Indeed Apply job was
+    misfiled as having no apply button. The searcher now waits for it."""
+    card = _card("abc", "AI Software Engineer")
+    pane = _pane()
+    calls = []
+    real = pane.wait_for_selector
+    pane.wait_for_selector = lambda sel, timeout=None: calls.append(timeout) or real(sel, timeout)
+    page = _page([card], pane)
+    [job] = IndeedSearcher()._read_results_page(page, "u", "sg.indeed.com")
+    assert job.apply_url == "https://smartapply.indeed.com/beta/x"
+    assert calls and calls[0] >= 5000

@@ -112,7 +112,7 @@ All commands and buttons: **[docs/telegram.md](docs/telegram.md)**.
 | Platform | Search | Auto-apply | Notes |
 |---|---|---|---|
 | LinkedIn | ✅ public job listings | ✅ Easy Apply | Verified live (real applications submitted). Headless OK. |
-| Indeed | ✅ visible window only | ⚠️ not yet verified | Indeed blocks every headless browser; needs `apply_mode: watch`. |
+| Indeed | ✅ visible window only | ✅ Indeed Apply (dry-run verified) | Form verified live up to the final Submit; no live submission yet. Indeed blocks every headless browser; needs `apply_mode: watch`. |
 | Greenhouse, Lever, Ashby, Workday | — (reached via hand-offs) | 🔒 off by default | Appliers exist, but `auto_apply_platforms` limits submitting to LinkedIn/Indeed for now. |
 | SmartRecruiters, Oracle, Taleo, company sites | — | ❌ | Recorded for applying by hand (`/autoapply manual`). |
 
