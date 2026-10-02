@@ -139,9 +139,13 @@ relocate to another city?" with "Singapore".
 - **Headed only, for search and apply.** Every headless browser gets
   "Blocked - Indeed.com", on search and on the application form (both
   verified, the form on 2026-10-02). Real Chrome with a window loads normally.
-  When headless, the site isn't contacted at all, because repeated blocked
-  hits once escalated to an IP block. Approved Indeed applications wait in the
-  queue (with a one-time Telegram notice) instead of failing.
+- **Indeed-only window (owner's choice, 2026-10-02).** The bot stays headless
+  by default, but each run's Indeed part (search, tailoring, applying approved
+  Indeed jobs) switches the same browser profile to a visible Chrome window,
+  then back. Chrome can't open one profile twice, so a switch closes one mode
+  and launches the other, taking about 5-7s. Sessions survive it (verified
+  live). Approved Indeed jobs are applied in that window: after the cycle's
+  searches, or straight away while idle.
 - **Challenge pages mean back off.** On 2026-10-02 a single headless
   "Blocked" hit was followed, 15 minutes later, by Cloudflare's "Additional
   Verification Required" ("Verify you are human") for headed Chrome too. The

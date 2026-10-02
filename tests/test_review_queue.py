@@ -247,6 +247,25 @@ def _passing(raw, config, already_applied=False):
                      skip_reason=None if ok else "Already applied or skipped")
 
 
+class _FakeBrowser:
+    """BrowserManager stand-in: records the mode of every launch."""
+
+    def __init__(self, headless=True):
+        self.headless, self.launches = headless, []
+
+    def use_mode(self, headless):
+        self.headless = headless
+
+    def get_page(self):
+        self.launches.append("headless" if self.headless else "window")
+        page = MagicMock()
+        page.is_closed.return_value = False
+        return page
+
+    def close(self):
+        pass
+
+
 @pytest.fixture
 def loop_env(monkeypatch, tmp_path):
     resume = tmp_path / "r.pdf"
@@ -760,7 +779,8 @@ async def test_one_bad_job_no_longer_aborts_the_platform(loop_env, monkeypatch):
 
     await asyncio.to_thread(loop_mod._run_cycle, config,
                             [_Searcher([_raw("linkedin-bad"), _raw("linkedin-ok")])],
-                            page, not_paused, loop_env.emit, loop_env.tmp, lambda e: False, skip)
+                            _FakeBrowser(), page, not_paused, loop_env.emit, loop_env.tmp,
+                            lambda e: False, skip)
     assert handled == ["linkedin-ok"] and skip == {"linkedin-bad"}
 
 
@@ -954,9 +974,11 @@ def test_title_similarity_rules():
     assert title_similarity("Data Engineer", "AI Engineer (GenAI)") < 0.4
 
 
-async def test_indeed_approvals_wait_while_headless_instead_of_failing(loop_env, monkeypatch):
+async def test_indeed_approvals_wait_in_a_headless_browser_then_apply_in_the_window(loop_env, monkeypatch):
     """Indeed blocks headless browsers on the application form too (verified
-    2026-10-02). Approved Indeed applications stay approved, with a notice."""
+    2026-10-02): a headless page leaves Indeed approvals queued, and the
+    cycle then applies them in the Indeed window."""
+    monkeypatch.setattr(bot_state, "indeed_backoff_until", 0.0)
     ind = await _app(token="in", external_id="indeed-1", target_platform="indeed")
     await aa_db._col("applications").update_one({"_id": ind}, {"$set": {"target_platform": "indeed"}})
     await aa_db.decide_review("in", "approve")
@@ -966,10 +988,36 @@ async def test_indeed_approvals_wait_while_headless_instead_of_failing(loop_env,
     call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
     config = _config()
     config.bot.headless = True
-    await asyncio.to_thread(loop_mod._process_queue, config, MagicMock(), call_async, loop_env.emit)
-    assert applied == []
-    assert (await aa_db.get_application(ind)).status == "approved"
-    assert any("blocks headless" in k.get("message", "") for _, k in loop_env.events)
+    await asyncio.to_thread(loop_mod._process_queue, config, MagicMock(), call_async, loop_env.emit, True)
+    assert applied == [] and (await aa_db.get_application(ind)).status == "approved"
+
+    browser = _FakeBrowser(headless=True)
+    await asyncio.to_thread(loop_mod._apply_waiting_indeed, config, browser, None, call_async, loop_env.emit)
+    assert applied == ["indeed"] and browser.launches == ["window"]
+
+
+async def test_a_cycle_searches_linkedin_headless_and_indeed_in_a_window(loop_env, monkeypatch):
+    monkeypatch.setattr(bot_state, "indeed_backoff_until", 0.0)
+    monkeypatch.setattr(loop_mod, "_handle_found_job", lambda *a, **k: None)
+    config = _config()
+    config.bot.headless = True
+    config.bot.max_reviews_per_run = None
+    config.search_criteria = SimpleNamespace()
+    browser = _FakeBrowser(headless=True)
+    modes = {}
+
+    class Searcher:
+        def __init__(self, platform):
+            self.platform, self.challenged = platform, False
+
+        def search(self, criteria, page=None, is_seen=None):
+            modes[self.platform] = "headless" if browser.headless else "window"
+            return iter(())
+
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    await asyncio.to_thread(loop_mod._run_cycle, config, [Searcher("linkedin"), Searcher("indeed")],
+                            browser, None, call_async, loop_env.emit, loop_env.tmp, lambda _id: False, set())
+    assert modes == {"linkedin": "headless", "indeed": "window"}
 
 
 class _ChallengedIndeed:
@@ -996,9 +1044,29 @@ async def test_indeed_challenge_backs_off_searches_and_applications(loop_env, mo
     searcher = _ChallengedIndeed()
     call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
     for _ in range(2):
-        await asyncio.to_thread(loop_mod._run_cycle, config, [searcher], MagicMock(), call_async,
-                                loop_env.emit, loop_env.tmp, lambda _id: False, set())
+        await asyncio.to_thread(loop_mod._run_cycle, config, [searcher], _FakeBrowser(), None,
+                                call_async, loop_env.emit, loop_env.tmp, lambda _id: False, set())
     assert searcher.calls == 1                                   # the second cycle left Indeed alone
     notices = [k["message"] for t, k in loop_env.events if t == "NOTICE_ONCE"]
     assert len(notices) == 1 and "Verify you are human" in notices[0]
-    assert "indeed" in loop_mod._unappliable_targets(config)    # approved Indeed ones wait too
+    assert "indeed" in loop_mod._unappliable_targets(config, headless=False)  # even in a window
+
+
+@pytest.mark.parametrize("target,expected", [("indeed", ["window"]), ("linkedin", ["headless"]), (None, [])])
+async def test_idle_opens_the_right_browser_for_what_was_approved(loop_env, monkeypatch, target, expected):
+    monkeypatch.setattr(bot_state, "indeed_backoff_until", 0.0)
+    monkeypatch.setattr(bot_state, "linkedin_session_ok", None)
+    if target:
+        app_id = await _app(token="t", external_id=f"{target}-1", target_platform=target)
+        await aa_db._col("applications").update_one({"_id": app_id}, {"$set": {"target_platform": target}})
+        await aa_db.decide_review("t", "approve")
+    monkeypatch.setattr(loop_mod, "IDLE_SLICE_SECONDS", 0.01)
+    monkeypatch.setattr(loop_mod, "_process_queue", lambda *a, **k: bot_state.stop())
+    config = _config()
+    config.bot.headless = True
+    config.bot.search_interval_seconds = 0.3
+    browser = _FakeBrowser(headless=True)
+    bot_state.start()
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    await asyncio.to_thread(loop_mod._idle_until_next_cycle, config, browser, call_async, loop_env.emit)
+    assert browser.launches == expected

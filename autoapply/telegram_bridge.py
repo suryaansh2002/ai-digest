@@ -244,7 +244,7 @@ async def _send_config(chat_id: int) -> None:
         f"Locations: {esc(', '.join(sc.locations))}",
         f"Platforms: {', '.join(b.enabled_platforms)} · may submit via: {', '.join(b.auto_apply_platforms)}",
         f"Mode: {b.apply_mode} · {'headless' if headless else 'visible window'}"
-        + (" (Indeed is skipped while headless)" if headless and "indeed" in b.enabled_platforms else ""),
+        + (" (Indeed gets its own visible window)" if headless and "indeed" in b.enabled_platforms else ""),
         f"Per day: {b.max_applications_per_day} · min score: {b.min_match_score} · "
         f"pending cap: {b.max_pending_reviews}",
         f"Schedule: {sched} · timezone {b.timezone}",

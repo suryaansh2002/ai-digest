@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Indeed-only window: the bot stays headless, and only the Indeed part of
+  each run opens a visible Chrome window (same profile and sessions).
+  Indeed no longer needs `headless off`.
+- Indeed: back off for 6h after a "Verify you are human" challenge, with a
+  Telegram notice. The Blocked page is reported clearly.
 - Indeed Apply (smartapply) applier, rebuilt against the live form and
   verified by dry run up to the final Submit. It uploads the tailored CV and
   verifies it's the selected card, answers screener questions from saved

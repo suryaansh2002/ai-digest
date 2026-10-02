@@ -33,7 +33,7 @@ command", and button taps from others are ignored.
 | `per_day` | `set per_day 5` | 1–50. Takes effect **within a minute**, even mid-run. |
 | `min_score` | `set min_score 60` | 0–100. |
 | `pending_cap` | `set pending_cap 10` | Stop tailoring while this many reviews wait. |
-| `headless` | `set headless off` | `off` = a visible window (needed for Indeed). |
+| `headless` | `set headless off` | `on` (default): LinkedIn runs headless and only the Indeed part opens a window. `off`: a visible window for everything. |
 | `schedule` | `set schedule 09:00-21:00` / `set schedule off` | Active hours in your timezone; overnight windows work. |
 | `blacklist` | `set blacklist add Acme` / `set blacklist remove Acme` | Whole-word company match. |
 
@@ -89,7 +89,7 @@ mean monthly where "Current Annual Salary" didn't.
 | `🔑 LinkedIn session expired …` | Run `.venv/bin/python scripts/login.py linkedin` on the Mac, then `/autoapply stop` + `/autoapply start`. LinkedIn applies wait in the queue meanwhile; searching continues. |
 | `N reviews are waiting …` | The pending cap is reached; answer some. |
 | `Not starting: another AutoApply loop is already running` | One loop at a time across machines. Stop the other one. |
-| `Indeed skipped: it blocks headless browsers` | Use watch mode (`set headless off`) to include Indeed. |
+| `⚠️ Indeed is showing a "Verify you are human" check …` | Indeed flagged the network. The bot leaves Indeed alone for 6h (LinkedIn carries on). Retry later; it never solves the check itself. |
 
 ### Results
 

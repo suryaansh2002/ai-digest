@@ -570,18 +570,29 @@ def _resolve_apply_target(page, scored) -> tuple[str, str, str]:
     return "unknown", url, "no Easy Apply or company-website apply control found (closed posting?)"
 
 
-def _searchable_platforms(config, headless: bool, emit) -> list[str]:
-    """Enabled platforms that have a searcher — minus Indeed when headless:
-    Indeed blocks every headless browser ("Blocked - Indeed.com", verified
-    2026-09-26) and repeated blocked hits are what escalated to an IP block
-    before, so the site isn't even loaded."""
-    platforms = [p for p in config.bot.enabled_platforms if p in SEARCHERS]
-    if "indeed" in platforms and headless:
-        platforms.remove("indeed")
-        emit("NOTICE", platform="indeed",
-             message="Indeed skipped: it blocks headless browsers. Use apply mode "
-                     "'watch' (a visible Chrome window, still review-gated) to include it.")
-    return platforms
+def _searchable_platforms(config) -> list[str]:
+    """Enabled platforms that have a searcher. Indeed is included even when
+    the bot runs headless: it gets a visible window of its own (_headless_for)."""
+    return [p for p in config.bot.enabled_platforms if p in SEARCHERS]
+
+
+def _headless_for(config, platform: str | None) -> bool:
+    """Browser mode for one platform's search/apply. Indeed blocks every
+    headless browser, on search and on the application form (verified
+    2026-10-02), so it always gets a visible window; everything else follows
+    the headless setting (owner's choice 2026-10-02: LinkedIn headless,
+    Indeed-only window)."""
+    if platform == "indeed":
+        return False
+    return runs_headless(config)
+
+
+def _page_in_mode(browser, page, headless: bool):
+    """A live page in the requested mode, switching the browser if needed."""
+    if browser.headless != headless:
+        browser.use_mode(headless)
+        page = None
+    return _healthy_page(browser, page)
 
 
 def _record_manual(call_async, scored, url: str, reason: str, status: str = "manual_required") -> None:
@@ -790,10 +801,6 @@ def _resume_for(app, call_async) -> Path | None:
     return restored
 
 
-def _headless(config) -> bool:
-    return getattr(config.bot, "headless", True) and config.bot.apply_mode != "watch"
-
-
 LINKEDIN_SESSION_MESSAGE = (
     "🔑 LinkedIn session expired — the bot can't sign in by itself on the server (no "
     "browser window there). On your Mac, run:\n"
@@ -823,8 +830,11 @@ def _check_linkedin_session(page, emit) -> bool:
     return ok
 
 
-def _apply_queued(app, config, page, call_async, emit) -> None:
-    """Apply one approved application from the queue and record the outcome."""
+def _apply_queued(app, config, page, call_async, emit, headless: bool | None = None) -> None:
+    """Apply one approved application from the queue and record the outcome.
+    `headless` is the mode of `page`'s browser (default: the setting)."""
+    if headless is None:
+        headless = runs_headless(config)
     raw = RawJob(
         title=app.job_title, company=app.company, location=app.location or "",
         salary=app.salary, description=app.description or "", apply_url=app.apply_url,
@@ -846,7 +856,7 @@ def _apply_queued(app, config, page, call_async, emit) -> None:
     result = _apply_to_job(scored, resume_path, cover_letter_text, config, page, call_async,
                            platform=platform)
 
-    if result.login_required and _headless(config):
+    if result.login_required and headless:
         domain = result.login_domain or "unknown"
         if "linkedin" in domain or platform == "linkedin":
             if state.linkedin_session_ok is not False:
@@ -902,13 +912,15 @@ def _apply_queued(app, config, page, call_async, emit) -> None:
              message=f"{result.error_message or 'Application failed'} (#{app.id})")
 
 
-def _unappliable_targets(config) -> list[str]:
-    """Target platforms that approved applications must WAIT for, not fail on:
-    LinkedIn while its session is expired, and Indeed while headless (it
-    blocks headless browsers on the application form too — verified
-    2026-10-02, "Blocked - Indeed.com")."""
+def _unappliable_targets(config, headless: bool | None = None) -> list[str]:
+    """Target platforms whose approved applications must WAIT (not fail) in a
+    browser of this mode: LinkedIn while its session is expired; Indeed in a
+    headless browser (it's applied in its own window instead) or while it's
+    backing off after a challenge page."""
+    if headless is None:
+        headless = runs_headless(config)
     out = ["linkedin"] if state.linkedin_session_ok is False else []
-    if runs_headless(config) or _indeed_backing_off():
+    if headless or _indeed_backing_off():
         out.append("indeed")
     return out
 
@@ -932,9 +944,13 @@ def _after_indeed_challenge(emit) -> None:
         f"{hours}h (searches and Indeed applications wait). LinkedIn carries on."))
 
 
-def _process_queue(config, page, call_async, emit) -> int:
-    """Apply every approved application the day's limit and schedule allow.
-    Returns how many were attempted."""
+def _process_queue(config, page, call_async, emit, headless: bool | None = None) -> int:
+    """Apply every approved application the day's limit and schedule allow,
+    that `page` can apply (`headless`: its browser's mode, default the
+    setting — Indeed ones wait for the Indeed window). Returns how many were
+    attempted."""
+    if headless is None:
+        headless = runs_headless(config)
     attempted = 0
     limit_logged = False
     while not state.stop_flag:
@@ -963,14 +979,9 @@ def _process_queue(config, page, call_async, emit) -> int:
                     f"/autoapply set per_day <number> (takes effect within a minute)."))
             limit_logged = True
             break
-        exclude = _unappliable_targets(config)
+        exclude = _unappliable_targets(config, headless)
         app = call_async(aa_db.claim_next_approved(exclude_targets=exclude or None))
         if app is None:
-            if "indeed" in exclude and call_async(aa_db.count_approved_for("indeed")):
-                emit("NOTICE_ONCE", platform="indeed", message=(
-                    "⏸ Approved Indeed applications are waiting: Indeed blocks headless "
-                    "browsers. To apply them, /autoapply set headless off (a Chrome window "
-                    "opens on the Mac during runs)."))
             break
         if attempted:
             _interruptible_sleep(config.bot.delay_between_applications_seconds)
@@ -979,7 +990,7 @@ def _process_queue(config, page, call_async, emit) -> int:
                 break
         attempted += 1
         try:
-            _apply_queued(app, config, page, call_async, emit)
+            _apply_queued(app, config, page, call_async, emit, headless=headless)
         except Exception as e:
             logger.exception("Applying #%s crashed", app.id)
             # It may have got as far as submitting — never silently re-queue.
@@ -1102,11 +1113,19 @@ def _idle_until_next_cycle(config, browser, call_async, emit, renew_lock=lambda:
             return
         renew_lock()
         _wait_while_paused(call_async)
-        if not call_async(aa_db.count_appliable(exclude_targets=_unappliable_targets(config) or None)):
-            continue  # nothing to apply right now — don't launch a browser for it
-        page = _healthy_page(browser, None)
+        # Indeed approvals need the visible window (which can apply the rest
+        # too); otherwise the normal mode. Nothing to apply: no browser at all.
+        if "indeed" not in _unappliable_targets(config, headless=False) and \
+                call_async(aa_db.count_approved_for("indeed")):
+            headless = False
+        elif call_async(aa_db.count_appliable(
+                exclude_targets=_unappliable_targets(config, runs_headless(config)) or None)):
+            headless = runs_headless(config)
+        else:
+            continue
+        page = _page_in_mode(browser, None, headless)
         try:
-            _process_queue(config, page, call_async, emit)
+            _process_queue(config, page, call_async, emit, headless=headless)
         finally:
             browser.close()
 
@@ -1148,24 +1167,30 @@ def _searched(searcher, config, page, is_seen, emit):
         _after_indeed_challenge(emit)
 
 
-def _run_cycle(config, searchers, page, call_async, emit, profile_dir, is_seen, skip_for_run) -> None:
-    """One search cycle across every enabled platform. A failure on one job
-    is logged and skipped — it no longer abandons the platform's search."""
-    _process_queue(config, page, call_async, emit)
+def _run_cycle(config, searchers, browser, page, call_async, emit, profile_dir, is_seen,
+               skip_for_run):
+    """One search cycle across every enabled platform, each in its browser
+    mode (_headless_for: Indeed in a visible window). A failure on one job is
+    logged and skipped — it doesn't abandon the platform's search. Returns
+    the page left open."""
+    page = _page_in_mode(browser, page, runs_headless(config))
+    _process_queue(config, page, call_async, emit, headless=browser.headless)
     run_cap = config.bot.max_reviews_per_run
     if run_cap is not None and state.queued_this_run >= run_cap:
-        return
+        return _apply_waiting_indeed(config, browser, page, call_async, emit)
     for searcher in searchers:
         if state.stop_flag:
-            return
-        if getattr(searcher, "platform", None) == "indeed" and _indeed_backing_off():
+            return page
+        platform = getattr(searcher, "platform", None)
+        if platform == "indeed" and _indeed_backing_off():
             continue
+        page = _page_in_mode(browser, page, _headless_for(config, platform))
         for raw_job in _searched(searcher, config, page, is_seen, emit):
             if state.stop_flag:
-                return
+                return page
             _wait_while_paused(call_async)
             if state.stop_flag or not _in_window(config):
-                return
+                return page
             try:
                 outcome = _handle_found_job(raw_job, config, page, call_async, emit, profile_dir)
             except Exception as e:
@@ -1179,7 +1204,7 @@ def _run_cycle(config, searchers, page, call_async, emit, profile_dir, is_seen, 
                 continue
             if outcome == SKIPPED_FOR_RUN:
                 skip_for_run.add(raw_job.external_id)
-            _process_queue(config, page, call_async, emit)
+            _process_queue(config, page, call_async, emit, headless=browser.headless)
             if outcome == QUEUE_FULL:
                 emit("NOTICE_ONCE", message=(
                     f"{config.bot.max_pending_reviews} reviews are waiting in Telegram — not "
@@ -1189,7 +1214,21 @@ def _run_cycle(config, searchers, page, call_async, emit, profile_dir, is_seen, 
                 emit("NOTICE_ONCE", message=(
                     f"Run cap reached: {state.queued_this_run} job(s) tailored this run — no "
                     "more searching. Approvals are still applied; /autoapply stop when done."))
-                return
+                return _apply_waiting_indeed(config, browser, page, call_async, emit)
+    return _apply_waiting_indeed(config, browser, page, call_async, emit)
+
+
+def _apply_waiting_indeed(config, browser, page, call_async, emit):
+    """Approved Indeed applications left over (approved while the cycle was
+    headless, or no Indeed search ran): apply them in the Indeed window now
+    rather than at the next cycle. Returns the page left open."""
+    if state.stop_flag or not browser.headless or "indeed" in _unappliable_targets(config, False):
+        return page
+    if not call_async(aa_db.count_approved_for("indeed")):
+        return page
+    page = _page_in_mode(browser, page, False)
+    _process_queue(config, page, call_async, emit, headless=False)
+    return page
 
 
 def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR / "profile",
@@ -1307,15 +1346,16 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
                                  seed_cookies=seed_cookies)
         page = browser.get_page()
 
-        enabled_searchers = [SEARCHERS[p]() for p in _searchable_platforms(config, browser.headless, emit)]
+        platforms = _searchable_platforms(config)
+        enabled_searchers = [SEARCHERS[p]() for p in platforms]
         if not enabled_searchers:
             logger.warning("No enabled search platforms configured")
             emit("NOTICE", message="No platform can be searched with these settings — not starting.")
             return
         emit("NOTICE", message=(
-            f"Started: {', '.join(p for p in config.bot.enabled_platforms if p in SEARCHERS)}"
-            f"{' (headless)' if browser.headless else ' (visible window)'}, "
-            f"{config.bot.max_applications_per_day}/day"
+            "Started: " + ", ".join(
+                f"{p} ({'headless' if _headless_for(config, p) else 'visible window'})" for p in platforms)
+            + f", {config.bot.max_applications_per_day}/day"
             + (f", {config.bot.max_reviews_per_run} job(s) this run"
                if config.bot.max_reviews_per_run is not None else "")))
 
@@ -1330,12 +1370,12 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
                     _wait_until_active(config, call_async)
                     continue
                 renew_lock()
-                page = _healthy_page(browser, page)
+                page = _page_in_mode(browser, page, runs_headless(config))
                 call_async(aa_db.write_heartbeat(status="running", applications_today=state.applied_today))
                 if "linkedin" in config.bot.auto_apply_platforms:
                     _check_linkedin_session(page, emit)
-                _run_cycle(config, enabled_searchers, page, call_async, emit, profile_dir,
-                           is_seen, skip_for_run)
+                page = _run_cycle(config, enabled_searchers, browser, page, call_async, emit,
+                                  profile_dir, is_seen, skip_for_run)
                 if state.stop_flag:
                     break
                 logger.info("Search cycle complete. Next in %ds (approvals are applied meanwhile).",

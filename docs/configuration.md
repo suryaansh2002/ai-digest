@@ -69,9 +69,9 @@ See `profile.example.yaml` for a complete annotated file.
 
 | Key | Default | Notes |
 |---|---|---|
-| `enabled_platforms` | `[linkedin, indeed]` | Platforms to **search**. Indeed is skipped when headless. |
+| `enabled_platforms` | `[linkedin, indeed]` | Platforms to **search**. Indeed always runs in a visible Chrome window on the Mac (it blocks headless browsers). Drop it to avoid any window. |
 | `auto_apply_platforms` | `[linkedin, indeed]` | Appliers allowed to **submit**. Hand-offs to other ATSs are recorded for manual applying. |
-| `apply_mode` | `review` | `review`: headless, every job reviewed. `watch`: the same, with a **visible** window (needed for Indeed). `full_auto`: no review (not recommended). |
+| `apply_mode` | `review` | `review`: headless, every job reviewed. `watch`: the same, with a **visible** window for everything. `full_auto`: no review (not recommended). |
 | `headless` | `true` | Ignored in `watch` mode (always visible). |
 | `min_match_score` | `75` | Jobs below this are filtered out. |
 | `max_applications_per_day` | `5` | Counts `applied` + `unconfirmed` since local midnight, from the database. Read live by the loop. |
