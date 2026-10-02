@@ -117,7 +117,15 @@ def viewjob_url(host: str, job_id: str) -> str:
 class IndeedSearcher(BaseSearcher):
     """Search Indeed jobs via browser automation (headed browser only)."""
 
+    platform = "indeed"
+
+    def __init__(self) -> None:
+        # Set when the last search() hit a challenge page — the loop then
+        # backs off Indeed (bot_loop.INDEED_CHALLENGE_BACKOFF_SECONDS).
+        self.challenged = False
+
     def search(self, criteria: SearchCriteria, page=None, is_seen=None) -> Iterator[RawJob]:
+        self.challenged = False
         if page is None:
             logger.warning("IndeedSearcher requires a Playwright page")
             return
@@ -142,6 +150,7 @@ class IndeedSearcher(BaseSearcher):
                         found += 1
                         yield job
                 except BotChallengeDetected:
+                    self.challenged = True
                     logger.warning(
                         "Indeed: blocked by a bot-detection challenge page — "
                         "stopping this cycle's Indeed searches rather than "

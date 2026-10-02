@@ -136,9 +136,19 @@ relocate to another city?" with "Singapore".
 
 ## Indeed
 
-- **Headed only.** Every headless browser gets "Blocked - Indeed.com", while
-  real Chrome with a window loads normally. It's skipped (not even contacted)
-  when headless, because repeated blocked hits escalated to an IP block once.
+- **Headed only, for search and apply.** Every headless browser gets
+  "Blocked - Indeed.com", on search and on the application form (both
+  verified, the form on 2026-10-02). Real Chrome with a window loads normally.
+  When headless, the site isn't contacted at all, because repeated blocked
+  hits once escalated to an IP block. Approved Indeed applications wait in the
+  queue (with a one-time Telegram notice) instead of failing.
+- **Challenge pages mean back off.** On 2026-10-02 a single headless
+  "Blocked" hit was followed, 15 minutes later, by Cloudflare's "Additional
+  Verification Required" ("Verify you are human") for headed Chrome too. The
+  bot never solves those. After a challenge it sends one Telegram notice and
+  leaves Indeed alone for 6 hours, searches and Indeed applications alike.
+  LinkedIn carries on. The back-off lives in the runner process, so
+  restarting the runner clears it.
 - **No direct job pages.** Direct `/viewjob` visits get a Cloudflare page,
   but clicking result cards doesn't. The searcher reads the detail pane on
   the results page.

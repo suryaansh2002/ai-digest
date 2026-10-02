@@ -841,7 +841,9 @@ async def test_linkedin_applies_wait_while_the_session_is_expired(loop_env, monk
     monkeypatch.setattr(loop_mod, "_apply_to_job", lambda scored, *a, **k: applied.append(k["platform"])
                         or ApplyResult(success=True, submit_clicked=True))
     call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
-    await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async, loop_env.emit)
+    config = _config()
+    config.bot.headless = False      # a visible-window run, so Indeed can apply
+    await asyncio.to_thread(loop_mod._process_queue, config, MagicMock(), call_async, loop_env.emit)
     assert applied == ["indeed"]
     assert (await aa_db.get_application(li)).status == "approved"   # still queued, not failed
 
@@ -950,3 +952,53 @@ def test_title_similarity_rules():
     assert title_similarity("Senior AI Engineer", "Sr. AI Engineer") == 1.0
     assert title_similarity("AI Engineer Intern", "AI Engineer") < 0.8      # never auto-skipped
     assert title_similarity("Data Engineer", "AI Engineer (GenAI)") < 0.4
+
+
+async def test_indeed_approvals_wait_while_headless_instead_of_failing(loop_env, monkeypatch):
+    """Indeed blocks headless browsers on the application form too (verified
+    2026-10-02). Approved Indeed applications stay approved, with a notice."""
+    ind = await _app(token="in", external_id="indeed-1", target_platform="indeed")
+    await aa_db._col("applications").update_one({"_id": ind}, {"$set": {"target_platform": "indeed"}})
+    await aa_db.decide_review("in", "approve")
+    applied = []
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda scored, *a, **k: applied.append(k["platform"])
+                        or ApplyResult(success=True, submit_clicked=True))
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    config = _config()
+    config.bot.headless = True
+    await asyncio.to_thread(loop_mod._process_queue, config, MagicMock(), call_async, loop_env.emit)
+    assert applied == []
+    assert (await aa_db.get_application(ind)).status == "approved"
+    assert any("blocks headless" in k.get("message", "") for _, k in loop_env.events)
+
+
+class _ChallengedIndeed:
+    """An Indeed searcher whose results page is a "Verify you are human" check."""
+    platform = "indeed"
+
+    def __init__(self):
+        self.challenged, self.calls = False, 0
+
+    def search(self, criteria, page=None, is_seen=None):
+        self.calls += 1
+        self.challenged = True
+        return iter(())
+
+
+async def test_indeed_challenge_backs_off_searches_and_applications(loop_env, monkeypatch):
+    """Live 2026-10-02: after a challenge, every 30-min cycle hitting Indeed
+    again is what escalates the flag on the IP. One notice, then hands off."""
+    monkeypatch.setattr(bot_state, "indeed_backoff_until", 0.0)
+    config = _config()
+    config.bot.headless = False
+    config.bot.max_reviews_per_run = None
+    config.search_criteria = SimpleNamespace()
+    searcher = _ChallengedIndeed()
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    for _ in range(2):
+        await asyncio.to_thread(loop_mod._run_cycle, config, [searcher], MagicMock(), call_async,
+                                loop_env.emit, loop_env.tmp, lambda _id: False, set())
+    assert searcher.calls == 1                                   # the second cycle left Indeed alone
+    notices = [k["message"] for t, k in loop_env.events if t == "NOTICE_ONCE"]
+    assert len(notices) == 1 and "Verify you are human" in notices[0]
+    assert "indeed" in loop_mod._unappliable_targets(config)    # approved Indeed ones wait too

@@ -54,7 +54,7 @@ from autoapply.apply.indeed import IndeedApplier
 from autoapply.apply.lever import LeverApplier
 from autoapply.apply.workday import WorkdayApplier
 from autoapply.apply.linkedin import LinkedInApplier, resolve_apply_target
-from autoapply.browser import BrowserManager
+from autoapply.browser import BrowserManager, runs_headless
 from autoapply.filter import ScoredJob, detect_ats, score_job
 from autoapply.portal_auth import PortalAuthManager
 from autoapply.schedule import day_start_utc, in_active_window, local_day, next_window_start
@@ -902,6 +902,36 @@ def _apply_queued(app, config, page, call_async, emit) -> None:
              message=f"{result.error_message or 'Application failed'} (#{app.id})")
 
 
+def _unappliable_targets(config) -> list[str]:
+    """Target platforms that approved applications must WAIT for, not fail on:
+    LinkedIn while its session is expired, and Indeed while headless (it
+    blocks headless browsers on the application form too — verified
+    2026-10-02, "Blocked - Indeed.com")."""
+    out = ["linkedin"] if state.linkedin_session_ok is False else []
+    if runs_headless(config) or _indeed_backing_off():
+        out.append("indeed")
+    return out
+
+
+# After a challenge page, Indeed isn't contacted for this long: hitting it
+# again every cycle is what escalates a flag on the IP (2026-10-02: a headless
+# "Blocked" hit was followed by "Verify you are human" for headed Chrome).
+INDEED_CHALLENGE_BACKOFF_SECONDS = 6 * 3600
+
+
+def _indeed_backing_off() -> bool:
+    return time.monotonic() < state.indeed_backoff_until
+
+
+def _after_indeed_challenge(emit) -> None:
+    state.indeed_backoff_until = time.monotonic() + INDEED_CHALLENGE_BACKOFF_SECONDS
+    hours = INDEED_CHALLENGE_BACKOFF_SECONDS // 3600
+    emit("NOTICE_ONCE", platform="indeed", message=(
+        f"⚠️ Indeed is showing a \"Verify you are human\" check, so this network is "
+        f"flagged for now. The bot doesn't solve those: it's leaving Indeed alone for "
+        f"{hours}h (searches and Indeed applications wait). LinkedIn carries on."))
+
+
 def _process_queue(config, page, call_async, emit) -> int:
     """Apply every approved application the day's limit and schedule allow.
     Returns how many were attempted."""
@@ -933,9 +963,14 @@ def _process_queue(config, page, call_async, emit) -> int:
                     f"/autoapply set per_day <number> (takes effect within a minute)."))
             limit_logged = True
             break
-        exclude = ["linkedin"] if state.linkedin_session_ok is False else None
-        app = call_async(aa_db.claim_next_approved(exclude_targets=exclude))
+        exclude = _unappliable_targets(config)
+        app = call_async(aa_db.claim_next_approved(exclude_targets=exclude or None))
         if app is None:
+            if "indeed" in exclude and call_async(aa_db.count_approved_for("indeed")):
+                emit("NOTICE_ONCE", platform="indeed", message=(
+                    "⏸ Approved Indeed applications are waiting: Indeed blocks headless "
+                    "browsers. To apply them, /autoapply set headless off (a Chrome window "
+                    "opens on the Mac during runs)."))
             break
         if attempted:
             _interruptible_sleep(config.bot.delay_between_applications_seconds)
@@ -1067,8 +1102,7 @@ def _idle_until_next_cycle(config, browser, call_async, emit, renew_lock=lambda:
             return
         renew_lock()
         _wait_while_paused(call_async)
-        exclude = ["linkedin"] if state.linkedin_session_ok is False else None
-        if not call_async(aa_db.count_appliable(exclude_targets=exclude)):
+        if not call_async(aa_db.count_appliable(exclude_targets=_unappliable_targets(config) or None)):
             continue  # nothing to apply right now — don't launch a browser for it
         page = _healthy_page(browser, None)
         try:
@@ -1107,6 +1141,13 @@ def _apply_overrides(config, overrides: dict | None) -> None:
             setattr(config.bot, key, value)
 
 
+def _searched(searcher, config, page, is_seen, emit):
+    """searcher.search(), plus the Indeed back-off once it hit a challenge."""
+    yield from searcher.search(config.search_criteria, page=page, is_seen=is_seen)
+    if getattr(searcher, "challenged", False):
+        _after_indeed_challenge(emit)
+
+
 def _run_cycle(config, searchers, page, call_async, emit, profile_dir, is_seen, skip_for_run) -> None:
     """One search cycle across every enabled platform. A failure on one job
     is logged and skipped — it no longer abandons the platform's search."""
@@ -1117,7 +1158,9 @@ def _run_cycle(config, searchers, page, call_async, emit, profile_dir, is_seen, 
     for searcher in searchers:
         if state.stop_flag:
             return
-        for raw_job in searcher.search(config.search_criteria, page=page, is_seen=is_seen):
+        if getattr(searcher, "platform", None) == "indeed" and _indeed_backing_off():
+            continue
+        for raw_job in _searched(searcher, config, page, is_seen, emit):
             if state.stop_flag:
                 return
             _wait_while_paused(call_async)

@@ -33,6 +33,10 @@ class BotState:
         # None = not checked yet this run; False = expired (LinkedIn applies
         # wait in the queue until the owner re-uploads a session).
         self.linkedin_session_ok: bool | None = None
+        # time.monotonic() deadline: Indeed showed a challenge page ("Verify
+        # you are human"), so it isn't contacted until then. NOT reset by
+        # start(): a new run doesn't clear the flag on the IP.
+        self.indeed_backoff_until: float = 0.0
 
         # Set when something needs the loop's attention now (an approval,
         # stop) — wakes it from idle sleep between search cycles.

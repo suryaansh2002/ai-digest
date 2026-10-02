@@ -103,6 +103,16 @@ def on_indeed_signin_page(page) -> bool:
     return "sign in" in title and "indeed" in title
 
 
+def on_blocked_page(page) -> bool:
+    """Cloudflare's "Blocked - Indeed.com": every headless browser gets it,
+    on search and on the application form (verified 2026-10-02)."""
+    try:
+        title = page.title()
+    except Exception:
+        return False
+    return isinstance(title, str) and title.strip().lower().startswith("blocked")
+
+
 def _signin_required() -> ApplyResult:
     return ApplyResult(
         success=False, login_required=True,
@@ -151,6 +161,10 @@ class IndeedApplier(BaseApplier):
         logger.info("Indeed: applying to %s at %s", job.raw.title, job.raw.company)
         self._safe_goto(job.raw.apply_url)
         self._random_pause(2, 4)
+        if on_blocked_page(page):
+            return ApplyResult(success=False, error_message=(
+                "Indeed blocked the browser (\"Blocked - Indeed.com\") — it blocks headless "
+                "browsers; this needs a visible-window run"))
         if on_indeed_signin_page(page):
             return _signin_required()
         if "smartapply.indeed.com" not in page.url:

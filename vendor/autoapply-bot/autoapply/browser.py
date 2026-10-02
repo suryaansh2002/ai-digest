@@ -63,6 +63,12 @@ def _find_system_chrome() -> str | None:
     return None
 
 
+def runs_headless(config) -> bool:
+    """`config.bot.headless` (default True), except "watch" mode, which always
+    opens a visible window (to watch the bot, and for Indeed)."""
+    return bool(getattr(config.bot, "headless", True) and config.bot.apply_mode != "watch")
+
+
 class BrowserManager:
     """Manages a Playwright persistent browser context.
 
@@ -75,10 +81,7 @@ class BrowserManager:
 
     def __init__(self, config: "AppConfig", profile_dir: Path | None = None,
                  seed_cookies: list[dict] | None = None) -> None:
-        # Explicit `headless` setting (default True); "watch" mode forces a
-        # visible window — it exists to watch the bot (and for Indeed).
-        self.headless = (getattr(config.bot, "headless", True)
-                         and config.bot.apply_mode != "watch")
+        self.headless = runs_headless(config)
         self.profile_dir = profile_dir or DEFAULT_PROFILE_DIR
         self.profile_dir.mkdir(parents=True, exist_ok=True)
         # Session cookies saved from the owner's Mac (session_store), added to
