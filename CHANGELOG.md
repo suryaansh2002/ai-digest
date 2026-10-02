@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Indeed Apply (smartapply) applier, rebuilt against the live form and
+  verified by dry run up to the final Submit. It uploads the tailored CV and
+  verifies it's the selected card, answers screener questions from saved
+  answers (pick-one, pick-several, text, number, select), and waits for the
+  single-page app's late step changes.
+- Pick-several screening questions in Telegram (comma-separated replies).
+- Cross-platform duplicate detection: near-identical roles at the same
+  company are skipped, and similar ones get a warning in the review.
+- CAPTCHA detection counts only a visible challenge (Google's invisible
+  reCAPTCHA badge is ignored).
+
 ## 1.0.0 — 2026-10-02
 
 First standalone release (fresh history). Previously developed inside the

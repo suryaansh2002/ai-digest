@@ -84,7 +84,14 @@ PANE_DESCRIPTION_SELECTOR = "#jobDescriptionText, [data-testid='viewjob-job-cont
 # "Apply now" (Indeed Apply, smartapply.indeed.com) or "Apply on company site"
 # (an indeed.com redirect, or a secure.indeed.com/auth sign-in link when the
 # browser isn't signed in to Indeed). Both are plain <a> elements.
-PANE_APPLY_SELECTOR = "a:has-text('Apply now'), a:has-text('Apply on company site')"
+PANE_APPLY_SELECTOR = (
+    "[data-testid='viewjob-indeed-apply'], [data-testid='viewjob-apply'], "
+    "a:has-text('Apply now'), a:has-text('Apply on company site')"
+)
+# The apply control renders AFTER the pane's title and description (seen
+# live 2026-10-02, signed in): read immediately, every "Apply now" job came
+# back with no apply link and was misfiled as "no apply button".
+APPLY_CONTROL_WAIT_MS = 6000
 
 
 def indeed_host_for(locations) -> str:
@@ -265,6 +272,9 @@ class IndeedSearcher(BaseSearcher):
             return "", None
         desc_el = pane.query_selector(PANE_DESCRIPTION_SELECTOR)
         description = desc_el.inner_text().strip() if desc_el else ""
-        apply_el = pane.query_selector(PANE_APPLY_SELECTOR)
+        try:
+            apply_el = pane.wait_for_selector(PANE_APPLY_SELECTOR, timeout=APPLY_CONTROL_WAIT_MS)
+        except Exception:
+            apply_el = None  # genuinely no apply control (closed posting)
         apply_href = apply_el.get_attribute("href") if apply_el else None
         return description, apply_href

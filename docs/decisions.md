@@ -146,7 +146,33 @@ relocate to another city?" with "Singapore".
 - **Signed-out pages.** A signed-out "Apply now" lands on "Sign In | Indeed
   Accounts" at the same URL. That's detected, so the sign-in form is never
   filled as if it were the application.
-- **The application form is not yet verified live.**
+- **The application form (smartapply).** Verified live by dry run
+  (2026-10-02) up to the review page, Submit not clicked. Steps seen: contact
+  info and location (prefilled, optional), the CV card, screener questions,
+  and review. The tailored PDF is uploaded and must become the selected CV
+  card, or the application stops. Questions are answered only from saved
+  answers; missing required ones are asked in Telegram before Continue.
+- **Late URL changes.** The form is a single-page app, and the URL changes a
+  few seconds after Continue. Reading it after 2–3s took a working CV step for
+  a stuck one, so the applier waits up to 15s for the step to change.
+- **Invisible reCAPTCHA.** Every smartapply page carries Google's invisible
+  reCAPTCHA badge. It isn't a challenge, so CAPTCHA detection counts only a
+  visible challenge (a real one still stops the application).
+
+## Cross-platform duplicates
+
+The same role is often posted on LinkedIn and on Indeed, sometimes under
+slightly different titles. Before tailoring, a new job is compared with active
+applications at the same company (company names normalized, title words
+compared by Jaccard overlap):
+
+- 0.8 or higher: recorded as `duplicate` and skipped, so there's no LLM spend
+  and no review.
+- 0.4 or higher: reviewed as usual, with a warning naming the earlier
+  application.
+
+Union-based overlap keeps "AI Engineer Intern" from being auto-skipped as
+"AI Engineer".
 
 ## SmartRecruiters: deliberately manual
 

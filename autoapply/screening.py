@@ -86,6 +86,11 @@ def valid_answer(kind: str, answer: str, options: list[str] | None = None) -> st
     if kind in ("choice", "select") and options:
         if answer.lower() not in {o.lower() for o in options}:
             return "Pick one of: " + ", ".join(options[:MAX_BUTTON_OPTIONS])
+    if kind == "multi" and options:
+        known = {o.lower() for o in options}
+        if answer.lower() not in known and not all(
+                p.strip().lower() in known for p in re.split(r"[;,]", answer) if p.strip()):
+            return "Pick from: " + ", ".join(options[:MAX_BUTTON_OPTIONS]) + " (several: comma-separated)"
     return None
 
 
@@ -96,10 +101,15 @@ def _prompt(question: dict, qid: str, job_label: str, previous: str | None, esc)
     if previous:
         lines.append(f"⚠️ The saved answer “{esc(previous)}” wasn't accepted by the form — "
                      "send the right one.")
-    if kind in ("choice", "select") and 0 < len(options) <= MAX_BUTTON_OPTIONS:
+    if kind in ("choice", "select", "multi") and 0 < len(options) <= MAX_BUTTON_OPTIONS:
         buttons = [{"text": o[:BUTTON_LABEL_CHARS], "callback_data": f"aa_q:{qid}:{i}"}
                    for i, o in enumerate(options)]
         rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+        if kind == "multi":
+            # Pick-several (Indeed checkboxes): a tap picks one; a reply can list several.
+            lines.append("Tap one — or reply with several, comma-separated.")
+            kb = {"inline_keyboard": rows}
+            return "\n".join(lines), kb
         return "\n".join(lines), {"inline_keyboard": rows}
     hint = {"number": "Reply with a number (e.g. 3)."}.get(kind, "Reply to this message with your answer.")
     if kind in ("choice", "select") and options:

@@ -46,7 +46,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from autoapply import ai_engine, db as aa_db, screening, session_store
+from autoapply import ai_engine, db as aa_db, dedup, screening, session_store
 from autoapply.apply.ashby import AshbyApplier
 from autoapply.apply.base import ApplyResult, BaseApplier
 from autoapply.apply.greenhouse import GreenhouseApplier
@@ -152,6 +152,8 @@ def _notify_telegram(call_async, event_type: str, kwargs: dict) -> None:
                 "\n⚠️ Tailoring failed validation — this uses your BASE resume."
                 if kwargs.get("used_base_resume") else ""
             )
+            if kwargs.get("similar_to"):
+                resume_note += f"\n⚠️ Similar to one you already have: {esc(kwargs['similar_to'])}"
             cover = kwargs.get("cover_letter") or ""
             app_id = kwargs.get("application_id")
             def review_text(cover_chars: int) -> str:
@@ -972,6 +974,25 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
     if reviewing and call_async(aa_db.count_status("pending_review")) >= config.bot.max_pending_reviews:
         return QUEUE_FULL  # checked BEFORE routing: that costs a page visit
 
+    # The same role on another platform (or posted twice): see autoapply/dedup.py.
+    similar_note = None
+    try:
+        earlier, similarity = dedup.best_match(
+            raw_job.company, raw_job.title,
+            call_async(aa_db.get_active_at_company(raw_job.company, dedup.ACTIVE_STATUSES)))
+    except Exception as e:
+        logger.debug("Duplicate check failed: %s", e)
+        earlier, similarity = None, 0.0
+    if earlier is not None and similarity >= dedup.DUPLICATE_AT:
+        _record_manual(call_async, scored, raw_job.apply_url,
+                       f"duplicate of #{earlier.id} ({earlier.platform}: {earlier.job_title}, {earlier.status})",
+                       status="duplicate")
+        emit("FILTERED", **job, message=f"Duplicate of #{earlier.id} ({earlier.platform}) — skipped")
+        return None
+    if earlier is not None and similarity >= dedup.SIMILAR_AT:
+        similar_note = (f"#{earlier.id} “{earlier.job_title}” via {earlier.platform} "
+                        f"({earlier.status}, {(earlier.applied_at or '')[:10]})")
+
     target_platform, target_url, manual_reason = _resolve_apply_target(page, scored)
     if target_platform == INDEED_SIGNIN_NEEDED:
         emit("NOTICE_ONCE", platform="indeed",
@@ -1020,7 +1041,7 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
         emit("REVIEW", **job, review_token=token, application_id=app_id,
              match_score=scored.score, cover_letter=cover_letter_text,
              apply_url=raw_job.apply_url, resume_path=str(resume_path),
-             used_base_resume=used_base_resume, apply_via=apply_via,
+             used_base_resume=used_base_resume, apply_via=apply_via, similar_to=similar_note,
              message=f"Review: {raw_job.title} at {raw_job.company} (score {scored.score})")
     return QUEUED
 
