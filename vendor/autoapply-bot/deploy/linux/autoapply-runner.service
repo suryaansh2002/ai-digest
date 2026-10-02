@@ -1,0 +1,32 @@
+# AutoApply runner as a systemd *user* service (Linux). See docs/setup.md,
+# "Linux (systemd)". Assumes the repo is cloned at ~/autoapply-bot; change the
+# paths below if it isn't.
+#
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/linux/autoapply-runner.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now autoapply-runner
+#   loginctl enable-linger "$USER"     # keep it running while you're logged out
+#   journalctl --user -u autoapply-runner -f
+#
+# Drop "--telegram" from ExecStart if another host (a webhook) serves your bot.
+
+[Unit]
+Description=AutoApply runner (job loop + Telegram polling)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/autoapply-bot
+ExecStart=%h/autoapply-bot/.venv/bin/python %h/autoapply-bot/scripts/runner.py --telegram
+Restart=always
+RestartSec=30
+Environment=PYTHONUNBUFFERED=1
+# Indeed needs a visible browser window. In a desktop session, point it at
+# your display; on a headless server, run under Xvfb instead, e.g.
+#   ExecStart=/usr/bin/xvfb-run -a %h/autoapply-bot/.venv/bin/python %h/autoapply-bot/scripts/runner.py --telegram
+Environment=DISPLAY=:0
+
+[Install]
+WantedBy=default.target

@@ -9,8 +9,12 @@ A Telegram-controlled job-application bot.
 
 - The **job loop runs on the owner's Mac**: `scripts/runner.py`, a launchd
   agent `com.autoapply.runner`.
-- **Telegram commands run on a host** (the owner's `ai-digest` service on
-  Render, which vendors this repo at `vendor/autoapply-bot` via git subtree).
+- **Telegram commands run on a host**. In the owner's setup that's the
+  `ai-digest` service on Render, which vendors this repo at
+  `vendor/autoapply-bot` via git subtree. Others can poll from the runner
+  (`install_runner.py --telegram`, `autoapply/telegram_poll.py`).
+- **Never poll the owner's bot or delete its webhook**: the to-do bot's
+  webhook is served by ai-digest on Render.
 - The two sides talk only through MongoDB (`autoapply/control.py`).
 
 ## Never do these

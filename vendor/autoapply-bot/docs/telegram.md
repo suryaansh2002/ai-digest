@@ -21,6 +21,7 @@ command", and button taps from others are ignored.
 | `/autoapply answers` | Your saved screening answers. |
 | `/autoapply answer sponsorship=No` | Save a keyword answer, used for any question containing the keyword. `answer sponsorship=` removes it. Usually unnecessary: just answer the prompts. |
 | `/autoapply config` | Current settings. |
+| `/autoapply help` | The command list. (`/autoapply` alone is `status`; any other text gets a short hint.) |
 | `/autoapply set <setting> <value>` | Change one saved setting (list below). |
 
 ### `/autoapply set`

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Built-in Telegram host**: `scripts/install_runner.py --telegram` makes
+  the runner poll Telegram (`autoapply/telegram_poll.py`), so the whole bot
+  runs on one machine with no webhook or server. It refuses to take over a
+  bot that has a webhook. `scripts/telegram_poll.py` runs it on its own, and
+  `/autoapply help` lists the commands.
+- **Linux**: a systemd user unit (`deploy/linux/autoapply-runner.service`).
+- Setup docs: two Telegram options (polling / webhook, with `setWebhook`
+  and secret-token verification), and a Linux section.
 - Indeed-only window: the bot stays headless, and only the Indeed part of
   each run opens a visible Chrome window (same profile and sessions).
   Indeed no longer needs `headless off`.

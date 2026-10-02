@@ -84,3 +84,27 @@ async def send_document(chat_id: int, file_bytes: bytes, filename: str,
     """The tailored resume PDF attached to a review. Caption is plain text."""
     return await _send_file("sendDocument", "document", chat_id, filename, file_bytes,
                             "application/pdf", caption, None)
+
+
+async def call(method: str, payload: Optional[dict[str, Any]] = None,
+               timeout: float = TIMEOUT_SECONDS) -> dict[str, Any]:
+    """Any Bot API method; returns Telegram's JSON ({"ok": …, "result": …}).
+    Network errors propagate (the poller backs off on them)."""
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        return (await client.post(_api(method), json=payload or {})).json()
+
+
+async def answer_callback_query(callback_query_id: str, text: str = "") -> None:
+    """Stops the button's loading spinner. Best effort."""
+    try:
+        await call("answerCallbackQuery", {"callback_query_id": callback_query_id, "text": text})
+    except Exception:
+        logger.debug("answerCallbackQuery failed", exc_info=True)
+
+
+async def get_updates(offset: Optional[int], timeout: int) -> dict[str, Any]:
+    """Long poll: waits up to `timeout` seconds for new updates."""
+    payload: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
+    if offset is not None:
+        payload["offset"] = offset
+    return await call("getUpdates", payload, timeout=timeout + 10)

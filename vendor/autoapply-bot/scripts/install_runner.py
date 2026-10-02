@@ -1,8 +1,13 @@
 """Install / remove the AutoApply runner as a macOS launchd agent (2026-10-02).
 
-    .venv/bin/python scripts/install_runner.py            # install + start
+    .venv/bin/python scripts/install_runner.py               # install + start (or restart)
+    .venv/bin/python scripts/install_runner.py --telegram    # ... and serve Telegram here
+    .venv/bin/python scripts/install_runner.py --no-telegram # ... and stop serving Telegram
     .venv/bin/python scripts/install_runner.py --uninstall
     .venv/bin/python scripts/install_runner.py --status
+
+--telegram makes the runner also poll Telegram (autoapply/telegram_poll.py),
+so no webhook host is needed. Plain re-installs keep whichever you chose.
 
 The agent starts scripts/runner.py at login and restarts it if it crashes
 (KeepAlive). The runner logs to .autoapply_local/runner.log; launchd's own
@@ -28,11 +33,19 @@ LOG = Path.home() / "Library" / "Logs" / "autoapply-runner.log"
 DOMAIN = f"gui/{os.getuid()}"
 
 
-def _plist() -> dict:
+def _installed_with_telegram() -> bool:
+    try:
+        return "--telegram" in plistlib.loads(PLIST.read_bytes()).get("ProgramArguments", [])
+    except Exception:
+        return False
+
+
+def _plist(telegram: bool = False) -> dict:
     return {
         "Label": LABEL,
         "ProgramArguments": [str(REPO / ".venv" / "bin" / "python"),
-                             str(REPO / "scripts" / "runner.py")],
+                             str(REPO / "scripts" / "runner.py")]
+                            + (["--telegram"] if telegram else []),
         "RunAtLoad": True,
         "KeepAlive": True,
         "ThrottleInterval": 30,          # crash-looping waits 30s between restarts
@@ -61,15 +74,20 @@ def _unload(timeout: float = 60) -> None:
         time.sleep(0.5)
 
 
-def install() -> None:
+def install(telegram: bool | None = None) -> None:
+    """`telegram`: True/False to set Telegram polling, None to keep the
+    installed choice (off for a first install)."""
+    if telegram is None:
+        telegram = _installed_with_telegram()
     LOG.parent.mkdir(parents=True, exist_ok=True)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     _unload()  # replace an older install
-    PLIST.write_bytes(plistlib.dumps(_plist()))
+    PLIST.write_bytes(plistlib.dumps(_plist(telegram)))
     result = _launchctl("bootstrap", DOMAIN, str(PLIST))
     if result.returncode != 0:
         sys.exit(f"launchctl bootstrap failed: {result.stderr.strip()}")
-    print(f"Installed and started {LABEL}\n  plist: {PLIST}\n  log:   {LOG}")
+    print(f"Installed and started {LABEL}\n  plist: {PLIST}\n  log:   {LOG}\n"
+          f"  telegram: {'served here (polling)' if telegram else 'served elsewhere (webhook host)'}")
 
 
 def uninstall() -> None:
@@ -87,8 +105,18 @@ def status() -> None:
     for line in result.stdout.splitlines():
         if any(k in line for k in ("state =", "pid =", "last exit code")):
             print(line.strip())
+    print(f"telegram = {'polled here' if _installed_with_telegram() else 'served elsewhere'}")
 
 
 if __name__ == "__main__":
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"--uninstall": uninstall, "--status": status}.get(arg, install)()
+    if arg == "--uninstall":
+        uninstall()
+    elif arg == "--status":
+        status()
+    elif arg in ("--telegram", "--no-telegram"):
+        install(telegram=arg == "--telegram")
+    elif arg:
+        sys.exit(f"Unknown option {arg!r}. See the docstring: {__file__}")
+    else:
+        install()
