@@ -66,8 +66,8 @@ Unit tests can't tell you a site's markup changed. Two tools can:
 | Search | `search/linkedin.py` (guest API), `search/indeed.py` (headed, card-click) | `search(criteria, page, is_seen)` yields only unseen jobs. `IndeedSearcher.challenged` triggers the 6h back-off. |
 | Tailoring | `ai_engine.py`, `resume_renderer.py` | Validators: `validate_resume` / `validate_cover_letter`. |
 | Questions | `screening.py` | `find_answer`, `request_answers`, `normalize`. |
-| Telegram | `telegram_bridge.py` (inbound), `telegram.py` (outbound) | |
-| Remote control | `control.py`, `scripts/runner.py`, `scripts/install_runner.py` | |
+| Telegram | `telegram_bridge.py` (inbound), `telegram_poll.py` (polling host: `dispatch`, `poll_forever`), `telegram.py` (outbound + `call`, `get_updates`) | |
+| Remote control | `control.py`, `scripts/runner.py` (`--telegram`), `scripts/install_runner.py`, `deploy/linux/` | |
 | Data | `db.py`, `session_store.py`, `models.py` | |
 
 ## Adding or enabling an applier
@@ -89,9 +89,14 @@ Unit tests can't tell you a site's markup changed. Two tools can:
 8. Add it to `auto_apply_platforms` only after a **dry run on a real
    posting**.
 
-## Releasing to ai-digest
+## Releasing
 
-The owner's Telegram host (`ai-digest`, deployed on Render) vendors this repo
+With the built-in polling host, there's nothing else to deploy: `git pull`,
+then `scripts/install_runner.py` on the Mac.
+
+### Releasing to ai-digest
+
+The owner's webhook host (`ai-digest`, deployed on Render) vendors this repo
 with `git subtree` at `vendor/autoapply-bot`, and installs it in its image
 with `pip install --no-deps ./vendor/autoapply-bot`. To ship a change:
 

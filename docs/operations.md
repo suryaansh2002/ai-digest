@@ -5,7 +5,7 @@
 | Piece | Where | Check it |
 |---|---|---|
 | Runner + job loop | Your Mac, launchd agent `com.autoapply.runner` | `/autoapply status` ("Mac runner: 🟢 online") · `.venv/bin/python scripts/install_runner.py --status` |
-| Telegram commands | The Telegram host (e.g. the to-do bot on Render) | Any `/autoapply` command answers |
+| Telegram commands | The runner itself (`--telegram`, polling), or a webhook host (e.g. the to-do bot on Render) | Any `/autoapply` command answers · `scripts/install_runner.py --status` shows "telegram = polled here / served elsewhere" |
 | Data | MongoDB | `/autoapply config` (also proves the encryption key) |
 
 ## The runner
@@ -58,6 +58,7 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
 | A job shows as `duplicate` | The same role at the same company was already applied to or is waiting (often LinkedIn + Indeed). Expected. |
 | "Answers needed" keeps coming back | The form rejected the saved answer, so it's re-asked with a note. Answer that exact prompt; if it repeats, apply by hand. |
 | A review never arrived | `/autoapply pending` re-sends all waiting reviews with buttons; `/autoapply approve <id>` also works. |
+| The bot doesn't answer at all (polling setup) | Check `runner.log`. "This bot has a webhook set" means another service serves the bot: use a separate bot, or `scripts/telegram_poll.py --delete-webhook` if nothing needs the webhook. "409 Conflict" means two pollers on one bot: stop the other one. Also check that the runner was installed with `--telegram` (`install_runner.py --status`). |
 | `/autoapply …` → "Unknown command" | The host has no owner id (`TODO_OWNER_USER_ID` / `AUTOAPPLY_OWNER_CHAT_ID`), or you're not the owner. |
 | `/autoapply …` → "isn't reachable" | The host can't read Mongo: wrong `AUTOAPPLY_MONGO_DB`, a wrong `AUTOAPPLY_ENCRYPTION_KEY`, or the database is down. |
 | "Not starting: another AutoApply loop is already running" | Another machine or runner holds the loop lease. Stop it; a crashed holder's lease expires after 10 min. |

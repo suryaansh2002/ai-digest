@@ -35,10 +35,10 @@ search:
   keywords_exclude: []
 
 bot:
-  enabled_platforms: [linkedin]      # searched: linkedin, indeed (Indeed needs apply_mode: watch)
-  auto_apply_platforms: [linkedin]   # allowed to submit; other ATSs go to /autoapply manual
-  apply_mode: review                 # review (headless) | watch (visible window) | full_auto
-  headless: true
+  enabled_platforms: [linkedin]      # searched: linkedin, indeed (Indeed opens a Chrome window during its part of a run)
+  auto_apply_platforms: [linkedin]   # allowed to submit (add indeed with it); other ATSs go to /autoapply manual
+  apply_mode: review                 # review | watch (visible window for everything) | full_auto
+  headless: true                     # LinkedIn headless; Indeed always gets a window
   min_match_score: 50
   max_applications_per_day: 3
   delay_between_applications_seconds: 60

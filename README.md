@@ -8,8 +8,10 @@ approve. It asks you for any screening question it doesn't have an answer
 to, so it never guesses.
 
 ```
- You (Telegram)                  Telegram host (e.g. Render)          Your Mac
- ───────────────                 ───────────────────────────         ──────────────────────────
+ You (Telegram)                  Telegram side                        Your Mac
+ ───────────────                 ─────────────                        ──────────────────────────
+                                 polled by the runner (simplest),
+                                 or a webhook host (e.g. Render)
  /autoapply start 5 linkedin ──▶ telegram_bridge ──writes──▶ MongoDB ◀──polls── runner (launchd)
                                                     (control,          │
  Review: Approve / Skip   ◀────────────── messages ────────────────────┤  bot_loop
@@ -22,7 +24,9 @@ to, so it never guesses.
 The browser work runs on **your own machine**, not in the cloud. On a cloud
 instance headless Chromium was measured running out of memory in 512 MB, and
 LinkedIn revokes a session that suddenly appears on a datacenter IP or a
-different device. The Telegram side can live anywhere and needs no browser.
+different device. The Telegram side needs no browser. The simplest setup
+runs it inside the runner too (it polls Telegram), so the whole bot is one
+Mac plus a MongoDB database. It can also be a webhook on any host.
 
 ## What it does
 
@@ -91,11 +95,14 @@ cp profile.example.yaml profile.yaml   # your details, resume path, targets, lim
 .venv/bin/python scripts/seed_profile.py        # load settings + import your resume
 .venv/bin/python scripts/login.py linkedin      # sign in once (email, not Google)
 .venv/bin/python scripts/login.py indeed        # same, for Indeed (optional)
-.venv/bin/python scripts/install_runner.py      # start the runner at login (launchd)
+.venv/bin/python scripts/install_runner.py --telegram   # runner + Telegram, started at login (launchd)
 ```
 
-Then wire the Telegram commands into a bot (see
-[docs/setup.md#telegram-host](docs/setup.md#6-telegram-host)) and send:
+`--telegram` makes the runner serve your bot by polling Telegram, so there's
+no server or webhook to set up. Use a bot of its own. (Already serving the
+bot from another app? Skip `--telegram` and use a
+[webhook host](docs/setup.md#6-telegram-host-webhook--optional) instead.)
+Linux: [systemd unit](docs/setup.md#linux-systemd). Then message your bot:
 
 ```
 /autoapply status          → "Mac runner: 🟢 online"
@@ -129,7 +136,7 @@ All commands and buttons: **[docs/telegram.md](docs/telegram.md)**.
 
 | | |
 |---|---|
-| [docs/setup.md](docs/setup.md) | Installing the runner, the Telegram host, Render, first run |
+| [docs/setup.md](docs/setup.md) | Installing the runner (macOS / Linux), Telegram (polling or webhook), first run |
 | [docs/telegram.md](docs/telegram.md) | Every command, button and flow |
 | [docs/configuration.md](docs/configuration.md) | Environment variables, `profile.yaml`, live settings |
 | [docs/architecture.md](docs/architecture.md) | Components, the review queue, the control protocol, data model |
@@ -145,7 +152,9 @@ autoapply/            the package
   bot_loop.py         the job loop: search → route → tailor → queue → apply
   control.py          remote control (Mongo control doc) + the runner
   telegram_bridge.py  /autoapply commands, buttons, typed answers
+  telegram_poll.py    Telegram by long polling (the built-in host)
   telegram.py         minimal Telegram Bot API client
+  dedup.py            cross-platform duplicate detection
   screening.py        screening questions: matching answers, asking you
   apply/              per-platform appliers (+ base.py: submit-safety rules)
   search/             LinkedIn (guest API) and Indeed searchers
@@ -153,7 +162,8 @@ autoapply/            the package
   filter.py           scoring / blacklist / ATS detection
   db.py               MongoDB data layer           schedule.py  local day + active hours
   browser.py          Playwright persistent profile  session_store.py  GridFS blobs
-scripts/              runner, install_runner, login, seed_profile, dry_run, search_preview
+scripts/              runner, install_runner, telegram_poll, login, seed_profile, dry_run, search_preview
+deploy/linux/         systemd user unit for the runner
 tests/                pytest suite (mongomock; no network)
 docs/                 documentation
 ```

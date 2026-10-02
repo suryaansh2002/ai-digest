@@ -9,9 +9,10 @@
                 │ GridFS: tailored_resumes · profile_files · sessions · apply_screenshots │
                 └───────▲──────────────────────────────────────────────────▲─────────────┘
                         │ commands, decisions, answers                     │ poll 3s, heartbeat
-   Telegram ◀──▶  Telegram host                                       Mac: scripts/runner.py
-                  autoapply.telegram_bridge                            autoapply.control.run_runner
-                  (never runs a browser)                                └─ autoapply.bot_loop (thread)
+   Telegram ◀──▶  Telegram side: autoapply.telegram_bridge            Mac: scripts/runner.py
+                  via telegram_poll (in the runner,                    autoapply.control.run_runner
+                  --telegram) or a webhook host                         └─ autoapply.bot_loop (thread)
+                  (never runs a browser)
                                                                           ├ search/ (LinkedIn, Indeed)
                                                                           ├ filter.py, screening.py
                                                                           ├ ai_engine.py + resume_renderer.py
@@ -19,8 +20,16 @@
                         ▲ notifications go straight from the Mac to Telegram (autoapply.telegram)
 ```
 
-- **`telegram_bridge`**, on the host: commands, button taps, typed answers.
-  It only reads and writes Mongo, plus `autoapply.control` requests.
+- **`telegram_bridge`**: commands, button taps, typed answers. It only reads
+  and writes Mongo, plus `autoapply.control` requests. Updates reach it in
+  one of two ways:
+  - **`telegram_poll`** (`runner.py --telegram`, or `scripts/telegram_poll.py`
+    on its own): long-polls `getUpdates` and routes each update
+    (`dispatch`). It refuses to start on a bot that has a webhook. The offset
+    advances before handling, so a crashing update isn't refetched. Network
+    errors and 409 conflicts back off.
+  - **a webhook host**: any app that receives the bot's webhook and calls
+    the same three functions, or just `telegram_poll.dispatch`.
 - **`control.run_runner`**, on the Mac:
   - polls the `loop_control` doc;
   - starts and stops `bot_loop` and relays wake-ups and login decisions;

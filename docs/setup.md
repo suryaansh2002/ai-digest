@@ -4,13 +4,22 @@ AutoApply has two halves that share one MongoDB database:
 
 1. **The runner, on your Mac.** It runs the job loop: a real Chrome profile,
    your LinkedIn session, your home IP.
-2. **The Telegram host, anywhere** (Render, a VPS, your Mac). A Telegram bot
-   whose webhook routes `/autoapply …` commands, button taps and replies into
-   `autoapply.telegram_bridge`. It never launches a browser.
+2. **The Telegram side**: something that receives your `/autoapply …`
+   commands, button taps and replies and hands them to
+   `autoapply.telegram_bridge`. It never launches a browser. Two ways:
+   - **Polling, inside the runner (simplest).** The runner also asks Telegram
+     for new messages. One machine, no server, no public URL:
+     `scripts/install_runner.py --telegram`.
+   - **A webhook host** (Render, a VPS…), for when the bot already lives in
+     another service, as in the owner's setup.
 
-They never talk directly. The host writes commands to Mongo and the runner
-polls for them every 3 seconds. Both can be down independently, and
-`/autoapply status` tells you which.
+The halves never talk directly. Commands are written to Mongo and the runner
+polls for them every 3 seconds. `/autoapply status` tells you whether the
+runner is online.
+
+**Shortest path to a working bot:** sections 1–5 and 7 below, choosing
+`install_runner.py --telegram` in section 5. Section 6 is only for a webhook
+host.
 
 ---
 
@@ -18,10 +27,10 @@ polls for them every 3 seconds. Both can be down independently, and
 
 | Need | Notes |
 |---|---|
-| macOS with Python 3.11+ | The runner uses launchd and `caffeinate`. Linux works with a systemd unit instead (not provided). |
+| macOS with Python 3.11+ | The runner installs as a launchd agent and keeps the Mac awake with `caffeinate`. **Linux** works too, with the provided systemd unit ([below](#linux-systemd)). Windows isn't supported. |
 | Google Chrome | Used for visible-window runs and sign-in. Headless runs use Playwright's own Chromium. |
 | MongoDB | Atlas free tier is fine. The Mac and the host must use the **same cluster and database**. |
-| A Telegram bot | Create one with @BotFather. You need its token and your own numeric Telegram user id (e.g. from @userinfobot). |
+| A Telegram bot | Create one with @BotFather (`/newbot`). You need its token and your own numeric Telegram user id (e.g. from @userinfobot). **Use a bot of its own** if you'll poll: a bot already served by a webhook elsewhere can't also be polled. |
 | An LLM API key | Groq by default (`GROQ_API_KEY`). Anthropic, OpenAI, Google and DeepSeek are supported in `ai_engine.py`. |
 | Your resume as a **text-based** PDF | Its text grounds every tailored document. A scanned image won't work. |
 
@@ -106,8 +115,11 @@ headless.
 ## 5. Install the runner (launchd)
 
 ```bash
-.venv/bin/python scripts/install_runner.py           # install + start
-.venv/bin/python scripts/install_runner.py --status  # state / pid
+.venv/bin/python scripts/install_runner.py --telegram  # runner + Telegram here (no webhook host)
+# or
+.venv/bin/python scripts/install_runner.py             # runner only; Telegram via a webhook host (section 6)
+
+.venv/bin/python scripts/install_runner.py --status    # state / pid / where Telegram is served
 ```
 
 This installs the `com.autoapply.runner` launch agent:
@@ -115,17 +127,55 @@ This installs the `com.autoapply.runner` launch agent:
 - it starts at login and restarts if it crashes;
 - it logs to `.autoapply_local/runner.log`;
 - it only **runs** the loop when you send `/autoapply start`;
-- it holds `caffeinate -i` (no idle sleep) only while a run is active.
+- it holds `caffeinate -i` (no idle sleep) only while a run is active;
+- with `--telegram`, it also **polls Telegram** for your commands, taps and
+  replies (`autoapply/telegram_poll.py`). Plain re-installs keep that choice;
+  `--no-telegram` turns it off.
 
 The first start can take a minute or two. macOS may ask whether Python may
-access the folder; allow it.
+access the folder; allow it. Then send your bot `/autoapply status`. The
+reply should say **Mac runner: 🟢 online**.
+
+If the bot already has a webhook (it's served somewhere else), polling
+refuses to start rather than take the bot over. The runner logs: "This bot
+has a webhook set …". Either use a separate bot, or, if nothing else needs
+that webhook, remove it once with
+`.venv/bin/python scripts/telegram_poll.py --delete-webhook` (stop it with
+Ctrl-C), then restart the runner.
 
 Uninstall with `scripts/install_runner.py --uninstall`.
 
-## 6. Telegram host
+### Linux (systemd)
 
-The host is any Telegram bot webhook that hands AutoApply its traffic. The
-contract (all `async`, in `autoapply.telegram_bridge`):
+A user unit is provided at `deploy/linux/autoapply-runner.service` (runner +
+Telegram polling). It assumes the repo is at `~/autoapply-bot`; edit the
+paths otherwise.
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deploy/linux/autoapply-runner.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now autoapply-runner
+loginctl enable-linger "$USER"            # keep running while logged out
+journalctl --user -u autoapply-runner -f  # logs (also .autoapply_local/runner.log)
+```
+
+- Install Google Chrome (or Chromium) for visible-window runs. Indeed always
+  needs a window: in a desktop session the unit uses `DISPLAY=:0`; on a
+  server, run it under `xvfb-run` (see the comment in the unit), or drop
+  Indeed (`/autoapply set platforms linkedin`).
+- There's no `caffeinate`; the runner logs that once and carries on. Make
+  sure the machine doesn't suspend.
+- `scripts/login.py` needs a display too (it opens a window to sign in).
+
+## 6. Telegram host (webhook) — optional
+
+Skip this if you installed the runner with `--telegram`: polling already
+serves the bot.
+
+A webhook host is any Telegram bot webhook that hands AutoApply its traffic.
+It suits a bot that's already served by another app. The contract (all
+`async`, in `autoapply.telegram_bridge`):
 
 | Telegram update | Call | Returns |
 |---|---|---|
@@ -136,12 +186,20 @@ contract (all `async`, in `autoapply.telegram_bridge`):
 The host process must also call `await autoapply.db.connect()` at startup,
 and have the same Mongo, encryption-key and Telegram variables as the Mac.
 
-A minimal FastAPI webhook:
+Acknowledge each button tap (`answerCallbackQuery`) before calling
+`handle_callback`, or Telegram shows a spinner on it.
+
+The simplest webhook host reuses the poller's router
+(`autoapply.telegram_poll.dispatch`), so it behaves exactly like polling:
 
 ```python
-from fastapi import FastAPI, Request
-from autoapply import db, telegram_bridge as bridge
+# host.py  —  run with: uvicorn host:app --port 8080
+import os
+from fastapi import FastAPI, Header, HTTPException, Request
+from autoapply import db
+from autoapply.telegram_poll import dispatch
 
+SECRET = os.environ["TELEGRAM_WEBHOOK_SECRET"]   # any random string
 app = FastAPI()
 
 @app.on_event("startup")
@@ -149,21 +207,26 @@ async def startup():
     await db.connect()
 
 @app.post("/telegram/webhook")
-async def webhook(request: Request):
-    update = await request.json()
-    if cq := update.get("callback_query"):
-        await bridge.handle_callback(cq["from"]["id"], cq.get("data", ""))
-        return {"ok": True}
-    msg = update.get("message") or {}
-    text, user, chat = msg.get("text", ""), msg.get("from", {}), msg.get("chat", {})
-    if text.startswith("/autoapply"):
-        await bridge.handle_command(chat["id"], user["id"], text.partition(" ")[2])
-    elif reply := (msg.get("reply_to_message") or {}).get("message_id"):
-        await bridge.handle_reply(chat["id"], user["id"], reply, text)
+async def webhook(request: Request,
+                  x_telegram_bot_api_secret_token: str | None = Header(default=None)):
+    if x_telegram_bot_api_secret_token != SECRET:   # only Telegram knows the secret
+        raise HTTPException(status_code=403)
+    await dispatch(await request.json())
     return {"ok": True}
 ```
 
-Verify the `X-Telegram-Bot-Api-Secret-Token` header in production.
+Deploy it somewhere with a public HTTPS URL and the same environment as the
+Mac (`.env`). Then register the webhook once:
+
+```bash
+curl "https://api.telegram.org/bot$AUTOAPPLY_TELEGRAM_BOT_TOKEN/setWebhook" \
+     -d url=https://<your-host>/telegram/webhook \
+     -d secret_token=$TELEGRAM_WEBHOOK_SECRET \
+     -d 'allowed_updates=["message","callback_query"]'
+```
+
+Check it with `.../getWebhookInfo`. Install the runner **without**
+`--telegram` (a webhook and polling can't share a bot).
 
 ### The ai-digest deployment (Render)
 
@@ -188,7 +251,8 @@ Render environment variables:
 1. `/autoapply status` should show **Mac runner: 🟢 online**.
 2. `/autoapply config` shows your settings. "isn't reachable" means the
    encryption key or database name is wrong.
-3. `/autoapply start 1 linkedin` does a one-job run.
+3. `/autoapply start 1 linkedin` does a one-job run. Any other text to the
+   bot gets a short hint, and `/autoapply help` lists every command.
 4. A review arrives with the tailored PDF. Approve it.
 5. Answer any screening questions (tap or reply).
 6. You get "Applied to …".
