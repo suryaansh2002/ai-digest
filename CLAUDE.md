@@ -23,8 +23,9 @@ A Telegram-controlled job-application bot.
   the site's confirmation. Final clicks go through
   `BaseApplier._final_submit`.
 - **Never try to bypass CAPTCHAs or bot defences** (DataDome, Cloudflare).
-  Keep live probing minimal: defences escalate (an Indeed IP block,
-  SmartRecruiters CAPTCHAs).
+  Keep live probing minimal: defences escalate (an Indeed IP block, an
+  Indeed "Verify you are human" flag after one headless load,
+  SmartRecruiters CAPTCHAs). **Never load Indeed headless**, not even once.
 - **Never commit `.env`, `profile.yaml` or `.autoapply_local/`.** They hold
   personal data and the session.
 - **Never regenerate `AUTOAPPLY_ENCRYPTION_KEY`.** It decrypts the stored LLM
@@ -37,9 +38,11 @@ A Telegram-controlled job-application bot.
 - Tests: `.venv/bin/python -m pytest -q` (hermetic; mongomock; no network).
   Add a regression test named after the live symptom for every bug found
   live.
-- Real-site checks: `scripts/dry_run.py <url> --headless`. It fills the form
-  and stops before Submit. Stop the loop first (the profile can only be open
-  once).
+- Real-site checks: `scripts/dry_run.py <url> --headless` (Indeed: without
+  `--headless`). It fills the form and stops before Submit. Stop the loop
+  first (the profile can only be open once).
+- Browser modes: LinkedIn headless, Indeed always in a visible window, on one
+  profile (`bot_loop._headless_for`, `BrowserManager.use_mode`).
 - After changing runner-side code: `scripts/install_runner.py` restarts the
   agent.
 - After changing the Telegram side: release to ai-digest

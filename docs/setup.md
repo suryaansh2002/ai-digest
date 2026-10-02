@@ -98,7 +98,10 @@ A Chrome window opens at LinkedIn's sign-in page.
 > revoked it within the hour the one time it was used from a Docker
 > container, even on the same IP. See [decisions.md](decisions.md#linkedin-session-revocation).
 
-Indeed: `.venv/bin/python scripts/login.py indeed` (same browser profile; Indeed runs in a visible window, LinkedIn stays headless).
+Indeed (optional, for Indeed Apply): `.venv/bin/python scripts/login.py indeed`.
+It's the same browser profile. Indeed's part of each run opens a Chrome
+window on the Mac, because Indeed blocks headless browsers; LinkedIn stays
+headless.
 
 ## 5. Install the runner (launchd)
 

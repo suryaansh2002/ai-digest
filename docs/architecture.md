@@ -41,27 +41,38 @@
    `caffeinate`.
 3. **Cycle** (`_run_cycle`):
    1. **Apply queued approvals first** (`_process_queue`).
-   2. **Search**. For each title × location (rotating start, ≤3 pages, ≤10
-      new each), the searcher yields only **unseen** jobs: `is_seen` checks
-      Mongo and the run's skip set before any job page is fetched.
+   2. **Search**, platform by platform, each in its own browser mode
+      (`_headless_for`; see [Browser modes](#browser-modes)). For each title ×
+      location (rotating start, ≤3 pages, ≤10 new each), the searcher yields
+      only **unseen** jobs: `is_seen` checks Mongo and the run's skip set
+      before any job page is fetched.
    3. **Score** (`filter.score_job`). A failure is skipped for the rest of
       the run.
-   4. **Route** (`_resolve_apply_target`, inspection only):
+   4. **Duplicate check** (`dedup.best_match`): the new job against active
+      applications at the same company (normalized names, Jaccard title
+      overlap). ≥ 0.8 is recorded as `duplicate` and skipped; ≥ 0.4 is
+      reviewed with a warning naming the earlier one.
+   5. **Route** (`_resolve_apply_target`, inspection only):
       - LinkedIn Easy Apply goes to `linkedin`;
+      - Indeed's own "Apply now" (smartapply) goes to `indeed`;
       - "Apply on company website" is unwrapped and classified by host
         (`detect_ats`);
       - closed postings are recorded as `closed`;
       - anything not in `auto_apply_platforms` is recorded as
         `manual_required`, with no LLM spend.
-   5. **Tailor** (`ai_engine.generate_documents`), with validators and one
+   6. **Tailor** (`ai_engine.generate_documents`), with validators and one
       retry, falling back to your base resume.
-   6. **Queue**: an application doc with `status=pending_review` and a random
+   7. **Queue**: an application doc with `status=pending_review` and a random
       `review_token`. A REVIEW message goes out with the PDF, and the tailored
       PDF is also stored in GridFS.
-   7. Loop to the next job, applying any approvals that arrived meanwhile.
+   8. Loop to the next job, applying any approvals that arrived meanwhile.
+   9. **Leftover Indeed approvals** (approved while the browser was
+      headless) are applied in the Indeed window (`_apply_waiting_indeed`).
 4. **Idle** between cycles (`search_interval_seconds`). The browser is
    **closed**, and the loop wakes every minute, or immediately on a
-   `wake_seq` change, to apply approvals.
+   `wake_seq` change, to apply approvals. It opens a window for an Indeed
+   approval, a headless browser for anything else, and nothing when nothing
+   is approved.
 5. `/autoapply stop` sets `desired = stopped`. The runner stops the loop
    within seconds and releases `caffeinate` and the loop lease.
 
@@ -81,14 +92,16 @@ pending_review ──Approve──▶ approved ──claim──▶ applying ─
                                 └──/retry────────────├──▶ error ──/retry──┘
                                                      ├──▶ manual_required
                                                      └──▶ closed
-recorded at routing: manual_required · closed
+recorded at routing: manual_required · closed · duplicate
 ```
 
 - Decisions are atomic (`find_one_and_update` on `review_token` +
   `pending_review`), so a double tap or a stale button can't act twice.
-- `claim_next_approved` takes the oldest approval atomically (`applying`).
-  When the LinkedIn session is known to be expired, LinkedIn items are
-  excluded, so they wait instead of failing.
+- `claim_next_approved` takes the oldest approval atomically (`applying`),
+  minus the targets that must wait (`_unappliable_targets`):
+  - LinkedIn, while its session is known to be expired;
+  - Indeed in a headless browser (it's applied in the Indeed window instead),
+    and while Indeed is backing off after a challenge page.
 - On loop start, any leftover `applying` becomes `unconfirmed`
   (`recover_interrupted`). It may have been submitted, so it's never
   re-queued.
@@ -115,18 +128,24 @@ timeout means "not confirmed".
 
 ## Screening questions (`screening.py`)
 
-The LinkedIn applier fills fields from `find_answer(label, answers, profile)`:
+The LinkedIn and Indeed appliers fill fields from `find_answer(label,
+answers, profile)`:
 
 1. an exact normalized question;
 2. otherwise the longest contained keyword;
 3. otherwise an **exact** profile label (City / Country / Postal Code).
 
-A required field that's still empty when Next is pressed (the page doesn't
-advance) becomes `needs_answers=[{text, kind, options}]`.
+A required question without an answer becomes `needs_answers=[{text, kind,
+options}]`, and the application stops without submitting. LinkedIn detects
+it when Next doesn't advance. Indeed's questions are read before Continue
+(`fieldset[name^="q_"]`). `kind` is `text`, `number`, `choice`, `select` or
+`multi` (Indeed checkboxes). A saved answer is matched to the options by an
+exact label or a unique prefix, and an ambiguous one is asked, not guessed.
 `request_answers` then upserts `screening_questions` (id = sha1 of the key),
 sends one prompt each, and records `question_keys` on the application:
 
-- choice/select questions with ≤12 options get buttons `aa_q:<qid>:<i>`;
+- choice/select/multi questions with ≤12 options get buttons
+  `aa_q:<qid>:<i>`. For `multi`, a reply can list several, comma-separated;
 - everything else gets a force-reply prompt, whose `prompt_message_id` is
   stored.
 
@@ -156,12 +175,32 @@ The runner remembers the `run_seq` it started:
 `wake_seq` and `login_seq` increments are relayed to the in-process
 `bot_state`. Values from before the runner started aren't replayed.
 
+## Browser modes
+
+One persistent profile, two modes (`BrowserManager.use_mode`):
+
+- **Headless** (bundled Chromium, low-memory flags, images/media/fonts
+  blocked): LinkedIn search and apply when `headless` is on (the default).
+- **Visible window** (system Chrome): always for Indeed, which blocks every
+  headless browser on search and on its application form. Also for
+  everything when `headless` is off or in `watch` mode.
+
+Chrome can't open one profile twice, so a switch closes the running browser
+and launches the other mode on the next `get_page()`. Measured live: 5–7s,
+with the sessions intact. `_run_cycle` switches per searcher;
+`_process_queue(…, headless=)` applies only what the current mode can.
+
+**Indeed challenge back-off**: when an Indeed results page is a Cloudflare
+challenge ("Verify you are human"), `IndeedSearcher.challenged` is set. The
+loop then sends one notice and leaves Indeed alone for
+`INDEED_CHALLENGE_BACKOFF_SECONDS` (6h), both searches and applications.
+The deadline lives in the runner process (`bot_state.indeed_backoff_until`).
+
 ## Sessions and files
 
 - **The browser** is a Playwright persistent context at
-  `.autoapply_local/profile/browser_profile`. It uses system Chrome when
-  visible and bundled Chromium when headless. Stealth patches are on.
-  Headless runs use low-memory flags and block images, media and fonts.
+  `.autoapply_local/profile/browser_profile` (see [Browser modes](#browser-modes)).
+  Stealth patches are on.
 - **The LinkedIn session** is `li_at` in that profile.
   - `_check_linkedin_session` visits `/feed/` at the start of each cycle.
     Logged out → a Telegram notice, and LinkedIn applies wait in the queue.
@@ -169,6 +208,9 @@ The runner remembers the `run_seq` it started:
     GridFS `sessions`.
   - `BrowserManager` only **fills a missing** session from that upload and
     never overwrites a live one.
+- **The Indeed session** is in the same profile (`scripts/login.py indeed`).
+  A signed-out Indeed form ("Sign In | Indeed Accounts") is detected and
+  reported as `login_required`; the sign-in form is never filled.
 - **Files**: the experience text and base resume are uploaded by the seed
   (`profile_files`), tailored resumes per application (`tailored_resumes`).
   Both are restored when missing locally (`restore_profile_files`,

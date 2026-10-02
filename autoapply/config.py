@@ -206,8 +206,8 @@ class BotConfig(BaseModel):
     apply_mode: str = "review"  # "full_auto" | "review" | "watch" — start in review (plan Phase 5.5)
     # Headless by default (2026-10-02, owner's call — a headless LinkedIn
     # Easy Apply dry run was verified end to end). "watch" mode always shows
-    # the window, whatever this says. Indeed only works with a window: it is
-    # skipped (without being contacted) while headless.
+    # the window, whatever this says. Indeed only works with a window, so its
+    # part of each run always gets one (bot_loop._headless_for).
     headless: bool = True
     watch_mode: bool = False  # deprecated: use apply_mode
     cover_letter_enabled: bool = True

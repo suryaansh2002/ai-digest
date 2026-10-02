@@ -6,7 +6,7 @@
 .venv/bin/python -m pytest -q
 ```
 
-- About 260 tests, ~10s. No network and no real database: Mongo is
+- About 290 tests, ~10s. No network and no real database: Mongo is
   `mongomock-motor`, and browsers and Telegram are mocked.
 - `tests/conftest.py` sets a hermetic environment *before* any import,
   because `autoapply.config.settings` is a cached singleton.
@@ -31,6 +31,10 @@ Unit tests can't tell you a site's markup changed. Two tools can:
 .venv/bin/python scripts/dry_run.py https://www.linkedin.com/jobs/view/<id>/ \
     --platform linkedin --company "Acme" --headless [--answer "sponsorship=No"]
 
+# Indeed: the smartapply link, in a visible window (never --headless):
+.venv/bin/python scripts/dry_run.py "https://smartapply.indeed.com/beta/indeedapply/applybyapplyablejobid?…" \
+    --platform indeed --company "Acme"
+
 # Search + score with your settings, no applying:
 .venv/bin/python scripts/search_preview.py
 ```
@@ -43,7 +47,10 @@ Unit tests can't tell you a site's markup changed. Two tools can:
 
 **Keep live probing to a minimum.** Bot defences escalate:
 
-- Indeed hard-blocked the IP after an unpaced run.
+- Indeed hard-blocked the IP after an unpaced run, and one headless load of
+  its application form (2026-10-02) was followed by a "Verify you are human"
+  check for headed Chrome too. **Never load Indeed headless**, even for one
+  probe.
 - SmartRecruiters' DataDome served a slider CAPTCHA to real Chrome after
   three test loads.
 - LinkedIn revoked the session after it was used from a container.
@@ -52,10 +59,11 @@ Unit tests can't tell you a site's markup changed. Two tools can:
 
 | Area | File | Notes |
 |---|---|---|
-| Loop | `bot_loop.py` | `run_bot` → `_run_cycle` → `_handle_found_job` → `_queue_application`; `_process_queue` → `_apply_queued` → `_apply_to_job` → applier |
+| Loop | `bot_loop.py` | `run_bot` → `_run_cycle` → `_handle_found_job` → `_queue_application`; `_process_queue` → `_apply_queued` → `_apply_to_job` → applier. Browser modes: `_headless_for`, `_page_in_mode`, `_unappliable_targets`. |
+| Duplicates | `dedup.py` | `best_match`, `title_similarity`; thresholds `DUPLICATE_AT` / `SIMILAR_AT`. |
 | Routing | `bot_loop._resolve_apply_target`, `apply/linkedin.resolve_apply_target`, `filter.detect_ats` | Hostname-based ATS detection. Wrapper links (LinkedIn `/safety/go`, Indeed `/auth?continue=`) are unwrapped first. |
-| Appliers | `apply/*.py` on `apply/base.py` | Final click via `_final_submit`; outcome via `_after_submit`. |
-| Search | `search/linkedin.py` (guest API), `search/indeed.py` (headed, card-click) | `search(criteria, page, is_seen)` yields only unseen jobs. |
+| Appliers | `apply/*.py` on `apply/base.py` | Final click via `_final_submit`; outcome via `_after_submit`. `apply/indeed.py`: smartapply steps (contact, location, CV, questions, review), `QUESTIONS_JS`, `match_options`. |
+| Search | `search/linkedin.py` (guest API), `search/indeed.py` (headed, card-click) | `search(criteria, page, is_seen)` yields only unseen jobs. `IndeedSearcher.challenged` triggers the 6h back-off. |
 | Tailoring | `ai_engine.py`, `resume_renderer.py` | Validators: `validate_resume` / `validate_cover_letter`. |
 | Questions | `screening.py` | `find_answer`, `request_answers`, `normalize`. |
 | Telegram | `telegram_bridge.py` (inbound), `telegram.py` (outbound) | |
