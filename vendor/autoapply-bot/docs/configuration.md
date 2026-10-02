@@ -71,8 +71,8 @@ See `profile.example.yaml` for a complete annotated file.
 |---|---|---|
 | `enabled_platforms` | `[linkedin, indeed]` | Platforms to **search**. Indeed always runs in a visible Chrome window on the Mac (it blocks headless browsers). Drop it to avoid any window. |
 | `auto_apply_platforms` | `[linkedin, indeed]` | Appliers allowed to **submit**. Hand-offs to other ATSs are recorded for manual applying. |
-| `apply_mode` | `review` | `review`: headless, every job reviewed. `watch`: the same, with a **visible** window for everything. `full_auto`: no review (not recommended). |
-| `headless` | `true` | Ignored in `watch` mode (always visible). |
+| `apply_mode` | `review` | `review`: every job reviewed. `watch`: the same, with a **visible** window for everything. `full_auto`: no review (not recommended). |
+| `headless` | `true` | `true`: LinkedIn runs headless, and only Indeed's part of a run opens a Chrome window. `false`: a window for everything. Ignored in `watch` mode (always visible). |
 | `min_match_score` | `75` | Jobs below this are filtered out. |
 | `max_applications_per_day` | `5` | Counts `applied` + `unconfirmed` since local midnight, from the database. Read live by the loop. |
 | `delay_between_applications_seconds` | `45` | Gap between consecutive submissions. |
@@ -104,7 +104,7 @@ listed with `/autoapply answers`, and **never** overwritten by a re-seed.
 
 | Path | Contents |
 |---|---|
-| `profile/browser_profile/` | The Chrome profile, **including your LinkedIn session**. Never copy it to another machine. |
+| `profile/browser_profile/` | The Chrome profile, **including your LinkedIn and Indeed sessions**, used by both headless and windowed runs. Never copy it to another machine. |
 | `profile/experiences/resume.txt`, `profile/base_resume.pdf` | Imported by the seed. |
 | `profile/resumes/`, `profile/cover_letters/`, `profile/job_descriptions/` | Per-job generated files (also stored in Mongo for resumes). |
 | `dryrun/` | Dry-run screenshots. |

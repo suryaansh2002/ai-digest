@@ -1,11 +1,11 @@
 # AutoApply
 
-A job-application bot you run from Telegram. It searches LinkedIn (and
-Indeed) for roles that match your targets, writes a resume and cover letter
+A job-application bot you run from Telegram. It searches LinkedIn and
+Indeed for roles that match your targets, writes a resume and cover letter
 for each job **grounded only in your real resume**, sends each one to you for
-review, and submits it through LinkedIn Easy Apply once you approve. It asks
-you for any screening question it doesn't have an answer to, so it never
-guesses.
+review, and submits it through LinkedIn Easy Apply or Indeed Apply once you
+approve. It asks you for any screening question it doesn't have an answer
+to, so it never guesses.
 
 ```
  You (Telegram)                  Telegram host (e.g. Render)          Your Mac
@@ -13,8 +13,9 @@ guesses.
  /autoapply start 5 linkedin ──▶ telegram_bridge ──writes──▶ MongoDB ◀──polls── runner (launchd)
                                                     (control,          │
  Review: Approve / Skip   ◀────────────── messages ────────────────────┤  bot_loop
- "Years of Python?" → 4   ──▶ telegram_bridge ──▶ MongoDB ──wake──────▶│   ├ search LinkedIn
- "Applied to … ✓"         ◀────────────── messages ────────────────────┘   ├ tailor resume (LLM)
+ "Years of Python?" → 4   ──▶ telegram_bridge ──▶ MongoDB ──wake──────▶│   ├ search LinkedIn (headless)
+ "Applied to … ✓"         ◀────────────── messages ────────────────────┘   │  + Indeed (Chrome window)
+                                                                           ├ tailor resume (LLM)
                                                                            └ apply (Playwright)
 ```
 
@@ -25,16 +26,20 @@ different device. The Telegram side can live anywhere and needs no browser.
 
 ## What it does
 
-- **Searches** LinkedIn's public job listings for every title × location you
-  set, newest first. It skips jobs it has already seen without even loading
-  them, and remembers filtered ones for the run.
+- **Searches** LinkedIn's public job listings and Indeed for every title ×
+  location you set, newest first. It skips jobs it has already seen without
+  even loading them, and remembers filtered ones for the run.
 - **Filters and scores**: location is a hard requirement, the company
   blacklist uses whole-word matching (so "ST Engineering" never blocks "East
   Engineering"), and titles are matched.
+- **Skips duplicates**: the same role at the same company, already applied
+  to or waiting (often the same job on both LinkedIn and Indeed), is skipped
+  before any tailoring. A merely similar one is still reviewed, with a warning
+  naming the earlier application.
 - **Routes before spending anything**: it opens each job to see how it
-  actually takes applications. LinkedIn Easy Apply is auto-applied. Anything
-  else (Workday, company career sites, SmartRecruiters…) goes to your
-  apply-by-hand list with the real link.
+  actually takes applications. LinkedIn Easy Apply and Indeed Apply are
+  auto-applied. Anything else (Workday, company career sites,
+  SmartRecruiters…) goes to your apply-by-hand list with the real link.
 - **Tailors** a resume (PDF) and cover letter per job with an LLM (Groq by
   default), then **validates** them: no placeholder text, no number or
   "X years" claim that isn't in your real resume, and a real Experience
@@ -46,10 +51,13 @@ different device. The Telegram side can live anywhere and needs no browser.
   (uploaded and verified as the selected one), the cover letter, and saved
   answers to screening questions. It unticks "follow company" and submits.
 - **Asks the questions it can't answer**, one Telegram message each: tap an
-  option, or reply with a number or text. Answers are saved per question and
-  reused, so the same LinkedIn question is asked only once, ever.
-- **Confirms** every submission: it only counts as applied when LinkedIn shows
-  "application sent" or the job page says "Application submitted".
+  option, reply with a number or text, or list several options for a
+  pick-several question. Answers are saved per question and reused, so the
+  same question is asked only once, ever.
+- **Confirms** every submission: it only counts as applied when the site
+  confirms it. That's LinkedIn's "application sent" (or "Application
+  submitted" on the job page), or Indeed's "Your application has been
+  submitted".
 
 ## Safety rules (by design)
 
@@ -82,11 +90,12 @@ cp .env.example .env              # Mongo URL, encryption key, Telegram bot toke
 cp profile.example.yaml profile.yaml   # your details, resume path, targets, limits
 .venv/bin/python scripts/seed_profile.py        # load settings + import your resume
 .venv/bin/python scripts/login.py linkedin      # sign in once (email, not Google)
+.venv/bin/python scripts/login.py indeed        # same, for Indeed (optional)
 .venv/bin/python scripts/install_runner.py      # start the runner at login (launchd)
 ```
 
 Then wire the Telegram commands into a bot (see
-[docs/setup.md#telegram-host](docs/setup.md#telegram-host)) and send:
+[docs/setup.md#telegram-host](docs/setup.md#6-telegram-host)) and send:
 
 ```
 /autoapply status          → "Mac runner: 🟢 online"
@@ -111,7 +120,7 @@ All commands and buttons: **[docs/telegram.md](docs/telegram.md)**.
 
 | Platform | Search | Auto-apply | Notes |
 |---|---|---|---|
-| LinkedIn | ✅ public job listings | ✅ Easy Apply | Verified live (real applications submitted). Headless OK. |
+| LinkedIn | ✅ public job listings | ✅ Easy Apply | Verified live (real applications submitted). Runs headless. |
 | Indeed | ✅ in a visible window | ✅ Indeed Apply (dry-run verified) | Form verified live up to the final Submit; no live submission yet. Indeed blocks every headless browser, so the Indeed part of each run opens a Chrome window on the Mac while LinkedIn stays headless. |
 | Greenhouse, Lever, Ashby, Workday | — (reached via hand-offs) | 🔒 off by default | Appliers exist, but `auto_apply_platforms` limits submitting to LinkedIn/Indeed for now. |
 | SmartRecruiters, Oracle, Taleo, company sites | — | ❌ | Recorded for applying by hand (`/autoapply manual`). |
@@ -161,6 +170,13 @@ docs/                 documentation
   and land on the apply-by-hand list.
 - **A LinkedIn re-login needs you**: when the session expires you get a
   Telegram message, then run `scripts/login.py linkedin` on the Mac.
+- **Indeed opens a Chrome window** on the Mac for its part of each run
+  (search, and applying approved Indeed jobs). Indeed blocks headless
+  browsers. Drop it with `/autoapply set platforms linkedin` to never see a
+  window.
+- **Indeed's bot defence can flag your network** ("Verify you are human").
+  The bot never solves it: it tells you, leaves Indeed alone for 6 hours,
+  and carries on with LinkedIn.
 
 ## License
 

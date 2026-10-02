@@ -24,6 +24,9 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
   closing the lid still sleeps it.
 - **Only one runner acts.** A second one (e.g. started by hand) logs
   "standing by". Only one loop runs, even across machines.
+- **A Chrome window appears during Indeed's part of a run.** That's
+  expected: Indeed blocks headless browsers. Leave it alone; it closes by
+  itself. `/autoapply set platforms linkedin` means no window at all.
 - **Updating the code:** `git pull`, then
   `.venv/bin/pip install -e ".[dev]"` if dependencies changed, then
   `scripts/install_runner.py` to restart.
@@ -38,7 +41,7 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
 | Re-import an updated resume | Update `resume_pdf` in `profile.yaml`, re-run `scripts/seed_profile.py` |
 | See / fix screening answers | `/autoapply answers` · `/autoapply answer <keyword>=<answer>` |
 | Apply to the leftovers by hand | `/autoapply manual` |
-| Test a form without submitting | `.venv/bin/python scripts/dry_run.py <job url> --headless` (stop the loop first) |
+| Test a form without submitting | `.venv/bin/python scripts/dry_run.py <job url> --headless` (stop the loop first). Indeed: pass the smartapply link with `--platform indeed` and **no** `--headless`. |
 | Preview what a search finds | `.venv/bin/python scripts/search_preview.py` (no applying) |
 
 ## When something's wrong
@@ -47,9 +50,12 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
 |---|---|
 | Status says **runner 🔴 offline** | The Mac is asleep, or the runner is stopped. Wake the Mac, then `scripts/install_runner.py --status`; if it isn't running, `scripts/install_runner.py`. Check `~/Library/Logs/autoapply-runner.log` for startup crashes. |
 | `start` replied, but nothing happens | The runner is offline (see above), or `desired` was reset because the loop exited: check `runner.log` for "Not starting" (lock held) or "Bot loop didn't start". |
+| **"⚠️ Indeed is showing a 'Verify you are human' check"** | Indeed's Cloudflare flagged this network, often after headless or rapid hits. The bot leaves Indeed alone for 6h (LinkedIn continues). Don't keep retrying; check later that sg.indeed.com loads normally in your own Chrome. A runner restart clears the 6h timer. |
+| Indeed: `login_required` / "Indeed sign-in required" | `.venv/bin/python scripts/login.py indeed`, then `/autoapply retry <id>`. |
 | **"🔑 LinkedIn session expired"** | `.venv/bin/python scripts/login.py linkedin` on the Mac (email sign-in), then `/autoapply stop` + `/autoapply start`. Approved LinkedIn jobs wait. Never copy the browser profile elsewhere: LinkedIn revokes sessions that move. |
-| Approved, but nothing applies | Usually the **daily limit** (you'll have had a "⏸ Daily limit reached" notice). `/autoapply set per_day N`. Otherwise: paused (`/autoapply resume`), outside the schedule, or the LinkedIn session expired. |
-| **[UNCONFIRMED]** | Submit was clicked without a confirmation. Check LinkedIn → My Jobs → Applied, or the job page ("Application submitted"). Never retry it blindly. |
+| Approved, but nothing applies | Usually the **daily limit** (you'll have had a "⏸ Daily limit reached" notice). `/autoapply set per_day N`. Otherwise: paused (`/autoapply resume`), outside the schedule, the LinkedIn session expired, or Indeed is backing off after a challenge. |
+| **[UNCONFIRMED]** | Submit was clicked without a confirmation. Check LinkedIn → My Jobs → Applied (or the job page's "Application submitted"), or Indeed → My jobs → Applied. Never retry it blindly. |
+| A job shows as `duplicate` | The same role at the same company was already applied to or is waiting (often LinkedIn + Indeed). Expected. |
 | "Answers needed" keeps coming back | The form rejected the saved answer, so it's re-asked with a note. Answer that exact prompt; if it repeats, apply by hand. |
 | A review never arrived | `/autoapply pending` re-sends all waiting reviews with buttons; `/autoapply approve <id>` also works. |
 | `/autoapply …` → "Unknown command" | The host has no owner id (`TODO_OWNER_USER_ID` / `AUTOAPPLY_OWNER_CHAT_ID`), or you're not the owner. |
@@ -69,10 +75,11 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
     unrecoverable.** Re-seed and sign in again.
 - **What leaves your machine:** job descriptions plus your resume text go to
   the LLM provider for tailoring. Messages go through Telegram. Applications
-  go to LinkedIn/employers.
+  go to LinkedIn, Indeed and employers.
 - **Side effects of using the bot:**
-  - LinkedIn keeps each uploaded resume in your account's resume list, named
-    `<First>_<Last>_Resume_<Company>.pdf`, dry runs included.
+  - LinkedIn and Indeed keep each uploaded resume in your account, named
+    `<First>_<Last>_Resume_<Company>.pdf`, dry runs included (Indeed saves
+    uploads to your profile's CVs).
   - The bot unticks "follow company", so you shouldn't end up following
     companies.
 

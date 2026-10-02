@@ -11,7 +11,7 @@ command", and button taps from others are ignored.
 | `/autoapply status` | Loop running or stopped, **Mac runner online/offline**, application counts by status, reviews waiting, queued approvals, today's submissions against the daily limit (flagged when reached), and when the loop last ran, in your time zone. |
 | `/autoapply start` | Start a run with the saved settings. Searching repeats every cycle (30 min) until you stop it. |
 | `/autoapply start 5` | Tailor at most 5 jobs this run, then stop searching. Approvals are still applied. 1–50. |
-| `/autoapply start 5 linkedin` | Same, LinkedIn only (`indeed` also allowed). Run options aren't saved. |
+| `/autoapply start 5 linkedin` | Same, LinkedIn only (`indeed` also allowed; Indeed opens a Chrome window on the Mac). Run options aren't saved. |
 | `/autoapply stop` | Stop within a few seconds. Pending reviews are kept and can still be answered later. |
 | `/autoapply pause` / `resume` | Hold applying without stopping the loop. |
 | `/autoapply pending` | Re-sends every waiting review with **working** Approve/Skip buttons (if an original message was lost). |
@@ -44,8 +44,12 @@ Apart from `per_day`, a change applies from the next `start`. Re-running
 
 ### Review needed (#id)
 
-Job, score, how it applies ("LinkedIn Easy Apply"), a link to the posting,
-the cover letter, and the **tailored resume PDF** as an attachment.
+Job, score, how it applies ("LinkedIn Easy Apply" or "Indeed Apply"), a link
+to the posting, the cover letter, and the **tailored resume PDF** as an
+attachment. If you've already applied to (or have waiting) a similar role at
+the same company, often the same job on the other platform, a **"⚠️ Similar
+to one you already have: #id …"** line names it. Near-identical ones never reach you; they're recorded
+as `duplicate`.
 
 - **✅ Approve**: queued and applied in order (within a minute while the loop
   runs). If today's limit is used up, the reply says so and when it'll go
@@ -65,6 +69,10 @@ question**:
 
 - **Choice or dropdown questions** show the form's real options as buttons.
   Tap one.
+- **Pick-several questions** (Indeed checkboxes, e.g. "Which countries are
+  you authorised to work in?") show buttons too. Tap one, or **reply** with
+  several, separated by commas or semicolons ("Singapore, India"). Every
+  name must match an option.
 - **Number or text questions**: **reply** to that message (swipe-reply or
   long-press → Reply). Numbers are validated, so "about four" is rejected and
   "4" accepted.
@@ -83,7 +91,7 @@ mean monthly where "Current Annual Salary" didn't.
 
 | Notice | Meaning / action |
 |---|---|
-| `Started: linkedin (headless), 3/day, 5 job(s) this run` | The Mac picked up your start. |
+| `Started: linkedin (headless), indeed (visible window), 3/day, 5 job(s) this run` | The Mac picked up your start. |
 | `Run cap reached: N job(s) tailored this run` | No more searching. Approvals still apply; `/autoapply stop` when done. |
 | `⏸ Daily limit reached (3/day, …)` | Approved jobs wait until local midnight. `/autoapply set per_day N` to allow more today. |
 | `🔑 LinkedIn session expired …` | Run `.venv/bin/python scripts/login.py linkedin` on the Mac, then `/autoapply stop` + `/autoapply start`. LinkedIn applies wait in the queue meanwhile; searching continues. |
@@ -99,4 +107,6 @@ mean monthly where "Current Annual Salary" didn't.
   There's a screenshot attached.
 - **[ERROR]**: failed before submitting. There's a screenshot attached.
   `/autoapply retry <id>` once fixed.
-- **[CAPTCHA]**: the site challenged the browser. Apply by hand.
+- **[CAPTCHA]**: the site challenged the browser. Apply by hand. (Google's
+  invisible reCAPTCHA badge on Indeed forms isn't a challenge and is
+  ignored.)
