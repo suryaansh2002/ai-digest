@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `scripts/login.py indeed --verify`: opens Indeed in the bot's profile so
+  you can pass a "Verify you are human" check yourself (the bot never clicks
+  it). The Telegram challenge notice points to it. Finding: Indeed currently
+  refuses the bot's browser even when a person ticks the box (see
+  decisions.md), so Indeed is on hold.
 - **LinkedIn "Date posted" filter**: `/autoapply set posted day|week|month|any`
   (or `search.posted_within` in `profile.yaml`) limits LinkedIn searches to
   jobs posted in the last 24 hours, week or month. Shown in `/autoapply config`.

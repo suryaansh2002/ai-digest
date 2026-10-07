@@ -945,9 +945,10 @@ def _after_indeed_challenge(emit) -> None:
     state.indeed_backoff_until = time.monotonic() + INDEED_CHALLENGE_BACKOFF_SECONDS
     hours = INDEED_CHALLENGE_BACKOFF_SECONDS // 3600
     emit("NOTICE_ONCE", platform="indeed", message=(
-        f"⚠️ Indeed is showing a \"Verify you are human\" check, so this network is "
-        f"flagged for now. The bot doesn't solve those: it's leaving Indeed alone for "
-        f"{hours}h (searches and Indeed applications wait). LinkedIn carries on."))
+        f"⚠️ Indeed is showing a \"Verify you are human\" check to the bot's browser. The bot "
+        f"doesn't solve those: it's leaving Indeed alone for {hours}h (searches and Indeed "
+        f"applications wait); LinkedIn carries on. To clear it now, on the Mac: "
+        f"python scripts/login.py indeed --verify, and tick the box yourself."))
 
 
 def _process_queue(config, page, call_async, emit, headless: bool | None = None) -> int:

@@ -220,6 +220,17 @@ relocate to another city?" with "Singapore".
   leaves Indeed alone for 6 hours, searches and Indeed applications alike.
   LinkedIn carries on. The back-off lives in the runner process, so
   restarting the runner clears it.
+- **The bot's browser itself gets flagged (2026-10-08).** Six days after the
+  flag above, the bot's Chrome profile still got "Verify you are human" while
+  a normal Chrome on the same network loaded Indeed fine. With the owner
+  ticking the box by hand in the bot's window (`login.py indeed --verify`),
+  the check kept coming back: Cloudflare's checkbox recognises a browser
+  driven by automation, whoever clicks. The upstream project had no Indeed
+  defence beyond the same two launch flags we already use
+  (`--disable-blink-features=AutomationControlled`, no `--enable-automation`).
+  Going further would mean disguising the browser or using a CAPTCHA-solving
+  service, which is bypassing a bot defence and is out of scope. So Indeed
+  runs only when the bot's browser gets through; until then, LinkedIn only.
 - **No direct job pages.** Direct `/viewjob` visits get a Cloudflare page,
   but clicking result cards doesn't. The searcher reads the detail pane on
   the results page.
