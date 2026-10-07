@@ -207,7 +207,10 @@ class LatexConfig(BaseModel):
 
 
 class BotConfig(BaseModel):
-    enabled_platforms: list[str] = ["linkedin", "indeed"]
+    # Indeed is on hold (2026-10-08): it refuses the bot's browser with a
+    # "Verify you are human" check, even when a person ticks it. See
+    # docs/decisions.md. Add "indeed" back once `login.py indeed --verify` clears.
+    enabled_platforms: list[str] = ["linkedin"]
     min_match_score: int = 75
     # Conservative default (was 50): a deploy that never ran the seed must not
     # be able to send 50 real applications a day.

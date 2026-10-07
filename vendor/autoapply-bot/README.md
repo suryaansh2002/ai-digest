@@ -1,7 +1,7 @@
 # AutoApply
 
-A job-application bot you run from Telegram. It searches LinkedIn and
-Indeed for roles that match your targets, writes a cover letter for each job
+A job-application bot you run from Telegram. It searches LinkedIn (and
+Indeed, currently on hold) for roles that match your targets, writes a cover letter for each job
 from its description, **grounded only in your real resume**, sends each one
 to you for review, and submits it with your resume (as-is, never rewritten)
 through LinkedIn Easy Apply or Indeed Apply once you approve. It asks you for
@@ -133,7 +133,7 @@ All commands and buttons: **[docs/telegram.md](docs/telegram.md)**.
 | Platform | Search | Auto-apply | Notes |
 |---|---|---|---|
 | LinkedIn | ✅ public job listings | ✅ Easy Apply | Verified live (real applications submitted). Runs headless. |
-| Indeed | ✅ in a visible window | ✅ Indeed Apply (dry-run verified) | Form verified live up to the final Submit; no live submission yet. Indeed blocks every headless browser, so the Indeed part of each run opens a Chrome window on the Mac while LinkedIn stays headless. |
+| Indeed | ⏸ **on hold** | ⏸ built, dry-run verified | **Not working at the moment.** Indeed's Cloudflare shows the bot's browser a "Verify you are human" check that keeps coming back even when you tick it yourself, while a normal Chrome loads fine. The bot doesn't defeat such checks, so Indeed is off by default. The applier is finished and dry-run verified up to the final Submit; re-test with `scripts/login.py indeed --verify`, and if it clears, `/autoapply set platforms linkedin, indeed`. Details: [decisions.md](docs/decisions.md#indeed). |
 | Greenhouse, Lever, Ashby, Workday | — (reached via hand-offs) | 🔒 off by default | Appliers exist, but `auto_apply_platforms` limits submitting to LinkedIn/Indeed for now. |
 | SmartRecruiters, Oracle, Taleo, company sites | — | ❌ | Recorded for applying by hand (`/autoapply manual`). |
 
