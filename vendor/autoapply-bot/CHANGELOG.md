@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Unconfirmed LinkedIn applications are re-checked**, read-only, at the
+  start of each cycle (up to 3 a cycle, the last 7 days). The ones LinkedIn's
+  job page shows as submitted become `applied`, with a Telegram notice. The
+  job-page fallback right after Submit now retries a timed-out reload once.
+  Three real submissions (#38, #41, #59) had needed checking by hand.
 - **Cover-letter fact check**: a second LLM pass lists claims about you that
   the resume doesn't support. Any claim rejects the draft (one retry with
   the claims named), and the check fails closed. The prompt forbids padding

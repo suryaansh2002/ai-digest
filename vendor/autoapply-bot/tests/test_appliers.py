@@ -367,3 +367,16 @@ def test_only_a_visible_challenge_counts_as_a_captcha(frame, expected):
     src = frame.get_attribute.return_value
     page.query_selector_all.side_effect = lambda sel: [frame] if sel.split("*='")[-1].rstrip("']") in src else []
     assert GreenhouseApplier(page)._detect_captcha() is expected
+
+
+def test_linkedin_job_page_recheck_retries_a_timed_out_reload():
+    """Live 2026-10-07 (#59): one 30s timeout left a real submission unconfirmed."""
+    from unittest.mock import MagicMock, patch
+    from autoapply.apply.linkedin import LinkedInApplier
+    page = MagicMock()
+    page.goto.side_effect = [TimeoutError("Timeout 30000ms exceeded"), None]
+    applier = LinkedInApplier(page, dry_run=True)
+    with patch.object(applier, "_wait_for_confirmation", return_value=True), \
+            patch("autoapply.apply.base.time.sleep"):
+        assert applier.confirm_on_job_page("https://www.linkedin.com/jobs/view/1/") is True
+    assert page.goto.call_count == 2

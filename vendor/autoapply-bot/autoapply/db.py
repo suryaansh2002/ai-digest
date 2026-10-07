@@ -311,6 +311,25 @@ async def claim_next_approved(exclude_targets: list[str] | None = None) -> Appli
     return Application(**_out(doc, APPLICATION_TS_FIELDS)) if doc else None
 
 
+async def get_unconfirmed(platform: str, max_age_days: int, limit: int) -> list[Application]:
+    """Recent `unconfirmed` applications on `platform` (newest first), for a
+    read-only re-check of the job page (bot_loop._reverify_unconfirmed)."""
+    since = _now() - timedelta(days=max_age_days)
+    cursor = _col("applications").find(
+        {"status": "unconfirmed", "platform": platform, "updated_at": {"$gte": since}}
+    ).sort("updated_at", -1).limit(limit)
+    return [Application(**_out(doc, APPLICATION_TS_FIELDS)) async for doc in cursor]
+
+
+async def mark_unconfirmed_applied(application_id: int, note: str) -> bool:
+    """unconfirmed -> applied, once the site shows the submission. submitted_at
+    is left as it was (the day it really went out)."""
+    res = await _col("applications").update_one(
+        {"_id": application_id, "status": "unconfirmed"},
+        {"$set": {"status": "applied", "error_message": note, "updated_at": _now()}})
+    return res.modified_count == 1
+
+
 async def count_approved_for(target_platform: str) -> int:
     """Approved applications waiting for one target platform."""
     return await _col("applications").count_documents(
