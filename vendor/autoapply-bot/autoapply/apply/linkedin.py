@@ -166,13 +166,13 @@ class LinkedInApplier(BaseApplier):
             self._fill_contact(dialog, profile)
             if self._on_resume_step(dialog) and not resume_uploaded:
                 # Never let LinkedIn's pre-selected OLD resume go out instead
-                # of the tailored one (live: it pre-selects the newest of the
+                # of the one we upload (live: it pre-selects the newest of the
                 # 15 resumes stored on the account).
                 if not resume_pdf_path or not self._upload_resume(
                         dialog, resume_pdf_path, _resume_upload_name(profile, job.raw.company)):
                     return ApplyResult(
                         success=False,
-                        error_message="Couldn't attach the tailored resume on LinkedIn — stopped "
+                        error_message="Couldn't attach the resume on LinkedIn — stopped "
                                       "rather than send the account's old pre-selected one",
                     )
                 resume_uploaded = True

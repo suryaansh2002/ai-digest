@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 USAGE = ("Usage: /autoapply [status|start [N] [linkedin|indeed]|stop|pause|resume|pending|"
          "approve &lt;id&gt;|skip &lt;id&gt;|manual|retry &lt;id&gt;|answer k=v|answers|config|set]\n"
-         "• start 5 — tailor at most 5 jobs this run (start 5 linkedin: LinkedIn only)\n"
+         "• start 5 — queue at most 5 jobs this run (start 5 linkedin: LinkedIn only)\n"
          "• config — current settings · set — change one (send /autoapply set for the list)\n"
          "• pending — reviews waiting for you\n"
          "• manual — jobs to apply to by hand (with links)\n"
@@ -205,7 +205,7 @@ SET_HELP = (
     "• platforms linkedin[, indeed]\n"
     "• per_day 5 — max applications submitted per day\n"
     "• min_score 50\n"
-    "• pending_cap 10 — max reviews waiting before it stops tailoring\n"
+    "• pending_cap 10 — max reviews waiting before it stops queueing more\n"
     "• headless on|off\n"
     "• schedule 09:00-21:00 | off\n"
     "• blacklist add|remove &lt;company&gt;"

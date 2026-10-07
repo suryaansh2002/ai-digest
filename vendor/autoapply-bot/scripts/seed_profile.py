@@ -1,6 +1,7 @@
 """Seed (or re-seed) AutoApply from profile.yaml: your profile, search
 targets, company blacklist and bot settings into Mongo, plus your real
-resume's text into the experience file every tailored resume is grounded in.
+resume (sent as-is with every application) and its text, which grounds every
+cover letter.
 
     python scripts/seed_profile.py                 # uses ./profile.yaml
     python scripts/seed_profile.py path/to/profile.yaml
@@ -14,12 +15,12 @@ Screening answers you gave in Telegram are kept (they live in their own
 collection; old-style answers in the profile are carried over).
 
 What it writes:
-- `.autoapply_local/profile/experiences/resume.txt` — your resume's text.
-  The generator refuses to run without it (ai_engine.MIN_EXPERIENCE_CHARS):
-  an early version generated from an empty folder and produced placeholder
-  resumes and an invented cover-letter metric.
-- `.autoapply_local/profile/base_resume.pdf` — your real resume, sent
-  whenever a tailored one fails validation (never an unvalidated one).
+- `.autoapply_local/profile/experiences/resume.txt` — your resume's text,
+  which grounds the cover letter. The generator refuses to run without it
+  (ai_engine.MIN_EXPERIENCE_CHARS): an early version generated from an
+  empty folder and produced an invented cover-letter metric.
+- `.autoapply_local/profile/base_resume.pdf` — your real resume, sent as-is
+  with every application.
 - Both files are also uploaded to Mongo, so a machine with an empty disk can
   restore them.
 """

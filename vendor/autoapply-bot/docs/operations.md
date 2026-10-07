@@ -75,7 +75,7 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
   - **Losing `AUTOAPPLY_ENCRYPTION_KEY` makes the encrypted data
     unrecoverable.** Re-seed and sign in again.
 - **What leaves your machine:** job descriptions plus your resume text go to
-  the LLM provider for tailoring. Messages go through Telegram. Applications
+  the LLM provider for the cover letter. Messages go through Telegram. Applications
   go to LinkedIn, Indeed and employers.
 - **Side effects of using the bot:**
   - LinkedIn and Indeed keep each uploaded resume in your account, named

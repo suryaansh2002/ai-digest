@@ -64,7 +64,7 @@ Unit tests can't tell you a site's markup changed. Two tools can:
 | Routing | `bot_loop._resolve_apply_target`, `apply/linkedin.resolve_apply_target`, `filter.detect_ats` | Hostname-based ATS detection. Wrapper links (LinkedIn `/safety/go`, Indeed `/auth?continue=`) are unwrapped first. |
 | Appliers | `apply/*.py` on `apply/base.py` | Final click via `_final_submit`; outcome via `_after_submit`. `apply/indeed.py`: smartapply steps (contact, location, CV, questions, review), `QUESTIONS_JS`, `match_options`. |
 | Search | `search/linkedin.py` (guest API), `search/indeed.py` (headed, card-click) | `search(criteria, page, is_seen)` yields only unseen jobs. `IndeedSearcher.challenged` triggers the 6h back-off. |
-| Tailoring | `ai_engine.py`, `resume_renderer.py` | Validators: `validate_resume` / `validate_cover_letter`. |
+| Cover letter | `ai_engine.py` | `generate_cover_letter` (from the job description, grounded in the experience files); validator `validate_cover_letter`. The resume is never generated: `bot_loop._base_resume` is the owner's PDF. |
 | Questions | `screening.py` | `find_answer`, `request_answers`, `normalize`. |
 | Telegram | `telegram_bridge.py` (inbound), `telegram_poll.py` (polling host: `dispatch`, `poll_forever`), `telegram.py` (outbound + `call`, `get_updates`) | |
 | Remote control | `control.py`, `scripts/runner.py` (`--telegram`), `scripts/install_runner.py`, `deploy/linux/` | |
@@ -110,7 +110,7 @@ python -m pytest -q && git push      # Render redeploys the Telegram side
 git pull && .venv/bin/python scripts/install_runner.py
 ```
 
-If only runner-side code changed (search, appliers, tailoring), the Mac
+If only runner-side code changed (search, appliers, cover letters), the Mac
 update is enough. The Telegram side only needs redeploying for
 `telegram_bridge.py`, `telegram.py`, `control.py`, `db.py` or `config.py`
 changes.

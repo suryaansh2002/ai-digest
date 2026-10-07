@@ -1,11 +1,11 @@
 # AutoApply
 
 A job-application bot you run from Telegram. It searches LinkedIn and
-Indeed for roles that match your targets, writes a resume and cover letter
-for each job **grounded only in your real resume**, sends each one to you for
-review, and submits it through LinkedIn Easy Apply or Indeed Apply once you
-approve. It asks you for any screening question it doesn't have an answer
-to, so it never guesses.
+Indeed for roles that match your targets, writes a cover letter for each job
+from its description, **grounded only in your real resume**, sends each one
+to you for review, and submits it with your resume (as-is, never rewritten)
+through LinkedIn Easy Apply or Indeed Apply once you approve. It asks you for
+any screening question it doesn't have an answer to, so it never guesses.
 
 ```
  You (Telegram)                  Telegram side                        Your Mac
@@ -17,7 +17,7 @@ to, so it never guesses.
  Review: Approve / Skip   ◀────────────── messages ────────────────────┤  bot_loop
  "Years of Python?" → 4   ──▶ telegram_bridge ──▶ MongoDB ──wake──────▶│   ├ search LinkedIn (headless)
  "Applied to … ✓"         ◀────────────── messages ────────────────────┘   │  + Indeed (Chrome window)
-                                                                           ├ tailor resume (LLM)
+                                                                           ├ cover letter (LLM)
                                                                            └ apply (Playwright)
 ```
 
@@ -38,22 +38,27 @@ Mac plus a MongoDB database. It can also be a webhook on any host.
   Engineering"), and titles are matched.
 - **Skips duplicates**: the same role at the same company, already applied
   to or waiting (often the same job on both LinkedIn and Indeed), is skipped
-  before any tailoring. A merely similar one is still reviewed, with a warning
+  before any LLM call. A merely similar one is still reviewed, with a warning
   naming the earlier application.
 - **Routes before spending anything**: it opens each job to see how it
   actually takes applications. LinkedIn Easy Apply and Indeed Apply are
   auto-applied. Anything else (Workday, company career sites,
   SmartRecruiters…) goes to your apply-by-hand list with the real link.
-- **Tailors** a resume (PDF) and cover letter per job with an LLM (Groq by
-  default), then **validates** them: no placeholder text, no number or
-  "X years" claim that isn't in your real resume, and a real Experience
-  section. A draft that fails gets one retry, then falls back to your own
-  resume. A cover letter that fails is dropped rather than sent.
-- **Asks you to review** each job in Telegram, with the tailored PDF attached.
-  The bot keeps searching while reviews wait.
-- **Applies** after you approve: your contact details, your tailored resume
-  (uploaded and verified as the selected one), the cover letter, and saved
-  answers to screening questions. It unticks "follow company" and submits.
+- **Sends your resume as-is.** It is never rewritten: employers get the PDF
+  you seeded, for every job.
+- **Writes a cover letter** per job with an LLM (Groq by default) from the
+  job description, then **validates** it: no placeholder text, no number or
+  "X years" claim that isn't in your real resume, and a second LLM pass
+  fact-checks every claim about you against your resume (invented
+  responsibilities, seniority or "mentored juniors"-style padding are
+  rejected). A draft that fails gets one retry with the reasons, then is
+  dropped (or replaced by your template) rather than sent.
+- **Asks you to review** each job in Telegram, with the cover letter and the
+  name of the resume that will go out. The bot keeps searching while reviews
+  wait.
+- **Applies** after you approve: your contact details, your resume (uploaded
+  and verified as the selected one), the cover letter, and saved answers to
+  screening questions. It unticks "follow company" and submits.
 - **Asks the questions it can't answer**, one Telegram message each: tap an
   option, reply with a number or text, or list several options for a
   pick-several question. Answers are saved per question and reused, so the
@@ -73,8 +78,8 @@ Mac plus a MongoDB database. It can also be a webhook on any host.
 - **Never submits twice**: nothing is retried after the Submit click. If no
   confirmation appears, the application is marked `unconfirmed` for you to
   check, never resubmitted.
-- **Never sends an old resume**: if the tailored resume can't be attached and
-  confirmed selected, it stops.
+- **Never sends an old resume**: if your resume can't be attached and
+  confirmed selected, it stops rather than let the site's stored one go out.
 - **Daily limit and active hours**, counted on your local day and rebuilt from
   the database (a restart can't reset them).
 - **Owner-only**: every command and button checks your Telegram id. If that
@@ -149,7 +154,7 @@ All commands and buttons: **[docs/telegram.md](docs/telegram.md)**.
 
 ```
 autoapply/            the package
-  bot_loop.py         the job loop: search → route → tailor → queue → apply
+  bot_loop.py         the job loop: search → route → cover letter → queue → apply
   control.py          remote control (Mongo control doc) + the runner
   telegram_bridge.py  /autoapply commands, buttons, typed answers
   telegram_poll.py    Telegram by long polling (the built-in host)
@@ -158,7 +163,7 @@ autoapply/            the package
   screening.py        screening questions: matching answers, asking you
   apply/              per-platform appliers (+ base.py: submit-safety rules)
   search/             LinkedIn (guest API) and Indeed searchers
-  ai_engine.py        LLM tailoring + validators   resume_renderer.py  Markdown → PDF
+  ai_engine.py        cover letter (LLM) + validators
   filter.py           scoring / blacklist / ATS detection
   db.py               MongoDB data layer           schedule.py  local day + active hours
   browser.py          Playwright persistent profile  session_store.py  GridFS blobs

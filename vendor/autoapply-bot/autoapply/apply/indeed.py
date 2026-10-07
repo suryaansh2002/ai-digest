@@ -5,7 +5,7 @@ Applications" posting, signed in, inspected read-only):
 
 1. **CV step** (`…/resume-selection-module/resume-selection`): the account's
    stored resume is pre-selected (a radio card) and a file input uploads
-   another. The tailored PDF is uploaded and must end up the selected card —
+   another. The owner's PDF is uploaded and must end up the selected card —
    otherwise the application stops rather than send the old resume (the
    same trap as LinkedIn's).
 2. **Screener questions** (`…/questions-module/questions/N`): each question is
@@ -191,7 +191,7 @@ class IndeedApplier(BaseApplier):
                                                                   _upload_name(profile, job.raw.company)):
                     return ApplyResult(
                         success=False,
-                        error_message="Couldn't attach the tailored resume on Indeed — stopped "
+                        error_message="Couldn't attach the resume on Indeed — stopped "
                                       "rather than send the account's stored one")
                 resume_done = True
 
@@ -278,7 +278,7 @@ class IndeedApplier(BaseApplier):
         return None
 
     def _attach_resume(self, resume_pdf_path: Path, upload_name: str) -> bool:
-        """Upload the tailored PDF and CONFIRM the selected CV card is it."""
+        """Upload the owner's PDF and CONFIRM the selected CV card is it."""
         if not resume_pdf_path.exists():
             return False
         try:

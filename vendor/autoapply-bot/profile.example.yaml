@@ -3,8 +3,8 @@
 # Re-seeding overwrites ALL settings with this file (screening answers given
 # in Telegram are kept). Field reference: docs/configuration.md
 
-# Your real, text-based resume PDF. Its text grounds every tailored resume
-# and cover letter; the PDF itself is the fallback when tailoring fails checks.
+# Your real, text-based resume PDF. It's sent as-is with every application
+# (never rewritten), and its text grounds every cover letter.
 resume_pdf: ~/Documents/My_Resume.pdf
 
 profile:
@@ -18,8 +18,8 @@ profile:
   country: Singapore
   zip_code: ""               # leave empty to be asked when a form needs it
   bio: >-
-    One or two sentences about you, used as context for tailoring. Stick to
-    facts that appear in your resume.
+    One or two sentences about you, used as context for the cover letter.
+    Stick to facts that appear in your resume.
   linkedin_url: null
   portfolio_url: null
 

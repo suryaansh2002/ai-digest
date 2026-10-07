@@ -52,7 +52,7 @@ See `profile.example.yaml` for a complete annotated file.
 | `city`, `state`, `country` | ✅ (`state` may be `""`) | Answer "City" / "Country" form fields (exact label match only). |
 | `zip_code` | | Answers "Postal Code". Leave empty to be asked. |
 | `address_line1`, `address_line2` | | Workday forms. |
-| `bio` | ✅ | Short factual summary used as tailoring context. Keep it to facts in your resume. |
+| `bio` | ✅ | Short factual summary used as context for the cover letter. Keep it to facts in your resume. |
 | `linkedin_url`, `portfolio_url` | | Filled into ATS forms that ask. |
 
 ### `search`
@@ -77,7 +77,7 @@ See `profile.example.yaml` for a complete annotated file.
 | `max_applications_per_day` | `5` | Counts `applied` + `unconfirmed` since local midnight, from the database. Read live by the loop. |
 | `delay_between_applications_seconds` | `45` | Gap between consecutive submissions. |
 | `search_interval_seconds` | `1800` | Time between search cycles. Approvals are applied in between. |
-| `max_pending_reviews` | `10` | Tailoring pauses while this many reviews wait. |
+| `max_pending_reviews` | `10` | New reviews pause while this many wait. |
 | `max_reviews_per_run` | `null` | Usually set per run with `/autoapply start N`. |
 | `timezone` | `Asia/Singapore` | The "day" for the daily limit, and the schedule's clock. |
 | `schedule` | off | `enabled`, `days_of_week`, `start_time`, `end_time` (HH:MM). Outside the window: no searching, no applying. A window where start > end runs overnight. |

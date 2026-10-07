@@ -9,7 +9,7 @@ here can collide with the digest's or to-do bot's collections):
   counters            — one doc per collection, {_id: name, seq: int}, backs the
                          integer auto-increment ids the original SQLite schema
                          used (kept so `Application.id: int` etc. need no change).
-  applications, feed_events, resume_versions, uploaded_documents,
+  applications, feed_events, uploaded_documents,
   knowledge_base, roles, resume_presets, kb_usage_log, custom_templates,
   portal_credentials — one collection per original SQLite table, `_id` = the
                          integer id (see `_next_id`).
@@ -103,8 +103,6 @@ async def init_indexes() -> None:
     await db["applications"].create_index("review_token", sparse=True)
     await db["screening_questions"].create_index("key")
     await db["screening_questions"].create_index("prompt_message_id", sparse=True)
-    await db["resume_versions"].create_index("application_id")
-    await db["resume_versions"].create_index("created_at")
     await db["knowledge_base"].create_index(
         [("category", ASCENDING), ("text", ASCENDING)], unique=True
     )
@@ -146,7 +144,6 @@ def _out(doc: dict | None, ts_fields: tuple[str, ...] = ()) -> dict | None:
 
 APPLICATION_TS_FIELDS = ("applied_at", "updated_at", "reviewed_at", "submitted_at")
 FEED_EVENT_TS_FIELDS = ("created_at",)
-RESUME_VERSION_TS_FIELDS = ("created_at",)
 KB_TS_FIELDS = ("created_at", "updated_at", "last_used_at")
 DOC_TS_FIELDS = ("processed_at", "created_at")
 ROLE_TS_FIELDS = ("created_at",)
@@ -561,190 +558,6 @@ async def get_feed_events_for_job(
 async def get_feed_events(limit: int = 100) -> list[FeedEvent]:
     cursor = _col("feed_events").find({}).sort("created_at", DESCENDING).limit(limit)
     return [FeedEvent(**_out(doc, FEED_EVENT_TS_FIELDS)) async for doc in cursor]
-
-
-# ---------------------------------------------------------------------------
-# Resume versions
-# ---------------------------------------------------------------------------
-
-async def save_resume_version(
-    application_id: int,
-    job_title: str,
-    company: str,
-    resume_md_path: str,
-    resume_pdf_path: str,
-    match_score: int | None,
-    llm_provider: str | None,
-    llm_model: str | None,
-    reuse_source: str | None = None,
-    source_entry_ids: str | None = None,
-) -> int:
-    _id = await _next_id("resume_versions")
-    await _col("resume_versions").insert_one({
-        "_id": _id,
-        "application_id": application_id,
-        "job_title": job_title,
-        "company": company,
-        "resume_md_path": resume_md_path,
-        "resume_pdf_path": resume_pdf_path,
-        "match_score": match_score,
-        "llm_provider": llm_provider,
-        "llm_model": llm_model,
-        "is_favorite": False,
-        "reuse_source": reuse_source,
-        "source_entry_ids": source_entry_ids,
-        "created_at": _now(),
-    })
-    return _id
-
-
-async def _resume_pdf_exists(resume_pdf_path: str) -> bool:
-    """Original checked the local filesystem; PDFs now live in GridFS
-    (see session_store.py), so this checks there instead. Kept as a
-    same-named field on every returned row for frontend compatibility."""
-    from autoapply.session_store import pdf_exists
-
-    return await pdf_exists(resume_pdf_path)
-
-
-async def get_resume_versions(
-    page: int = 1,
-    per_page: int = 50,
-    search: str | None = None,
-    sort: str = "created_at",
-    order: str = "desc",
-) -> tuple[list[dict], int]:
-    allowed_sort = {"created_at", "company", "job_title", "match_score", "is_favorite"}
-    if sort not in allowed_sort:
-        sort = "created_at"
-    direction = ASCENDING if order == "asc" else DESCENDING
-    if page < 1:
-        page = 1
-    if per_page < 1 or per_page > 100:
-        per_page = 50
-
-    query: dict = {}
-    if search:
-        query["$or"] = [
-            {"company": {"$regex": search, "$options": "i"}},
-            {"job_title": {"$regex": search, "$options": "i"}},
-        ]
-
-    total = await _col("resume_versions").count_documents(query)
-    cursor = (
-        _col("resume_versions")
-        .find(query)
-        .sort(sort, direction)
-        .skip((page - 1) * per_page)
-        .limit(per_page)
-    )
-    items = []
-    async for doc in cursor:
-        d = _out(doc, RESUME_VERSION_TS_FIELDS)
-        app_doc = await _col("applications").find_one(
-            {"_id": d["application_id"]}, {"status": 1}
-        )
-        d["application_status"] = app_doc["status"] if app_doc else None
-        d["resume_pdf_exists"] = await _resume_pdf_exists(d.get("resume_pdf_path", ""))
-        items.append(d)
-    return items, total
-
-
-async def get_resume_version(version_id: int) -> dict | None:
-    doc = await _col("resume_versions").find_one({"_id": version_id})
-    if doc is None:
-        return None
-    d = _out(doc, RESUME_VERSION_TS_FIELDS)
-    app_doc = await _col("applications").find_one({"_id": d["application_id"]}, {"status": 1})
-    d["application_status"] = app_doc["status"] if app_doc else None
-    d["resume_pdf_exists"] = await _resume_pdf_exists(d.get("resume_pdf_path", ""))
-    return d
-
-
-async def toggle_favorite(version_id: int) -> bool | None:
-    doc = await _col("resume_versions").find_one({"_id": version_id}, {"is_favorite": 1})
-    if doc is None:
-        return None
-    new_val = not doc.get("is_favorite", False)
-    await _col("resume_versions").update_one(
-        {"_id": version_id}, {"$set": {"is_favorite": new_val}}
-    )
-    return new_val
-
-
-async def get_resume_metrics() -> dict:
-    interview_statuses = ("interview", "interviewing", "interviewed", "offer", "accepted")
-
-    total = await _col("resume_versions").count_documents({})
-
-    tailored_total = 0
-    tailored_positive = 0
-    async for rv in _col("resume_versions").find({}, {"application_id": 1}):
-        app_doc = await _col("applications").find_one(
-            {"_id": rv["application_id"]}, {"status": 1}
-        )
-        if app_doc is None:
-            continue
-        tailored_total += 1
-        if app_doc["status"] in interview_statuses:
-            tailored_positive += 1
-    tailored_rate = (
-        round(tailored_positive * 100.0 / tailored_total, 1) if tailored_total > 0 else 0.0
-    )
-
-    fallback_total = 0
-    fallback_positive = 0
-    rv_app_ids = {rv["application_id"] async for rv in _col("resume_versions").find({}, {"application_id": 1})}
-    async for app_doc in _col("applications").find({"resume_path": {"$ne": None}}):
-        if app_doc["_id"] in rv_app_ids:
-            continue
-        fallback_total += 1
-        if app_doc["status"] in interview_statuses:
-            fallback_positive += 1
-    fallback_rate = (
-        round(fallback_positive * 100.0 / fallback_total, 1) if fallback_total > 0 else 0.0
-    )
-
-    interviewed_scores: list[float] = []
-    rejected_scores: list[float] = []
-    provider_counts: dict[str, dict[str, int]] = {}
-    async for rv in _col("resume_versions").find({}):
-        app_doc = await _col("applications").find_one(
-            {"_id": rv["application_id"]}, {"status": 1}
-        )
-        if app_doc is None:
-            continue
-        status = app_doc["status"]
-        if status in interview_statuses and rv.get("match_score") is not None:
-            interviewed_scores.append(rv["match_score"])
-        if status == "rejected" and rv.get("match_score") is not None:
-            rejected_scores.append(rv["match_score"])
-        provider = rv.get("llm_provider")
-        if provider:
-            pc = provider_counts.setdefault(provider, {"count": 0, "interviews": 0})
-            pc["count"] += 1
-            if status in interview_statuses:
-                pc["interviews"] += 1
-
-    by_provider = [
-        {
-            "provider": provider,
-            "count": pc["count"],
-            "interview_rate": round(pc["interviews"] * 100.0 / pc["count"], 1) if pc["count"] else 0.0,
-        }
-        for provider, pc in provider_counts.items()
-    ]
-
-    return {
-        "total_versions": total,
-        "tailored_interview_rate": tailored_rate,
-        "fallback_interview_rate": fallback_rate,
-        "avg_score_interviewed": round(sum(interviewed_scores) / len(interviewed_scores), 1)
-        if interviewed_scores else 0.0,
-        "avg_score_rejected": round(sum(rejected_scores) / len(rejected_scores), 1)
-        if rejected_scores else 0.0,
-        "by_provider": by_provider,
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -1610,7 +1423,7 @@ async def set_paused(paused: bool) -> None:
 # ---------------------------------------------------------------------------
 # One bot loop at a time, across machines (2026-10-02). The Mac and the Render
 # instance share this database, so two loops could otherwise both search,
-# tailor and apply. A lease with an expiry: a crashed holder frees it after
+# queue and apply. A lease with an expiry: a crashed holder frees it after
 # LOOP_LOCK_TTL without anyone having to clean up.
 # ---------------------------------------------------------------------------
 

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Cover-letter fact check**: a second LLM pass lists claims about you that
+  the resume doesn't support. Any claim rejects the draft (one retry with
+  the claims named), and the check fails closed. The prompt forbids padding
+  such as invented practices or "mentoring" claims, and keeps each role's
+  own verbs. Flagged sentences are cut out first, and the trimmed letter is
+  kept if it passes every check again. Only otherwise is it regenerated.
+- **The resume is sent as-is; only the cover letter is written per job.**
+  Resume tailoring is removed (`RESUME_PROMPT`, `validate_resume`,
+  `resume_renderer.py`, the `resume_versions` collection and the `reportlab`
+  dependency are gone). `ai_engine.generate_cover_letter` writes the cover
+  letter from the job description, grounded in your resume's text and
+  validated as before. The review message names the resume PDF instead of
+  attaching it to every review. See docs/decisions.md, "Base resume as-is".
+
 - **Built-in Telegram host**: `scripts/install_runner.py --telegram` makes
   the runner poll Telegram (`autoapply/telegram_poll.py`), so the whole bot
   runs on one machine with no webhook or server. It refuses to take over a

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "autoapply"
 version = "1.0.0"
-description = "Telegram-driven job-application bot: searches LinkedIn/Indeed, tailors a grounded resume per job, applies after your approval."
+description = "Telegram-driven job-application bot: searches LinkedIn/Indeed, writes a grounded cover letter per job, applies with your resume after your approval."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -21,7 +21,6 @@ dependencies = [
     "playwright>=1.40",
     "playwright-stealth>=2.0",
     "requests>=2.31",
-    "reportlab>=4.0",
     "pypdf>=4.0",
     "pyyaml>=6.0",
 ]

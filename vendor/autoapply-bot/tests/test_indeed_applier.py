@@ -165,7 +165,7 @@ def resume(tmp_path):
 
 
 @patch("autoapply.apply.base.time.sleep")
-def test_full_flow_uploads_the_tailored_resume_answers_and_submits(_sleep, resume):
+def test_full_flow_uploads_the_resume_answers_and_submits(_sleep, resume):
     page = FakeIndeedPage(_steps())
     answers = {"authorized to work": "Singapore", "sponsorship": "No"}
     result = IndeedApplier(page)._do_apply(_job(), resume, "", _profile(answers))
@@ -197,7 +197,7 @@ def test_dry_run_stops_before_submit(_sleep, resume):
 def test_resume_that_doesnt_end_up_selected_stops_everything(_sleep, resume):
     page = FakeIndeedPage(_steps(), upload_sticks=False)
     result = IndeedApplier(page)._do_apply(_job(), resume, "", _profile({"sponsorship": "No"}))
-    assert result.success is False and "tailored resume" in result.error_message
+    assert result.success is False and "attach the resume" in result.error_message
     assert page.clicked == []                               # not even Continue
 
 

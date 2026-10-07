@@ -273,8 +273,8 @@ def loop_env(monkeypatch, tmp_path):
     monkeypatch.setattr(loop_mod, "score_job", _passing)
     monkeypatch.setattr(loop_mod, "_resolve_apply_target",
                         lambda page, scored: ("linkedin", scored.raw.apply_url, ""))
-    monkeypatch.setattr(loop_mod, "_generate_docs",
-                        lambda scored, config, profile_dir: (resume, None, "Dear team", None, False))
+    monkeypatch.setattr(loop_mod, "_prepare_docs",
+                        lambda scored, config, profile_dir: (resume, None, "Dear team"))
     monkeypatch.setattr(loop_mod, "_notify_telegram", lambda *a, **k: None)
     events = []
     return SimpleNamespace(tmp=tmp_path, events=events,

@@ -3,7 +3,7 @@
 The same role is often posted on LinkedIn AND Indeed (live example: Unison
 Group's "AI Engineer (Generative AI / AI-ML / Microsoft Copilot)" on LinkedIn
 and "AI Engineer (GenAI)" on Indeed). Dedup by (external_id, platform) can't
-see that, so the bot could apply to one role twice. Before tailoring, a new
+see that, so the bot could apply to one role twice. Before any LLM call, a new
 job is compared with applications already made or pending at the same company:
 
 - titles nearly identical (similarity ≥ DUPLICATE_AT) → recorded as

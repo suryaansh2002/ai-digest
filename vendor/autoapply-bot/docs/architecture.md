@@ -5,7 +5,7 @@
 ```
                 ┌──────────────────────── MongoDB (one database) ────────────────────────┐
                 │ config · applications · screening_answers · screening_questions ·      │
-                │ control (loop_control, runner) · locks · feed_events · resume_versions │
+                │ control (loop_control, runner) · locks · feed_events                   │
                 │ GridFS: tailored_resumes · profile_files · sessions · apply_screenshots │
                 └───────▲──────────────────────────────────────────────────▲─────────────┘
                         │ commands, decisions, answers                     │ poll 3s, heartbeat
@@ -15,7 +15,7 @@
                   (never runs a browser)
                                                                           ├ search/ (LinkedIn, Indeed)
                                                                           ├ filter.py, screening.py
-                                                                          ├ ai_engine.py + resume_renderer.py
+                                                                          ├ ai_engine.py (cover letter)
                                                                           └ apply/ (Playwright)
                         ▲ notifications go straight from the Mac to Telegram (autoapply.telegram)
 ```
@@ -69,11 +69,16 @@
       - closed postings are recorded as `closed`;
       - anything not in `auto_apply_platforms` is recorded as
         `manual_required`, with no LLM spend.
-   6. **Tailor** (`ai_engine.generate_documents`), with validators and one
-      retry, falling back to your base resume.
+   6. **Cover letter** (`ai_engine.generate_cover_letter`), written from the
+      job description and grounded in your resume's text. Checks: the
+      mechanical validators (placeholders, numbers, "N years"), then an LLM
+      fact check (`unsupported_claims`) that lists claims about you the
+      resume doesn't support, failing closed. One retry with the reasons; a
+      rejected letter is dropped (or replaced by your template). The resume is your own
+      PDF, unchanged (`_base_resume`).
    7. **Queue**: an application doc with `status=pending_review` and a random
-      `review_token`. A REVIEW message goes out with the PDF, and the tailored
-      PDF is also stored in GridFS.
+      `review_token`. A REVIEW message goes out with the cover letter, and
+      the resume PDF is also stored in GridFS.
    8. Loop to the next job, applying any approvals that arrived meanwhile.
    9. **Leftover Indeed approvals** (approved while the browser was
       headless) are applied in the Indeed window (`_apply_waiting_indeed`).
@@ -220,8 +225,9 @@ The deadline lives in the runner process (`bot_state.indeed_backoff_until`).
 - **The Indeed session** is in the same profile (`scripts/login.py indeed`).
   A signed-out Indeed form ("Sign In | Indeed Accounts") is detected and
   reported as `login_required`; the sign-in form is never filled.
-- **Files**: the experience text and base resume are uploaded by the seed
-  (`profile_files`), tailored resumes per application (`tailored_resumes`).
+- **Files**: the experience text and resume are uploaded by the seed
+  (`profile_files`), and the PDF each review was made with per application
+  (`tailored_resumes`, a name kept from when resumes were rewritten).
   Both are restored when missing locally (`restore_profile_files`,
   `_resume_for`).
 
