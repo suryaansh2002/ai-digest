@@ -54,7 +54,7 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
 | Indeed: `login_required` / "Indeed sign-in required" | `.venv/bin/python scripts/login.py indeed`, then `/autoapply retry <id>`. |
 | **"🔑 LinkedIn session expired"** | `.venv/bin/python scripts/login.py linkedin` on the Mac (email sign-in), then `/autoapply stop` + `/autoapply start`. Approved LinkedIn jobs wait. Never copy the browser profile elsewhere: LinkedIn revokes sessions that move. |
 | Approved, but nothing applies | Usually the **daily limit** (you'll have had a "⏸ Daily limit reached" notice). `/autoapply set per_day N`. Otherwise: paused (`/autoapply resume`), outside the schedule, the LinkedIn session expired, or Indeed is backing off after a challenge. |
-| **[UNCONFIRMED]** | Submit was clicked without a confirmation. Check LinkedIn → My Jobs → Applied (or the job page's "Application submitted"), or Indeed → My jobs → Applied. Never retry it blindly. |
+| **[UNCONFIRMED]** | Submit was clicked without a confirmation. For LinkedIn, the next cycle re-checks the job page by itself (read-only, up to 7 days) and sends "Confirmed after all" if it went through. Check LinkedIn → My Jobs → Applied (or the job page's "Application submitted"), or Indeed → My jobs → Applied. Never retry it blindly. |
 | A job shows as `duplicate` | The same role at the same company was already applied to or is waiting (often LinkedIn + Indeed). Expected. |
 | "Answers needed" keeps coming back | The form rejected the saved answer, so it's re-asked with a note. Answer that exact prompt; if it repeats, apply by hand. |
 | A review never arrived | `/autoapply pending` re-sends all waiting reviews with buttons; `/autoapply approve <id>` also works. |

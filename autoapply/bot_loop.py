@@ -886,6 +886,38 @@ def _apply_queued(app, config, page, call_async, emit, headless: bool | None = N
              message=f"{result.error_message or 'Application failed'} (#{app.id})")
 
 
+REVERIFY_PER_CYCLE = 3
+REVERIFY_MAX_AGE_DAYS = 7
+
+
+def _reverify_unconfirmed(page, call_async, emit) -> int:
+    """Read-only: re-check recent `unconfirmed` LinkedIn applications on their
+    job page, and mark the ones LinkedIn shows as submitted `applied`. Three
+    real submissions (#38, #41, #59) were left unconfirmed by a slow page and
+    needed checking by hand. Never resubmits anything. Returns how many were
+    confirmed."""
+    from autoapply.apply.linkedin import LinkedInApplier
+    try:
+        apps = call_async(aa_db.get_unconfirmed(platform="linkedin", max_age_days=REVERIFY_MAX_AGE_DAYS,
+                                                limit=REVERIFY_PER_CYCLE))
+    except Exception as e:
+        logger.warning("Couldn't list unconfirmed applications: %s", e)
+        return 0
+    confirmed = 0
+    for app in apps:
+        if state.stop_flag:
+            break
+        if not LinkedInApplier(page, dry_run=True).confirm_on_job_page(app.apply_url, attempts=1):
+            continue
+        call_async(aa_db.mark_unconfirmed_applied(
+            app.id, "Verified later on the LinkedIn job page (Application status)"))
+        confirmed += 1
+        emit("APPLIED", job_title=app.job_title, company=app.company, platform=app.platform,
+             message=f"Confirmed after all: applied to {app.job_title} at {app.company} (#{app.id}) — "
+                     "LinkedIn's job page shows it as submitted")
+    return confirmed
+
+
 def _unappliable_targets(config, headless: bool | None = None) -> list[str]:
     """Target platforms whose approved applications must WAIT (not fail) in a
     browser of this mode: LinkedIn while its session is expired; Indeed in a
@@ -1347,7 +1379,8 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
                 page = _page_in_mode(browser, page, runs_headless(config))
                 call_async(aa_db.write_heartbeat(status="running", applications_today=state.applied_today))
                 if "linkedin" in config.bot.auto_apply_platforms:
-                    _check_linkedin_session(page, emit)
+                    if _check_linkedin_session(page, emit):
+                        _reverify_unconfirmed(page, call_async, emit)
                 page = _run_cycle(config, enabled_searchers, browser, page, call_async, emit,
                                   profile_dir, is_seen, skip_for_run)
                 if state.stop_flag:

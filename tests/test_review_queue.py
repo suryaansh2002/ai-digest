@@ -1070,3 +1070,33 @@ async def test_idle_opens_the_right_browser_for_what_was_approved(loop_env, monk
     call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
     await asyncio.to_thread(loop_mod._idle_until_next_cycle, config, browser, call_async, loop_env.emit)
     assert browser.launches == expected
+
+
+async def test_unconfirmed_linkedin_applications_are_reverified_read_only(loop_env, monkeypatch):
+    """Live: #38, #41 and #59 were really submitted but left "unconfirmed" by
+    a slow job page. The next cycle re-checks the page; never resubmits."""
+    from datetime import timedelta
+    from autoapply.apply.linkedin import LinkedInApplier
+    ids = {}
+    for name in ("sent", "unclear", "old"):
+        app_id = await _app(token=name, external_id=f"linkedin-{name}")
+        ids[name] = app_id
+        await aa_db._col("applications").update_one({"_id": app_id}, {"$set": {
+            "status": "unconfirmed", "apply_url": f"https://www.linkedin.com/jobs/view/{name}/"}})
+    await aa_db._col("applications").update_one(
+        {"_id": ids["old"]}, {"$set": {"updated_at": aa_db._now() - timedelta(days=30)}})
+    checked = []
+
+    def fake_confirm(self, url, attempts=2):
+        checked.append(url)
+        return "sent" in url
+    monkeypatch.setattr(LinkedInApplier, "confirm_on_job_page", fake_confirm)
+    monkeypatch.setattr(bot_state, "_stop_flag", False, raising=False)
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+
+    n = await asyncio.to_thread(loop_mod._reverify_unconfirmed, MagicMock(), call_async, loop_env.emit)
+    assert n == 1 and not any("old" in u for u in checked)
+    assert (await aa_db.get_application(ids["sent"])).status == "applied"
+    assert (await aa_db.get_application(ids["unclear"])).status == "unconfirmed"
+    assert (await aa_db.get_application(ids["old"])).status == "unconfirmed"
+    assert any(t == "APPLIED" and "Confirmed after all" in k["message"] for t, k in loop_env.events)

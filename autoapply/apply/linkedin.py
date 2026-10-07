@@ -221,16 +221,19 @@ class LinkedInApplier(BaseApplier):
 
     # ------------------------------------------------------------------
 
-    def confirm_on_job_page(self, job_url: str) -> bool:
+    def confirm_on_job_page(self, job_url: str, attempts: int = 2) -> bool:
         """Read-only fallback: reload the job page and look for LinkedIn's own
-        "Application status: Application submitted" line."""
-        try:
-            self.page.goto(job_url, wait_until="domcontentloaded", timeout=30000)
-            self._random_pause(3, 5)
-            return self._wait_for_confirmation(JOB_PAGE_APPLIED_TEXT, timeout_ms=10000)
-        except Exception as e:
-            logger.warning("LinkedIn: couldn't re-check the job page: %s", e)
-            return False
+        "Application status: Application submitted" line. Tried twice: live
+        (2026-10-07, #59) the one reload timed out after 30s and a submitted
+        application was left "unconfirmed"."""
+        for attempt in range(1, attempts + 1):
+            try:
+                self.page.goto(job_url, wait_until="domcontentloaded", timeout=45000)
+                self._random_pause(3, 5)
+                return self._wait_for_confirmation(JOB_PAGE_APPLIED_TEXT, timeout_ms=10000)
+            except Exception as e:
+                logger.warning("LinkedIn: couldn't re-check the job page (%d/%d): %s", attempt, attempts, e)
+        return False
 
     def _progress(self, dialog) -> str:
         """The dialog's step marker ("1/4 pages", or the header text)."""
