@@ -160,6 +160,12 @@ class UserProfile(BaseModel):
         return data
 
 
+# LinkedIn's "Date posted" filter (f_TPR=r<seconds>): only jobs posted within
+# this window. "any" = no filter.
+POSTED_WITHIN_SECONDS = {"day": 86_400, "week": 604_800, "month": 2_592_000}
+POSTED_WITHIN_CHOICES = ("day", "week", "month", "any")
+
+
 class SearchCriteria(BaseModel):
     job_titles: list[str]
     locations: list[str]
@@ -168,6 +174,8 @@ class SearchCriteria(BaseModel):
     keywords_include: list[str] = []
     keywords_exclude: list[str] = []
     experience_levels: list[str] = ["mid", "senior"]
+    # LinkedIn only: day | week | month | any (POSTED_WITHIN_SECONDS).
+    posted_within: str = "any"
 
 
 class ScheduleConfig(BaseModel):

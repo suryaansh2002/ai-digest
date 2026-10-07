@@ -30,6 +30,7 @@ command", and button taps from others are ignored.
 |---|---|---|
 | `titles` | `set titles AI Engineer, ML Engineer` | Comma-separated. |
 | `locations` | `set locations Singapore, Remote` | "Remote" = LinkedIn's remote filter on your real location. |
+| `posted` | `set posted week` | LinkedIn only: jobs posted in the last `day` (24 hours), `week` or `month`, or `any` (no filter, the default). Also accepts `24h`, `7d`, `30d`, `off`. |
 | `platforms` | `set platforms linkedin` | `linkedin` and/or `indeed`. |
 | `per_day` | `set per_day 5` | 1–50. Takes effect **within a minute**, even mid-run. |
 | `min_score` | `set min_score 60` | 0–100. |

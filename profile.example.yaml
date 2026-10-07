@@ -31,6 +31,7 @@ search:
   job_titles: [AI Engineer, Machine Learning Engineer]
   locations: [Singapore, Remote]     # "Remote" = LinkedIn's remote filter on your location
   remote_only: false
+  posted_within: any                 # LinkedIn "Date posted": day | week | month | any
   salary_min: null
   keywords_exclude: []
 

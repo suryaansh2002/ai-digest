@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **LinkedIn "Date posted" filter**: `/autoapply set posted day|week|month|any`
+  (or `search.posted_within` in `profile.yaml`) limits LinkedIn searches to
+  jobs posted in the last 24 hours, week or month. Shown in `/autoapply config`.
 - **Unconfirmed LinkedIn applications are re-checked**, read-only, at the
   start of each cycle (up to 3 a cycle, the last 7 days). The ones LinkedIn's
   job page shows as submitted become `applied`, with a Telegram notice. The

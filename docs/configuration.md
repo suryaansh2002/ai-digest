@@ -62,6 +62,7 @@ See `profile.example.yaml` for a complete annotated file.
 | `job_titles` | — | Every title is searched in every location, newest first. |
 | `locations` | — | `Remote` means LinkedIn's remote filter on your first real location. |
 | `remote_only` | `false` | Remote filter on every search. |
+| `posted_within` | `any` | LinkedIn's "Date posted" filter: `day` (last 24 hours), `week`, `month`, or `any`. Also `/autoapply set posted …`. |
 | `salary_min` | `null` | Scored when the listing shows a salary. |
 | `keywords_include` / `keywords_exclude` | `[]` | Whole-word match on title and description: include adds score, exclude disqualifies. |
 

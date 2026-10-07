@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from autoapply.search.base import BotChallengeDetected
 from autoapply.search.linkedin import LinkedInSearcher
 
@@ -186,3 +188,17 @@ def test_authwall_url_stops_gracefully(_sleep):
     searcher = LinkedInSearcher()
     results = list(searcher._search_combo(page, "AI Engineer", "Singapore", _Criteria(), remaining=50))
     assert results == []
+
+
+@pytest.mark.parametrize("posted,expected", [
+    ("day", "&f_TPR=r86400"), ("week", "&f_TPR=r604800"), ("month", "&f_TPR=r2592000"), ("any", None)])
+@patch("autoapply.search.linkedin.time.sleep")
+def test_posted_within_adds_linkedins_date_posted_filter(_sleep, posted, expected):
+    page = _search_page([])                       # an empty results page ends the combo
+    criteria = type("C", (_Criteria,), {"posted_within": posted})()
+    list(LinkedInSearcher()._search_combo(page, "AI Engineer", "Singapore", criteria))
+    url = page.goto.call_args_list[0].args[0]
+    if expected:
+        assert expected in url
+    else:
+        assert "f_TPR" not in url

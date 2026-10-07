@@ -202,6 +202,7 @@ SET_HELP = (
     "<b>/autoapply set</b> &lt;setting&gt; &lt;value&gt; — saved, used from the next start:\n"
     "• titles AI Engineer, ML Engineer\n"
     "• locations Singapore, Remote\n"
+    "• posted day|week|month|any — LinkedIn: only jobs posted in the last day/week/month\n"
     "• platforms linkedin[, indeed]\n"
     "• per_day 5 — max applications submitted per day\n"
     "• min_score 50\n"
@@ -242,6 +243,7 @@ async def _send_config(chat_id: int) -> None:
         "<b>AutoApply settings</b>",
         f"Titles: {esc(', '.join(sc.job_titles))}",
         f"Locations: {esc(', '.join(sc.locations))}",
+        f"LinkedIn posted within: {_POSTED_LABELS.get(sc.posted_within, sc.posted_within)}",
         f"Platforms: {', '.join(b.enabled_platforms)} · may submit via: {', '.join(b.auto_apply_platforms)}",
         f"Mode: {b.apply_mode} · {'headless' if headless else 'visible window'}"
         + (" (Indeed gets its own visible window)" if headless and "indeed" in b.enabled_platforms else ""),
@@ -253,6 +255,16 @@ async def _send_config(chat_id: int) -> None:
         "Run: /autoapply start [N] [linkedin|indeed] · change: /autoapply set (see /autoapply set)",
     ]
     await telegram.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
+
+
+_POSTED_LABELS = {"day": "last 24 hours", "week": "last week", "month": "last month", "any": "any time"}
+_POSTED_ALIASES = {
+    **{k: k for k in _POSTED_LABELS},
+    "24h": "day", "1d": "day", "today": "day",
+    "7d": "week", "1w": "week",
+    "30d": "month", "1m": "month",
+    "off": "any", "all": "any", "none": "any",
+}
 
 
 def _apply_setting(c, key: str, value: str) -> str:
@@ -271,6 +283,12 @@ def _apply_setting(c, key: str, value: str) -> str:
             raise ValueError("Give at least one location.")
         c.search_criteria.locations = items
         return f"Locations: {', '.join(items)}"
+    if key == "posted":
+        choice = _POSTED_ALIASES.get(value.strip().lower())
+        if choice is None:
+            raise ValueError("posted day | week | month | any")
+        c.search_criteria.posted_within = choice
+        return f"LinkedIn posted within: {_POSTED_LABELS[choice]}"
     if key == "platforms":
         bad = [p for p in items if p.lower() not in SEARCH_PLATFORMS]
         if not items or bad:

@@ -33,6 +33,7 @@ import time
 from typing import TYPE_CHECKING, Iterator
 from urllib.parse import quote_plus
 
+from autoapply.config import POSTED_WITHIN_SECONDS
 from autoapply.search.base import BaseSearcher, BotChallengeDetected, RawJob, is_bot_challenge
 
 if TYPE_CHECKING:
@@ -129,9 +130,13 @@ class LinkedInSearcher(BaseSearcher):
                    f"&location={quote_plus(where)}&sortBy=DD&start={start}")
             if remote:
                 url += f"&f_WT={REMOTE_WORK_TYPE}"
+            posted = getattr(criteria, "posted_within", "any")
+            if posted in POSTED_WITHIN_SECONDS:
+                url += f"&f_TPR=r{POSTED_WITHIN_SECONDS[posted]}"
 
-            logger.info("LinkedIn: searching '%s' in '%s'%s (start=%d)",
-                        title, where, " [remote]" if remote else "", start)
+            logger.info("LinkedIn: searching '%s' in '%s'%s%s (start=%d)",
+                        title, where, " [remote]" if remote else "",
+                        f" [posted: last {posted}]" if posted in POSTED_WITHIN_SECONDS else "", start)
             page.goto(url, wait_until="domcontentloaded", timeout=30000)
             time.sleep(2)
 
