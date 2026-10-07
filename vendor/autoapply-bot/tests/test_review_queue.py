@@ -730,6 +730,20 @@ async def test_set_changes_are_saved_and_validated(sent):
     assert (await aa_db.load_config()).bot.max_applications_per_day == 5
 
 
+async def test_set_posted_within_for_linkedin(sent):
+    await _seed_config()
+    for cmd, expected in (("set posted week", "week"), ("set posted 24h", "day"),
+                          ("set posted 1m", "month"), ("set posted off", "any")):
+        await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, cmd)
+        assert sent[-1]["text"].startswith("✅"), (cmd, sent[-1]["text"])
+        assert (await aa_db.load_config()).search_criteria.posted_within == expected
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "set posted yesterday")
+    assert sent[-1]["text"].startswith("⚠️") and "day | week | month | any" in sent[-1]["text"]
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "set posted week")
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "config")
+    assert "LinkedIn posted within: last week" in sent[-1]["text"]
+
+
 async def test_config_command_shows_settings(sent):
     await _seed_config()
     await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "config")
