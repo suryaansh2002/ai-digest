@@ -203,6 +203,13 @@ relocate to another city?" with "Singapore".
 
 ## Indeed
 
+**Status (2026-10-08): on hold.** Search and apply are built, and the apply
+form is dry-run verified up to the final Submit, but Indeed currently refuses
+the bot's browser (see "The bot's browser itself gets flagged" below).
+`enabled_platforms` defaults to `[linkedin]`. To re-test: `scripts/login.py
+indeed --verify`; if the window closes by itself, the check passed, and
+`/autoapply set platforms linkedin, indeed` turns Indeed back on.
+
 - **Headed only, for search and apply.** Every headless browser gets
   "Blocked - Indeed.com", on search and on the application form (both
   verified, the form on 2026-10-02). Real Chrome with a window loads normally.

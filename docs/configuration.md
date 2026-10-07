@@ -70,7 +70,7 @@ See `profile.example.yaml` for a complete annotated file.
 
 | Key | Default | Notes |
 |---|---|---|
-| `enabled_platforms` | `[linkedin, indeed]` | Platforms to **search**. Indeed always runs in a visible Chrome window on the Mac (it blocks headless browsers). Drop it to avoid any window. |
+| `enabled_platforms` | `[linkedin]` | Platforms to **search**. `indeed` is supported but **on hold** (Indeed currently refuses the bot's browser; see the README's Platforms table). When enabled, Indeed runs in a visible Chrome window on the Mac. |
 | `auto_apply_platforms` | `[linkedin, indeed]` | Appliers allowed to **submit**. Hand-offs to other ATSs are recorded for manual applying. |
 | `apply_mode` | `review` | `review`: every job reviewed. `watch`: the same, with a **visible** window for everything. `full_auto`: no review (not recommended). |
 | `headless` | `true` | `true`: LinkedIn runs headless, and only Indeed's part of a run opens a Chrome window. `false`: a window for everything. Ignored in `watch` mode (always visible). |

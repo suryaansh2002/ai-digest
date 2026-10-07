@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Indeed is on hold**: it isn't contacted by default (`enabled_platforms`
+  defaults to `[linkedin]`), because Indeed refuses the bot's browser with a
+  "Verify you are human" check. The README, configuration docs and
+  decisions.md say so.
 - `scripts/login.py indeed --verify`: opens Indeed in the bot's profile so
   you can pass a "Verify you are human" check yourself (the bot never clicks
   it). The Telegram challenge notice points to it. Finding: Indeed currently
