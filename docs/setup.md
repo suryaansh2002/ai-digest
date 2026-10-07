@@ -32,7 +32,7 @@ host.
 | MongoDB | Atlas free tier is fine. The Mac and the host must use the **same cluster and database**. |
 | A Telegram bot | Create one with @BotFather (`/newbot`). You need its token and your own numeric Telegram user id (e.g. from @userinfobot). **Use a bot of its own** if you'll poll: a bot already served by a webhook elsewhere can't also be polled. |
 | An LLM API key | Groq by default (`GROQ_API_KEY`). Anthropic, OpenAI, Google and DeepSeek are supported in `ai_engine.py`. |
-| Your resume as a **text-based** PDF | Its text grounds every tailored document. A scanned image won't work. |
+| Your resume as a **text-based** PDF | Sent as-is with every application; its text grounds every cover letter. A scanned image won't work. |
 
 ## 2. Install (on the Mac)
 
@@ -253,7 +253,7 @@ Render environment variables:
    encryption key or database name is wrong.
 3. `/autoapply start 1 linkedin` does a one-job run. Any other text to the
    bot gets a short hint, and `/autoapply help` lists every command.
-4. A review arrives with the tailored PDF. Approve it.
+4. A review arrives with the cover letter. Approve it.
 5. Answer any screening questions (tap or reply).
 6. You get "Applied to …".
 

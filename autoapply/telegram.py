@@ -81,7 +81,7 @@ async def send_photo(chat_id: int, photo_bytes: bytes, caption: Optional[str] = 
 
 async def send_document(chat_id: int, file_bytes: bytes, filename: str,
                         caption: Optional[str] = None) -> bool:
-    """The tailored resume PDF attached to a review. Caption is plain text."""
+    """Send a file (e.g. a PDF) to the owner. Caption is plain text."""
     return await _send_file("sendDocument", "document", chat_id, filename, file_bytes,
                             "application/pdf", caption, None)
 

@@ -10,7 +10,7 @@ command", and button taps from others are ignored.
 |---|---|
 | `/autoapply status` | Loop running or stopped, **Mac runner online/offline**, application counts by status, reviews waiting, queued approvals, today's submissions against the daily limit (flagged when reached), and when the loop last ran, in your time zone. |
 | `/autoapply start` | Start a run with the saved settings. Searching repeats every cycle (30 min) until you stop it. |
-| `/autoapply start 5` | Tailor at most 5 jobs this run, then stop searching. Approvals are still applied. 1–50. |
+| `/autoapply start 5` | Queue at most 5 jobs this run, then stop searching. Approvals are still applied. 1–50. |
 | `/autoapply start 5 linkedin` | Same, LinkedIn only (`indeed` also allowed; Indeed opens a Chrome window on the Mac). Run options aren't saved. |
 | `/autoapply stop` | Stop within a few seconds. Pending reviews are kept and can still be answered later. |
 | `/autoapply pause` / `resume` | Hold applying without stopping the loop. |
@@ -33,7 +33,7 @@ command", and button taps from others are ignored.
 | `platforms` | `set platforms linkedin` | `linkedin` and/or `indeed`. |
 | `per_day` | `set per_day 5` | 1–50. Takes effect **within a minute**, even mid-run. |
 | `min_score` | `set min_score 60` | 0–100. |
-| `pending_cap` | `set pending_cap 10` | Stop tailoring while this many reviews wait. |
+| `pending_cap` | `set pending_cap 10` | Stop queueing new reviews while this many wait. |
 | `headless` | `set headless off` | `on` (default): LinkedIn runs headless and only the Indeed part opens a window. `off`: a visible window for everything. |
 | `schedule` | `set schedule 09:00-21:00` / `set schedule off` | Active hours in your timezone; overnight windows work. |
 | `blacklist` | `set blacklist add Acme` / `set blacklist remove Acme` | Whole-word company match. |
@@ -46,8 +46,9 @@ Apart from `per_day`, a change applies from the next `start`. Re-running
 ### Review needed (#id)
 
 Job, score, how it applies ("LinkedIn Easy Apply" or "Indeed Apply"), a link
-to the posting, the cover letter, and the **tailored resume PDF** as an
-attachment. If you've already applied to (or have waiting) a similar role at
+to the posting, the name of the resume PDF that will be sent (your own
+resume, unchanged), and the **cover letter** written for this job. If you've
+already applied to (or have waiting) a similar role at
 the same company, often the same job on the other platform, a **"⚠️ Similar
 to one you already have: #id …"** line names it. Near-identical ones never reach you; they're recorded
 as `duplicate`.
@@ -93,7 +94,7 @@ mean monthly where "Current Annual Salary" didn't.
 | Notice | Meaning / action |
 |---|---|
 | `Started: linkedin (headless), indeed (visible window), 3/day, 5 job(s) this run` | The Mac picked up your start. |
-| `Run cap reached: N job(s) tailored this run` | No more searching. Approvals still apply; `/autoapply stop` when done. |
+| `Run cap reached: N job(s) queued this run` | No more searching. Approvals still apply; `/autoapply stop` when done. |
 | `⏸ Daily limit reached (3/day, …)` | Approved jobs wait until local midnight. `/autoapply set per_day N` to allow more today. |
 | `🔑 LinkedIn session expired …` | Run `.venv/bin/python scripts/login.py linkedin` on the Mac, then `/autoapply stop` + `/autoapply start`. LinkedIn applies wait in the queue meanwhile; searching continues. |
 | `N reviews are waiting …` | The pending cap is reached; answer some. |

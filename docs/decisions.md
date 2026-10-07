@@ -51,7 +51,7 @@ request. Now:
 - filtered jobs are remembered for the run;
 - results are sorted newest first.
 
-## Route before tailoring
+## Route before the LLM call
 
 Every LinkedIn result's link is a linkedin.com page, so everything used to go
 to the Easy Apply applier. That included postings that hand off to a company
@@ -64,18 +64,85 @@ link. About 60% of LinkedIn results are company-site hand-offs.
 
 An early run generated from an **empty** experience folder:
 
-- resumes came out as a name plus placeholder text;
+- resumes (then still generated) came out as a name plus placeholder text;
 - one cover letter invented a project and an "18%" metric.
 
 The fixes:
 
 - generation refuses to run without the imported resume text;
-- outputs are validated: no placeholders, an Experience section with ≥3
-  bullets, every number present in the source, and "X years" claims only if
-  the resume states them (a JD's "3+ years" was copied in once);
+- output is validated: no placeholders, every number present in the source,
+  and "X years" claims only if the resume states them (a JD's "3+ years" was
+  copied in once);
 - one retry carries the rejection reasons;
-- after that, it falls back to your real resume, and a failing cover letter
-  is dropped.
+- after that, a failing cover letter is dropped (or the configured template
+  is used); nothing unvalidated is ever sent.
+
+## Base resume as-is; only the cover letter is written per job
+
+**Owner's decision (2026-10-06).** The resume is the owner's real document
+and is sent unchanged with every application. The LLM writes only the cover
+letter, from the job description, grounded in the resume's text.
+
+Why the per-job resume went:
+
+- Employers should see the same, owner-written resume everywhere; a
+  rewritten one varied from job to job and had to be reviewed each time.
+- Every tailored draft was another chance to fabricate. The validator caught
+  the fabrications, but also rejected true content: on the first live run
+  (2026-10-06) the owner's phone number, written as two groups, was flagged
+  as "numbers not present in the experience files: 7421, 9465", costing a
+  retry on a correct draft.
+- The cover letter is where per-job customisation belongs: it can speak to
+  the posting's requirements without changing the facts on record.
+
+What changed: `ai_engine.generate_documents`, `RESUME_PROMPT`,
+`validate_resume`, `resume_renderer.py` (and the `reportlab` dependency) and
+the `resume_versions` collection are gone. `ai_engine.generate_cover_letter`
+is the only LLM call per job. `bot_loop._base_resume` is the PDF seeded by
+`scripts/seed_profile.py`; `profile.fallback_resume_path` keeps its old name
+so stored settings need no migration. The review message names the resume
+file instead of attaching the same PDF to every review.
+
+### The cover-letter fact check (2026-10-07)
+
+The first live letter after this change passed every mechanical check and
+still invented a paragraph: "monitoring hooks for model drift", "versioning
+model artifacts", "bias detection", "mentored junior engineers",
+"partnered with data scientists, product managers". There were no numbers,
+so `validate_cover_letter` couldn't see any of it. Now that the cover letter
+is the only text the bot writes, a second LLM pass (`unsupported_claims`,
+`FACT_CHECK_PROMPT`) lists every claim about the applicant the resume
+doesn't support:
+
+- Anything flagged rejects the draft, and the retry names the claims.
+- An unreadable answer counts as a rejection (fails closed).
+- The prompt also forbids unsupported working-style and practice claims.
+- It runs only after the mechanical checks pass.
+
+Measured live (gpt-oss-120b on Groq, 4 runs each), with the checker told to
+count skills lists and listed projects as support:
+
+- **The fabricated letter**: every invented claim was flagged on every run.
+- **A grounded letter**: clean on 3 of 4 runs. The 4th flagged
+  "LangChain with OpenAI for the Gmail RAG" correctly, since that project
+  used Ollama.
+
+Live, the model kept reaching for the same embellishments ("I lead" for
+"working on"), and both drafts were often rejected, leaving no letter. So
+flagged claims are now **cut out first** (`without_claims`, which only
+removes sentences). The trimmed letter is kept only if it passes every check
+again, including a fresh fact check and the 300-character minimum; otherwise
+the draft is regenerated with the claims named. Measured on two real job
+descriptions, 3 runs each: 4 of 6 letters accepted. An independent audit of
+the accepted ones flagged one borderline summary.
+
+**Limits, measured.** The checks reliably stop invented responsibilities,
+practices and padding. Subtle mis-attribution can still get through: a tool
+from one project credited to another, or a skill from the skills list placed
+in a specific role. The checker also over-flags at times ("fine-tuning
+Whisper", which the resume has). Over-flagging costs a retry or the letter,
+never an unchecked one. **The owner reads every letter in the review before
+approving**, and that remains the final check.
 
 ## Review queue, not a blocking review
 
@@ -115,7 +182,7 @@ submission:
   nothing, so LinkedIn's pre-filled number from the account, not the
   owner's, would have been sent.
 - **Wrong resume.** The resume step pre-selects the newest of the account's
-  stored resumes. The tailored one is now uploaded via the file chooser
+  stored resumes. The bot's PDF is now uploaded via the file chooser
   under a per-company name and **verified selected**, or the application
   stops.
 - **Radio options.** They're `div[role=radio]` elements whose accessible name
@@ -140,7 +207,7 @@ relocate to another city?" with "Singapore".
   "Blocked - Indeed.com", on search and on the application form (both
   verified, the form on 2026-10-02). Real Chrome with a window loads normally.
 - **Indeed-only window (owner's choice, 2026-10-02).** The bot stays headless
-  by default, but each run's Indeed part (search, tailoring, applying approved
+  by default, but each run's Indeed part (search, cover letters, applying approved
   Indeed jobs) switches the same browser profile to a visible Chrome window,
   then back. Chrome can't open one profile twice, so a switch closes one mode
   and launches the other, taking about 5-7s. Sessions survive it (verified
@@ -163,7 +230,7 @@ relocate to another city?" with "Singapore".
 - **The application form (smartapply).** Verified live by dry run
   (2026-10-02) up to the review page, Submit not clicked. Steps seen: contact
   info and location (prefilled, optional), the CV card, screener questions,
-  and review. The tailored PDF is uploaded and must become the selected CV
+  and review. The owner's PDF is uploaded and must become the selected CV
   card, or the application stops. Questions are answered only from saved
   answers; missing required ones are asked in Telegram before Continue.
 - **Late URL changes.** The form is a single-page app, and the URL changes a
@@ -176,7 +243,7 @@ relocate to another city?" with "Singapore".
 ## Cross-platform duplicates
 
 The same role is often posted on LinkedIn and on Indeed, sometimes under
-slightly different titles. Before tailoring, a new job is compared with active
+slightly different titles. Before any LLM call, a new job is compared with active
 applications at the same company (company names normalized, title words
 compared by Jaccard overlap):
 

@@ -8,9 +8,10 @@ merge" status section for the full history):
     decision or are worth flagging, sent as a Telegram message through this
     service's existing bot (app/bot/telegram.py), some with inline
     Approve/Skip/Stop buttons wired to autoapply.state.bot_state.
-  - No KB-assembly reuse path (_try_kb_assembly/_ingest_llm_output) — every
-    resume/cover letter is generated directly via autoapply.ai_engine, per
-    the owner's explicit call to skip that optimization layer for now.
+  - No resume tailoring and no KB-assembly reuse path: the owner's real
+    resume PDF is sent as-is, and only the cover letter is written per job
+    (autoapply.ai_engine.generate_cover_letter, from the job description).
+    See docs/decisions.md, "Base resume as-is".
   - Workday was added 2026-09-28 with sign-in handed to the owner (see
     apply/workday.py). SmartRecruiters has no applier: its apply form sits
     behind DataDome, which served a slider CAPTCHA even to real Chrome after
@@ -148,10 +149,10 @@ def _notify_telegram(call_async, event_type: str, kwargs: dict) -> None:
         if event_type == "REVIEW":
             token = kwargs.get("review_token") or ""
             apply_url = kwargs.get("apply_url") or ""
-            resume_note = (
-                "\n⚠️ Tailoring failed validation — this uses your BASE resume."
-                if kwargs.get("used_base_resume") else ""
-            )
+            # The resume is the owner's own PDF, sent as-is for every job, so
+            # it's named rather than attached to every review.
+            resume_path = kwargs.get("resume_path")
+            resume_note = f"\nResume: {esc(Path(resume_path).name)}" if resume_path else ""
             if kwargs.get("similar_to"):
                 resume_note += f"\n⚠️ Similar to one you already have: {esc(kwargs['similar_to'])}"
             cover = kwargs.get("cover_letter") or ""
@@ -182,14 +183,6 @@ def _notify_telegram(call_async, event_type: str, kwargs: dict) -> None:
                 {"text": "⏭ Skip", "callback_data": f"aa_review:skip:{token}"},
                 {"text": "🛑 Stop", "callback_data": f"aa_review:stop:{token}"},
             ]]}
-            resume_path = kwargs.get("resume_path")
-            if resume_path and Path(resume_path).exists():
-                call_async(todo_telegram.send_document(
-                    owner_chat_id, Path(resume_path).read_bytes(),
-                    filename=Path(resume_path).name,
-                    # plain-text caption (no parse_mode) — use the raw, unescaped values
-                    caption=f"Resume for {kwargs.get('job_title')} at {kwargs.get('company')}",
-                ))
             call_async(todo_telegram.send_message(owner_chat_id, text, reply_markup=kb, parse_mode="HTML"))
         elif event_type == "LOGIN_REQUIRED":
             text = (
@@ -318,58 +311,49 @@ def _save_job_description(scored: ScoredJob, profile_dir: Path) -> Path | None:
 
 
 def _base_resume(config, profile_dir: Path) -> Path | None:
-    """The owner's base resume: the configured path (an absolute path on the
-    Mac), else the copy restored into this machine's profile dir — on a cloud
-    instance the configured path doesn't exist."""
+    """The owner's resume PDF, sent as-is with every application: the
+    configured path (an absolute path on the Mac), else the copy restored
+    into this machine's profile dir — on a cloud instance the configured
+    path doesn't exist."""
     for candidate in (config.profile.fallback_resume_path, profile_dir / "base_resume.pdf"):
         if candidate and Path(candidate).exists():
             return Path(candidate)
     return None
 
 
-def _generate_docs(scored: ScoredJob, config, profile_dir: Path):
-    """Generate resume + cover letter via ai_engine (validated — see
-    ai_engine.generate_documents). No KB-assembly fallback (module docstring).
+def _prepare_docs(scored: ScoredJob, config, profile_dir: Path):
+    """The documents for one job: the owner's resume PDF as-is, plus a cover
+    letter written from the job description (validated — see
+    ai_engine.generate_cover_letter).
 
-    Returns (resume_path, cl_path, cover_letter_text, version_meta,
-    used_base_resume). If tailoring fails validation, falls back to the
-    owner's real base resume (profile.fallback_resume_path) — never to an
-    unvalidated generation. resume_path is None only when there is no base
-    resume either; the caller must skip the job then, not apply without one.
+    Returns (resume_path, cl_path, cover_letter_text). resume_path is None
+    only when there is no resume PDF at all; the caller must skip the job
+    then, not apply without one. If the cover letter fails validation, the
+    configured template (possibly empty) is used — never an unvalidated
+    generation.
     """
-    resume_path = None
+    resume_path = _base_resume(config, profile_dir)
     cl_path = None
     cover_letter_text = ""
-    version_meta = None
-    used_base_resume = False
 
-    skip_cover_letter = not config.bot.cover_letter_enabled
+    if not config.bot.cover_letter_enabled:
+        return resume_path, cl_path, cover_letter_text
 
     try:
-        resume_path, cl_path, version_meta = ai_engine.generate_documents(
+        cl_path = ai_engine.generate_cover_letter(
             job=scored,
             profile=config.profile,
             experience_dir=profile_dir / "experiences",
-            output_dir_resumes=profile_dir / "resumes",
-            output_dir_cover_letters=profile_dir / "cover_letters",
+            output_dir=profile_dir / "cover_letters",
             llm_config=config.llm,
-            skip_cover_letter=skip_cover_letter,
         )
-        if cl_path and cl_path.exists():
-            cover_letter_text = cl_path.read_text(encoding="utf-8")
-        if version_meta:
-            version_meta["reuse_source"] = "llm_generated"
-            version_meta["source_entry_ids"] = []
+        cover_letter_text = cl_path.read_text(encoding="utf-8")
     except Exception as e:
-        logger.warning("Document generation failed for %s: %s", scored.raw.company, e)
-        fallback = _base_resume(config, profile_dir)
-        if fallback is not None:
-            resume_path = fallback
-            used_base_resume = True
-        if not skip_cover_letter:
-            cover_letter_text = config.bot.cover_letter_template or ""
+        logger.warning("Cover letter generation failed for %s: %s", scored.raw.company, e)
+        cl_path = None
+        cover_letter_text = config.bot.cover_letter_template or ""
 
-    return resume_path, cl_path, cover_letter_text, version_meta, used_base_resume
+    return resume_path, cl_path, cover_letter_text
 
 
 def _check_login_wall(page, call_async) -> ApplyResult | None:
@@ -598,8 +582,8 @@ def _page_in_mode(browser, page, headless: bool):
 def _record_manual(call_async, scored, url: str, reason: str, status: str = "manual_required") -> None:
     """Record a job the bot can't submit as manual_required (with the real
     application link), so it dedups next cycle and can be applied to by hand.
-    No documents are generated for these — no LLM spend, and nothing
-    tailored gets produced for a submission the bot won't make."""
+    No cover letter is written for these — no LLM spend for a submission
+    the bot won't make."""
     try:
         call_async(aa_db.save_application(
             external_id=scored.raw.external_id,
@@ -622,8 +606,8 @@ def _record_manual(call_async, scored, url: str, reason: str, status: str = "man
 
 def _queue_application(call_async, scored, *, status, target_platform, apply_via,
                        resume_path, cl_path, cover_letter_text, description_path,
-                       version_meta, review_token=None) -> int | None:
-    """Record a tailored application in the review queue: "pending_review"
+                       review_token=None) -> int | None:
+    """Record an application in the review queue: "pending_review"
     (awaiting the owner's tap) or, in full_auto, straight to "approved"."""
     try:
         extra = {
@@ -653,22 +637,12 @@ def _queue_application(call_async, scored, *, status, target_platform, apply_via
         ))
         if app_id and resume_path and Path(resume_path).exists():
             # A cloud disk can be wiped between review and approval (restart,
-            # redeploy): keep the exact tailored PDF in Mongo too.
+            # redeploy): keep the exact PDF this review was made with in
+            # Mongo too (see _resume_for).
             try:
                 call_async(session_store.save_tailored_resume(app_id, Path(resume_path).read_bytes()))
             except Exception as e:
-                logger.warning("Couldn't store tailored resume #%s in Mongo: %s", app_id, e)
-        if version_meta and app_id:
-            call_async(aa_db.save_resume_version(
-                application_id=app_id,
-                job_title=scored.raw.title,
-                company=scored.raw.company,
-                resume_md_path=version_meta.get("resume_md_path", ""),
-                resume_pdf_path=version_meta.get("resume_pdf_path", ""),
-                match_score=scored.score,
-                llm_provider=version_meta.get("llm_provider"),
-                llm_model=version_meta.get("llm_model"),
-            ))
+                logger.warning("Couldn't store resume for #%s in Mongo: %s", app_id, e)
         return app_id
     except Exception as e:
         logger.error("Failed to queue application %s: %s", scored.raw.external_id, e)
@@ -783,7 +757,7 @@ def _status_for(result: ApplyResult) -> str:
 
 
 def _resume_for(app, call_async) -> Path | None:
-    """The approved application's tailored PDF — restored from Mongo if this
+    """The approved application's resume PDF — restored from Mongo if this
     machine's copy is gone. None means no resume: appliers then refuse."""
     path = Path(app.resume_path) if app.resume_path else None
     if path is not None and path.exists():
@@ -791,7 +765,7 @@ def _resume_for(app, call_async) -> Path | None:
     try:
         data = call_async(session_store.load_tailored_resume(app.id))
     except Exception as e:
-        logger.warning("Couldn't load tailored resume #%s from Mongo: %s", app.id, e)
+        logger.warning("Couldn't load resume for #%s from Mongo: %s", app.id, e)
         data = None
     if not data:
         return None
@@ -1002,8 +976,9 @@ def _process_queue(config, page, call_async, emit, headless: bool | None = None)
 
 
 def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> str | None:
-    """Score, route, tailor and queue one search result. Never blocks on the
-    owner. Returns QUEUE_FULL when the pending-review cap is hit."""
+    """Score, route, write the cover letter and queue one search result.
+    Never blocks on the owner. Returns QUEUE_FULL when the pending-review cap
+    is hit."""
     state.increment_found()
     job = dict(job_title=raw_job.title, company=raw_job.company, platform=raw_job.platform)
     already = call_async(aa_db.exists(raw_job.external_id, raw_job.platform))
@@ -1065,20 +1040,19 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
     apply_via = APPLY_VIA_LABELS.get(target_platform, target_platform)
 
     desc_path = _save_job_description(scored, profile_dir)
-    emit("GENERATING", **job, message="Generating tailored resume and cover letter...")
-    resume_path, cl_path, cover_letter_text, version_meta, used_base_resume = \
-        _generate_docs(scored, config, profile_dir)
+    emit("GENERATING", **job, message="Writing the cover letter...")
+    resume_path, cl_path, cover_letter_text = _prepare_docs(scored, config, profile_dir)
     if resume_path is None:
-        emit("ERROR", **job, message="No valid resume (tailoring rejected and no base "
-                                     "resume configured) — skipped, nothing sent")
-        return SKIPPED_FOR_RUN  # don't re-tailor (and re-alert) every cycle
+        emit("ERROR", **job, message="No resume PDF (run scripts/seed_profile.py) — "
+                                     "skipped, nothing sent")
+        return SKIPPED_FOR_RUN  # don't re-generate (and re-alert) every cycle
 
     token = uuid.uuid4().hex[:12] if reviewing else None
     app_id = _queue_application(
         call_async, scored, status="pending_review" if reviewing else "approved",
         target_platform=target_platform, apply_via=apply_via, resume_path=resume_path,
         cl_path=cl_path, cover_letter_text=cover_letter_text, description_path=desc_path,
-        version_meta=version_meta, review_token=token,
+        review_token=token,
     )
     if app_id is None:
         return None
@@ -1087,7 +1061,7 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
         emit("REVIEW", **job, review_token=token, application_id=app_id,
              match_score=scored.score, cover_letter=cover_letter_text,
              apply_url=raw_job.apply_url, resume_path=str(resume_path),
-             used_base_resume=used_base_resume, apply_via=apply_via, similar_to=similar_note,
+             apply_via=apply_via, similar_to=similar_note,
              message=f"Review: {raw_job.title} at {raw_job.company} (score {scored.score})")
     return QUEUED
 
@@ -1208,11 +1182,11 @@ def _run_cycle(config, searchers, browser, page, call_async, emit, profile_dir, 
             if outcome == QUEUE_FULL:
                 emit("NOTICE_ONCE", message=(
                     f"{config.bot.max_pending_reviews} reviews are waiting in Telegram — not "
-                    "tailoring more until you answer some (/autoapply pending lists them)."))
+                    "queueing more until you answer some (/autoapply pending lists them)."))
                 break
             if run_cap is not None and state.queued_this_run >= run_cap:
                 emit("NOTICE_ONCE", message=(
-                    f"Run cap reached: {state.queued_this_run} job(s) tailored this run — no "
+                    f"Run cap reached: {state.queued_this_run} job(s) queued this run — no "
                     "more searching. Approvals are still applied; /autoapply stop when done."))
                 return _apply_waiting_indeed(config, browser, page, call_async, emit)
     return _apply_waiting_indeed(config, browser, page, call_async, emit)
@@ -1237,7 +1211,7 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
     Call via `asyncio.to_thread(run_bot, asyncio.get_running_loop())` from
     the FastAPI lifespan (see app/main.py).
 
-    Never blocks on a review (2026-09-28): each tailored job is queued in
+    Never blocks on a review (2026-09-28): each job is queued in
     Mongo as pending_review and the loop moves on; approved ones are applied
     between search results and while idle (see _process_queue).
 

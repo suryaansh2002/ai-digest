@@ -1,4 +1,9 @@
-"""AI Engine — generates tailored resumes and cover letters via LLM APIs.
+"""AI Engine — writes a cover letter per job via LLM APIs.
+
+The resume is never rewritten: the owner's real PDF is sent as-is (see
+docs/decisions.md, "Base resume as-is; only the cover letter is written per
+job"). The cover letter is written from the job description, grounded in the
+resume's text (the experience files), and validated before it's used.
 
 Ported from the forked AutoApply's core/ai_engine.py, with Groq added per
 Phase 3 of the plan (docs/decisions.md's "Planned: AutoApply merge" section). Kept
@@ -15,6 +20,7 @@ is only the fallback when `llm_config.model` is empty; override via config.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -26,8 +32,8 @@ import requests
 logger = logging.getLogger(__name__)
 
 # Providers default to temperature ~1.0 (Groq included), which is high for text
-# that must stay strictly factual — resumes and cover letters are grounding
-# tasks, not creative writing.
+# that must stay strictly factual — a cover letter is a grounding task, not
+# creative writing.
 GENERATION_TEMPERATURE = 0.3
 
 # Default models per provider — used only when llm_config.model is unset.
@@ -54,138 +60,27 @@ API_ENDPOINTS = {
     "groq": "https://api.groq.com/openai/v1/chat/completions",
 }
 
-RESUME_PROMPT = """
-You are an expert resume writer. Create a tailored, ATS-optimised resume for this specific job.
-
-Instructions:
-- Read ALL experience files below carefully
-- Select only experiences and skills most relevant to THIS job
-- Quantify achievements wherever numbers appear in the raw notes
-- Use strong action verbs
-- Keep content to one page worth of text
-- Do NOT invent or exaggerate anything not present in the experience files
-- Every employer, job title, date, project, technology, and number you write MUST appear in the
-  experience files below. Never add a metric, percentage, or claim they do not state — not even a
-  plausible one.
-- Never output placeholder or instructional text (e.g. "Please provide...", "[Company]"). If a
-  section has no data, omit it entirely.
-
-Output format — Markdown only, no preamble, no explanation:
-
-# [Full Name]
-[email] | [phone] | [location] | [linkedin if provided] | [portfolio if provided]
-
-## Summary
-2-3 sentences tailored specifically to this role and company.
-
-## Experience
-### [Job Title] — [Company] ([Start Year] - [End Year or Present])
-- Achievement bullet using numbers where available
-- Achievement bullet
-...
-
-## Skills
-Comma-separated, relevant skills only.
-
-## Education
-[Degree] — [Institution] ([Year])
-
-Omit any section for which there is no information.
-
----
-EXPERIENCE FILES:
-{experience_files_content}
-
----
-JOB DESCRIPTION:
-{job_description}
-
----
-APPLICANT:
-Name: {full_name}
-Email: {email}
-Phone: {phone}
-Location: {location}
-LinkedIn: {linkedin_url}
-Portfolio: {portfolio_url}
-"""
-
-KB_RESUME_PROMPT = """
-You are an expert resume writer. Create a polished, ATS-optimised resume using ONLY the data provided below.
-
-STRICT RULES:
-- Use ONLY the experiences, skills, education, projects, and certifications listed below
-- Do NOT invent, fabricate, or embellish ANY information
-- Do NOT add companies, roles, skills, or achievements not present in the data
-- Do NOT guess dates, locations, or titles — use exactly what is provided
-- You MAY rephrase and reword bullets for clarity, readability, impact, and ATS optimization
-- You MAY use synonyms from the job description to better align bullet phrasing
-- You MAY combine or split related bullets from the same role for better flow
-- You MAY reorder content to best match the job description
-- You MAY omit entries that are clearly irrelevant to this specific job
-- Quantify achievements where numbers are already present in the data
-
-PAGE LENGTH RULES — THIS IS CRITICAL:
-- The resume MUST fill exactly ONE full US Letter page (no more, no less)
-- Use the highest-ranked data first, then include lower-ranked data until the page is full
-- Every experience role MUST have at least 2 bullet points — expand by rephrasing or splitting if needed
-- If space remains, add more bullet points to the most relevant roles or include additional projects
-- If too long, trim the least relevant bullets from the bottom — but keep at least 2 per role
-
-Output format — Markdown only, no preamble, no explanation:
-
-# {full_name}
-{email} | {phone} | {location}{linkedin_line}
-
-## Summary
-{summary_text}
-
-## Education
-### [Institution] | [Location]
-[Degree] | [Dates]
-
-## Skills
-**[Category]**: [comma-separated skills]
-
-## Experience
-### [Company] | [Location]
-**[Job Title]** | [Dates]
-- Achievement bullet (from provided data only)
-- At least 2 bullets per role
-
-## Projects
-### [Project Name]
-- Description bullet (from provided data only)
-
-## Certifications
-- [Certification name]
-
-Omit any section that has no data.
-
----
-JOB DESCRIPTION:
-{job_description}
-
----
-PROVIDED RESUME DATA (use ONLY this — do not add anything else):
-
-{kb_data}
-"""
-
 COVER_LETTER_PROMPT = """
 You are an expert career coach. Write a cover letter for this job application.
 
 Instructions:
-- 3 paragraphs, professional but not stiff
-- Reference specific details from the job description
-- Use relevant experiences from the experience files
+- 2-3 paragraphs, professional but not stiff. Two fully supported paragraphs beat three with
+  padding
+- Reference specific details from the job description: the role, the team's focus, and the
+  requirements this applicant actually meets
+- Use relevant experiences from the experience files (the applicant's real resume)
 - Use ONLY facts from the experience files: every employer, project, technology, and number you
   mention must appear there. Never invent metrics, projects, or responsibilities, even plausible
   ones tailored to this job — if the experience files do not support a point, leave it out.
 - You may reference the job description's requirements, but never claim experience with something
   the experience files do not mention.
+- Keep each role as the experience files describe it: "working on" stays "working on", never
+  "lead" or "own"; a project is described with the tools listed for THAT project.
+- No claims about working style, collaboration, mentoring, leadership or engineering practices
+  (monitoring, testing, versioning, compliance…) unless the experience files state them. Don't
+  pad the letter with what the job wants to hear: an unsupported claim gets the letter rejected.
 - Do NOT use filler phrases like "I am excited to apply" or "I am a perfect fit"
-- Do NOT repeat the resume — add context and personality
+- Do NOT repeat the resume (it's attached as-is) — add context and personality
 - Match tone to the company culture inferred from the job description
 - Output ONLY the cover letter body — no date, no address, no salutation header, no sign-off
 
@@ -393,8 +288,8 @@ def read_all_experience_files(experience_dir: Path) -> str:
     return "\n\n".join(parts)
 
 
-# Below this, the experience files can't meaningfully ground a resume — and
-# with nothing to ground it, the model fabricates (observed 2026-09-26: an
+# Below this, the experience files can't meaningfully ground a cover letter —
+# and with nothing to ground it, the model fabricates (observed 2026-09-26: an
 # empty experiences/ dir produced a cover letter claiming an invented "18%"
 # improvement on an invented project at the owner's real employer).
 MIN_EXPERIENCE_CHARS = 300
@@ -406,12 +301,11 @@ _PLACEHOLDER_RE = re.compile(
     re.IGNORECASE,
 )
 _NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
-_BULLET_RE = re.compile(r"^\s*(?:[-*•●])\s+\S", re.MULTILINE)
 
 
 class GenerationRejected(RuntimeError):
     """Generated text failed validation (or there was nothing to ground it on).
-    Callers must not send such output anywhere — see bot_loop._generate_docs."""
+    Callers must not send such output anywhere — see bot_loop._prepare_docs."""
 
 
 def _numbers_in(text: str) -> set[str]:
@@ -451,29 +345,6 @@ def unsupported_years_claims(generated: str, experience: str) -> list[str]:
     return [m.group(0) for m in _YEARS_CLAIM_RE.finditer(generated) if m.group(1) not in supported]
 
 
-def validate_resume(md: str, source: str, experience: str = "") -> list[str]:
-    problems = []
-    lines = [ln for ln in md.splitlines() if ln.strip()]
-    if not lines or not lines[0].lstrip().startswith("# "):
-        problems.append('must start with the applicant\'s name as a "# " heading')
-    if not re.search(r"^##\s+experience\b", md, re.IGNORECASE | re.MULTILINE):
-        problems.append('missing a "## Experience" section')
-    if len(_BULLET_RE.findall(md)) < 3:
-        problems.append("fewer than 3 bullet points — experience is missing or empty")
-    if _PLACEHOLDER_RE.search(md):
-        problems.append("contains placeholder/instructional text instead of real content")
-    bad = ungrounded_numbers(md, source)
-    if bad:
-        problems.append(f"contains numbers not present in the experience files: {', '.join(bad)}")
-    claims = unsupported_years_claims(md, experience)
-    if claims:
-        problems.append(
-            f"claims years of experience the experience files never state: {', '.join(claims)} "
-            "— do not state a number of years at all"
-        )
-    return problems
-
-
 def validate_cover_letter(text: str, source: str, experience: str = "") -> list[str]:
     problems = []
     if len(text.strip()) < 300:
@@ -492,6 +363,102 @@ def validate_cover_letter(text: str, source: str, experience: str = "") -> list[
     return problems
 
 
+FACT_CHECK_PROMPT = """
+You are checking a cover letter for claims the applicant can't back up.
+
+List every statement in the COVER LETTER about the applicant (experience, responsibilities, skills,
+tools, achievements, working style such as mentoring or collaborating with other teams) that the
+RESUME does not support. A claim is supported only if the resume states it, or something clearly
+equivalent. Before flagging anything, search the WHOLE resume for it, including the skills list
+and the projects section:
+- a tool or technology named anywhere in the resume (a skills list counts) supports a claim of
+  having used it;
+- a project or role listed in the resume supports a claim of having built or done it, as described
+  there;
+- a fair paraphrase or summary of something the resume says is supported.
+Flag invented responsibilities, practices, achievements, seniority (e.g. "led" where the resume
+says "worked on") and working-style claims (mentoring, collaborating with named teams) that the
+resume doesn't state. Statements about the job, the company or the applicant's interest in the role
+are not claims about the applicant: ignore them.
+
+Reply with JSON only, no prose: {{"unsupported": ["<short quote from the letter>", ...]}}
+Use an empty list when everything is supported.
+
+---
+RESUME:
+{experience}
+
+---
+COVER LETTER:
+{letter}
+"""
+
+
+def unsupported_claims(letter: str, experience: str, llm_config) -> list[str]:
+    """Claims in `letter` about the applicant that the resume text doesn't
+    support, according to a second LLM pass. The mechanical checks catch
+    invented numbers; this catches invented responsibilities and practices
+    (live 2026-10-07: "monitoring hooks for model drift", "mentored junior
+    engineers", none of it in the resume). Fails closed: an unreadable answer
+    counts as a rejection, so an unchecked letter is never sent."""
+    raw = invoke_llm(FACT_CHECK_PROMPT.format(experience=experience, letter=letter), llm_config)
+    match = re.search(r"\{.*\}", raw or "", re.S)
+    try:
+        items = json.loads(match.group(0))["unsupported"] if match else None
+        if not isinstance(items, list):
+            raise ValueError("no list")
+    except Exception:
+        logger.warning("Cover-letter fact check returned something unreadable: %.200s", raw)
+        return ["(the fact check couldn't be read, so the letter is unverified)"]
+    return [str(x).strip()[:160] for x in items if str(x).strip()]
+
+
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def without_claims(letter: str, claims: list[str]) -> str:
+    """`letter` minus every sentence that contains one of `claims` (the fact
+    check quotes them). Only ever REMOVES text, so it can't add a new claim.
+    A sentence matches when most of a claim's words are in it."""
+    claim_tokens = [t for t in (_tokens(c) for c in claims) if t]
+    kept_paragraphs = []
+    for paragraph in letter.split("\n"):
+        sentences = re.split(r"(?<=[.!?])\s+", paragraph.strip())
+        kept = [s for s in sentences
+                if s and not any(len(ct & _tokens(s)) >= 0.8 * len(ct) for ct in claim_tokens)]
+        kept_paragraphs.append(" ".join(kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_paragraphs)).strip()
+
+
+def _write_checked_cover_letter(prompt: str, llm_config, experience: str, attempts: int = 2) -> str:
+    """Generate, then: the mechanical checks (validate_cover_letter), then the
+    LLM fact check (unsupported_claims). Flagged claims are first cut out
+    (without_claims) — accepted only if the trimmed letter passes every check
+    again; otherwise one retry naming the problems. Raises GenerationRejected
+    when nothing passes: no cover letter beats an unchecked one."""
+    problems: list[str] = []
+    for attempt in range(1, attempts + 1):
+        p = prompt if attempt == 1 else prompt + _RETRY_SUFFIX.format(
+            problems="\n".join(f"- {x}" for x in problems))
+        text = invoke_llm(p, llm_config)
+        problems = validate_cover_letter(text, prompt, experience)
+        if not problems:
+            claims = unsupported_claims(text, experience, llm_config)
+            if not claims:
+                return text
+            trimmed = without_claims(text, claims)
+            if (trimmed != text.strip() and not validate_cover_letter(trimmed, prompt, experience)
+                    and not unsupported_claims(trimmed, experience, llm_config)):
+                logger.info("Cover letter kept without %d unsupported claim(s)", len(claims))
+                return trimmed
+            problems = ["makes claims the experience files don't support: "
+                        + "; ".join(f'"{c}"' for c in claims)
+                        + " — remove them. Say less rather than add anything not in the experience files."]
+        logger.warning("Cover letter attempt %d/%d rejected: %s", attempt, attempts, "; ".join(problems))
+    raise GenerationRejected(f"Cover letter rejected after {attempts} attempts: {'; '.join(problems)}")
+
+
 _RETRY_SUFFIX = """
 
 ---
@@ -500,45 +467,23 @@ YOUR PREVIOUS ATTEMPT WAS REJECTED for these reasons:
 Produce a corrected version. Use ONLY facts and numbers that appear above."""
 
 
-def _generate_validated(
-    prompt: str, llm_config, validate, label: str, experience: str, attempts: int = 2,
-) -> str:
-    """invoke_llm + validate, retrying once with the specific rejection reasons.
-    Raises GenerationRejected if every attempt fails validation. `prompt` is the
-    grounding source for numbers; `experience` alone for years-of-experience
-    claims (see unsupported_years_claims)."""
-    problems: list[str] = []
-    for attempt in range(1, attempts + 1):
-        p = prompt if attempt == 1 else prompt + _RETRY_SUFFIX.format(
-            problems="\n".join(f"- {x}" for x in problems)
-        )
-        text = invoke_llm(p, llm_config)
-        problems = validate(text, prompt, experience)
-        if not problems:
-            return text
-        logger.warning("%s attempt %d/%d rejected: %s", label, attempt, attempts, "; ".join(problems))
-    raise GenerationRejected(f"{label} rejected after {attempts} attempts: {'; '.join(problems)}")
-
-
-def generate_documents(
+def generate_cover_letter(
     job,
     profile,
     experience_dir: Path,
-    output_dir_resumes: Path,
-    output_dir_cover_letters: Path,
+    output_dir: Path,
     llm_config=None,
-    skip_cover_letter: bool = False,
-) -> tuple[Path, Path | None, dict]:
-    """Generate a tailored resume (and cover letter) for one job.
+) -> Path:
+    """Write a cover letter for one job from its description, grounded in the
+    experience files (the owner's resume text). The resume itself is never
+    generated here: the owner's real PDF is sent as-is.
 
-    Raises GenerationRejected if there is no real experience data to ground on,
-    or if the resume fails validation twice — callers fall back to the owner's
-    base resume rather than sending anything unvalidated. A rejected cover
-    letter is dropped (cl_path=None) rather than failing the whole job: no
-    cover letter is better than a fabricated one.
+    Returns the path of the saved cover letter. Raises GenerationRejected if
+    there is no real experience data to ground on, or if the letter fails
+    validation twice — callers then send no cover letter (or the configured
+    template) rather than anything unvalidated: no cover letter is better
+    than a fabricated one.
     """
-    from autoapply.resume_renderer import render_resume_to_pdf
-
     experience_content = read_all_experience_files(experience_dir)
     if len(experience_content.strip()) < MIN_EXPERIENCE_CHARS:
         raise GenerationRejected(
@@ -551,107 +496,14 @@ def generate_documents(
     date_str = datetime.now().strftime("%Y-%m-%d")
     base_name = f"{job.id}_{safe_company}_{date_str}"
 
-    output_dir_resumes.mkdir(parents=True, exist_ok=True)
-    output_dir_cover_letters.mkdir(parents=True, exist_ok=True)
-
-    llm_provider = getattr(llm_config, "provider", None) if llm_config else None
-    llm_model = getattr(llm_config, "model", None) if llm_config else None
-
-    resume_md_text = _generate_validated(RESUME_PROMPT.format(
+    cover_letter_text = _write_checked_cover_letter(COVER_LETTER_PROMPT.format(
         experience_files_content=experience_content,
         job_description=job.raw.description,
         full_name=profile.full_name,
-        email=profile.email,
-        phone=profile.phone_full,
-        location=profile.location,
-        linkedin_url=profile.linkedin_url or "N/A",
-        portfolio_url=profile.portfolio_url or "N/A",
-    ), llm_config, validate_resume, "Resume", experience_content)
+        bio=profile.bio,
+    ), llm_config, experience_content)
 
-    resume_md_path = output_dir_resumes / f"{base_name}.md"
-    resume_pdf_path = output_dir_resumes / f"{base_name}.pdf"
-    resume_md_path.write_text(resume_md_text, encoding="utf-8")
-    render_resume_to_pdf(resume_md_text, resume_pdf_path)
-
-    cl_path = None
-    if not skip_cover_letter:
-        try:
-            cover_letter_text = _generate_validated(COVER_LETTER_PROMPT.format(
-                experience_files_content=experience_content,
-                job_description=job.raw.description,
-                full_name=profile.full_name,
-                bio=profile.bio,
-            ), llm_config, validate_cover_letter, "Cover letter", experience_content)
-        except GenerationRejected as e:
-            logger.warning("Dropping cover letter for %s: %s", job.raw.company, e)
-        else:
-            cl_path = output_dir_cover_letters / f"{base_name}.txt"
-            cl_path.write_text(cover_letter_text, encoding="utf-8")
-
-    version_meta = {
-        "resume_md_path": str(resume_md_path),
-        "resume_pdf_path": str(resume_pdf_path),
-        "llm_provider": llm_provider,
-        "llm_model": llm_model,
-    }
-
-    return resume_pdf_path, cl_path, version_meta
-
-
-def _format_kb_data_for_prompt(context: dict) -> str:
-    """Format structured KB context into a text block for the LLM prompt."""
-    lines: list[str] = []
-
-    for entry in context.get("education", []):
-        inst = entry.get("institution", "")
-        loc = entry.get("location", "")
-        degree = entry.get("degree", "")
-        dates = entry.get("dates", "")
-        lines.append(f"EDUCATION: {inst} | {loc} | {degree} | {dates}")
-
-    for group in context.get("skills", []):
-        cat = group.get("category", "")
-        entries = group.get("entries", "")
-        lines.append(f"SKILLS ({cat}): {entries}")
-
-    for comp in context.get("experience", []):
-        company = comp.get("company", "")
-        loc = comp.get("location", "")
-        for role in comp.get("roles", []):
-            title = role.get("title", "")
-            dates = role.get("dates", "")
-            lines.append(f"EXPERIENCE: {company} | {loc} | {title} | {dates}")
-            for bullet in role.get("bullets", []):
-                lines.append(f"  - {bullet}")
-
-    for proj in context.get("projects", []):
-        name = proj.get("name", "")
-        lines.append(f"PROJECT: {name}")
-        for bullet in proj.get("bullets", []):
-            lines.append(f"  - {bullet}")
-
-    for entry in context.get("certifications", []):
-        lines.append(f"CERTIFICATION: {entry.get('text', '')}")
-
-    return "\n".join(lines)
-
-
-def generate_resume_from_kb(context: dict, jd_text: str, llm_config) -> str:
-    """Generate a resume markdown from structured KB data via LLM."""
-    kb_data = _format_kb_data_for_prompt(context)
-    summary = context.get("summary", "")
-    linkedin = context.get("linkedin_url", "")
-    linkedin_line = f" | {linkedin}" if linkedin else ""
-
-    prompt = KB_RESUME_PROMPT.format(
-        full_name=context.get("name", ""),
-        email=context.get("email", ""),
-        phone=context.get("phone", ""),
-        location=context.get("location", ""),
-        linkedin_line=linkedin_line,
-        summary_text=summary if summary else "Write a 2-3 sentence summary tailored to the job, based ONLY on the provided data.",
-        job_description=jd_text,
-        kb_data=kb_data,
-    )
-
-    return invoke_llm(prompt, llm_config)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    cl_path = output_dir / f"{base_name}.txt"
+    cl_path.write_text(cover_letter_text, encoding="utf-8")
+    return cl_path

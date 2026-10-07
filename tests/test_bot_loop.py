@@ -259,47 +259,78 @@ async def test_call_async_returns_normally_when_fast():
 # and a visible review wait (the silent wait was misdiagnosed as a hang).
 # ---------------------------------------------------------------------------
 
-def _gen_config(fallback_resume_path=None):
+def _gen_config(fallback_resume_path=None, cover_letter_enabled=True, cover_letter_template=""):
     return SimpleNamespace(
-        bot=SimpleNamespace(cover_letter_enabled=True, cover_letter_template=""),
+        bot=SimpleNamespace(cover_letter_enabled=cover_letter_enabled,
+                            cover_letter_template=cover_letter_template),
         profile=SimpleNamespace(fallback_resume_path=fallback_resume_path),
         llm=None,
     )
 
 
-def test_generate_docs_falls_back_to_base_resume_on_rejection(tmp_path, monkeypatch):
+def test_prepare_docs_sends_the_owners_resume_as_is_with_a_written_cover_letter(tmp_path, monkeypatch):
+    """2026-10-06: the resume is never rewritten. The owner's PDF goes out
+    unchanged; only the cover letter is written per job."""
+    base = tmp_path / "base_resume.pdf"
+    base.write_bytes(b"%PDF-real")
+    calls = []
+
+    def fake_cover_letter(**kwargs):
+        calls.append(kwargs)
+        path = kwargs["output_dir"] / "1_acme.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Dear team, about the role you describe...")
+        return path
+
+    monkeypatch.setattr(loop_mod.ai_engine, "generate_cover_letter", fake_cover_letter)
+
+    resume_path, cl_path, cover = loop_mod._prepare_docs(_scored_job(), _gen_config(str(base)), tmp_path)
+
+    assert resume_path == base and base.read_bytes() == b"%PDF-real"
+    assert cl_path is not None and cover == "Dear team, about the role you describe..."
+    assert len(calls) == 1 and calls[0]["output_dir"] == tmp_path / "cover_letters"
+    assert not hasattr(loop_mod.ai_engine, "generate_documents")  # no resume generation left
+
+
+def test_prepare_docs_uses_the_template_when_the_cover_letter_is_rejected(tmp_path, monkeypatch):
     from autoapply.ai_engine import GenerationRejected
 
     def reject(**kwargs):
-        raise GenerationRejected("Resume rejected after 2 attempts")
+        raise GenerationRejected("Cover letter rejected after 2 attempts")
 
-    monkeypatch.setattr(loop_mod.ai_engine, "generate_documents", reject)
+    monkeypatch.setattr(loop_mod.ai_engine, "generate_cover_letter", reject)
     base = tmp_path / "base_resume.pdf"
     base.write_bytes(b"%PDF-real")
 
-    resume_path, cl_path, cover, meta, used_base = loop_mod._generate_docs(
-        _scored_job(), _gen_config(str(base)), tmp_path,
+    resume_path, cl_path, cover = loop_mod._prepare_docs(
+        _scored_job(), _gen_config(str(base), cover_letter_template="Dear hiring team,"), tmp_path,
     )
-    assert resume_path == base
-    assert used_base is True
-    assert cl_path is None and cover == ""
+    assert resume_path == base  # a bad cover letter never costs the application its resume
+    assert cl_path is None and cover == "Dear hiring team,"
 
 
-def test_generate_docs_returns_no_resume_without_a_fallback(tmp_path, monkeypatch):
-    from autoapply.ai_engine import GenerationRejected
-
-    def reject(**kwargs):
-        raise GenerationRejected("No usable experience data")
-
-    monkeypatch.setattr(loop_mod.ai_engine, "generate_documents", reject)
-    resume_path, _, _, _, used_base = loop_mod._generate_docs(
-        _scored_job(), _gen_config(None), tmp_path,
-    )
+def test_prepare_docs_returns_no_resume_without_the_owners_pdf(tmp_path, monkeypatch):
+    monkeypatch.setattr(loop_mod.ai_engine, "generate_cover_letter",
+                        lambda **kwargs: (_ for _ in ()).throw(AssertionError("should still be called")))
+    resume_path, _, _ = loop_mod._prepare_docs(_scored_job(), _gen_config(None, cover_letter_enabled=False),
+                                               tmp_path)
     assert resume_path is None  # caller must skip the job, not apply without one
-    assert used_base is False
 
 
-async def test_review_prompt_escapes_html_links_job_and_attaches_resume(tmp_path, monkeypatch):
+def test_prepare_docs_skips_the_llm_when_cover_letters_are_off(tmp_path, monkeypatch):
+    called = []
+    monkeypatch.setattr(loop_mod.ai_engine, "generate_cover_letter", lambda **kw: called.append(kw))
+    base = tmp_path / "base_resume.pdf"
+    base.write_bytes(b"%PDF-real")
+
+    resume_path, cl_path, cover = loop_mod._prepare_docs(
+        _scored_job(), _gen_config(str(base), cover_letter_enabled=False), tmp_path,
+    )
+    assert resume_path == base and cl_path is None and cover == ""
+    assert called == []
+
+
+async def test_review_prompt_escapes_html_links_job_and_names_the_resume(tmp_path, monkeypatch):
     import autoapply.telegram as todo_telegram
     from autoapply.config import settings as todo_settings
 
@@ -317,8 +348,8 @@ async def test_review_prompt_escapes_html_links_job_and_attaches_resume(tmp_path
     monkeypatch.setattr(todo_telegram, "send_message", fake_send_message)
     monkeypatch.setattr(todo_telegram, "send_document", fake_send_document)
 
-    resume = tmp_path / "resume.pdf"
-    resume.write_bytes(b"%PDF-tailored")
+    resume = tmp_path / "Jane_Doe_Resume.pdf"
+    resume.write_bytes(b"%PDF-real")
     loop = asyncio.get_running_loop()
     call_async = loop_mod._call_async_factory(loop)
 
@@ -326,7 +357,7 @@ async def test_review_prompt_escapes_html_links_job_and_attaches_resume(tmp_path
         "job_title": "ML <Engineer>", "company": "R&D Co",
         "match_score": 75, "cover_letter": "I built <things> & shipped them.",
         "apply_url": "https://www.linkedin.com/jobs/view/1/",
-        "resume_path": str(resume), "used_base_resume": False,
+        "resume_path": str(resume),
         "review_token": "abc123",
     })
 
@@ -340,8 +371,9 @@ async def test_review_prompt_escapes_html_links_job_and_attaches_resume(tmp_path
         "aa_review:approve:abc123", "aa_review:skip:abc123", "aa_review:stop:abc123",
     ]
 
-    doc_chat, doc_bytes, filename, caption = sent["document"]
-    assert doc_bytes == b"%PDF-tailored" and filename == "resume.pdf"
-    assert caption == "Resume for ML <Engineer> at R&D Co"  # plain text, unescaped
+    # The resume is the owner's own PDF, the same for every job: named in the
+    # review, not attached to each one (2026-10-06).
+    assert "Resume: Jane_Doe_Resume.pdf" in text
+    assert "document" not in sent
 
 

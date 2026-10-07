@@ -117,6 +117,9 @@ class UserProfile(BaseModel):
     bio: str
     linkedin_url: str | None = None
     portfolio_url: str | None = None
+    # The resume PDF sent as-is with every application (set by
+    # scripts/seed_profile.py). The name predates the decision to never
+    # tailor the resume; kept so stored settings need no migration.
     fallback_resume_path: str | None = None
     screening_answers: dict = {}
 
@@ -224,8 +227,8 @@ class BotConfig(BaseModel):
     # Which appliers may actually submit. Others (Greenhouse/Lever/Ashby/
     # Workday) are routed to the manual list. 2026-10-01: LinkedIn + Indeed only.
     auto_apply_platforms: list[str] = ["linkedin", "indeed"]
-    # Trial runs: stop SEARCHING once this many jobs have been tailored and
-    # queued in one run (approvals are still applied). None = no cap.
+    # Trial runs: stop SEARCHING once this many jobs have been queued for
+    # review in one run (approvals are still applied). None = no cap.
     max_reviews_per_run: int | None = None
 
 

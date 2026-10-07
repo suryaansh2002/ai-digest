@@ -101,50 +101,6 @@ async def test_update_status_and_filtering():
     assert len(search_hit) == 1 and search_hit[0].company == "C2"
 
 
-# ---------------------------------------------------------------------------
-# Resume versions
-# ---------------------------------------------------------------------------
-
-async def test_resume_versions_and_favorite():
-    app_id = await aa_db.save_application(
-        external_id="e1", platform="indeed", job_title="A", company="C1",
-        location=None, salary=None, apply_url="u", match_score=90,
-        resume_path=None, cover_letter_path=None, cover_letter_text=None,
-        status="applied", error_message=None,
-    )
-    rv_id = await aa_db.save_resume_version(
-        application_id=app_id, job_title="A", company="C1",
-        resume_md_path="r.md", resume_pdf_path="r.pdf", match_score=90,
-        llm_provider="groq", llm_model="llama",
-    )
-    versions, total = await aa_db.get_resume_versions()
-    assert total == 1
-    assert versions[0]["application_status"] == "applied"
-    assert versions[0]["resume_pdf_exists"] is False  # nothing uploaded to GridFS
-
-    assert await aa_db.toggle_favorite(rv_id) is True
-    assert await aa_db.toggle_favorite(rv_id) is False
-
-
-async def test_resume_metrics_by_provider():
-    app_id = await aa_db.save_application(
-        external_id="e1", platform="indeed", job_title="A", company="C1",
-        location=None, salary=None, apply_url="u", match_score=90,
-        resume_path=None, cover_letter_path=None, cover_letter_text=None,
-        status="interview", error_message=None,
-    )
-    await aa_db.save_resume_version(
-        application_id=app_id, job_title="A", company="C1",
-        resume_md_path="r.md", resume_pdf_path="r.pdf", match_score=90,
-        llm_provider="groq", llm_model="llama",
-    )
-    metrics = await aa_db.get_resume_metrics()
-    assert metrics["total_versions"] == 1
-    assert metrics["tailored_interview_rate"] == 100.0
-    assert metrics["by_provider"] == [
-        {"provider": "groq", "count": 1, "interview_rate": 100.0}
-    ]
-
 
 # ---------------------------------------------------------------------------
 # Knowledge base + usage log / effectiveness
