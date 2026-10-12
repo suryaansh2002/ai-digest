@@ -16,7 +16,9 @@ command", and button taps from others are ignored.
 | `/autoapply pause` / `resume` | Hold applying without stopping the loop. |
 | `/autoapply pending` | Re-sends every waiting review with **working** Approve/Skip buttons (if an original message was lost). |
 | `/autoapply approve 12` / `skip 12` | Decide a review by its number (`#12`). |
-| `/autoapply manual` | Jobs to apply to by hand (company sites, unsupported ATSs), with links and the reason. |
+| `/autoapply manual` | Jobs to apply to by hand (company sites, unsupported ATSs), with links, score, location and the reason. |
+| `/autoapply done 12` | You applied to `#12` from the manual list by hand. It leaves the list and counts as active, so a similar role at that company is flagged as a duplicate. It doesn't use up the daily limit (not a bot submission). |
+| `/autoapply letter 12` | Writes a cover letter for `#12` from the manual list, from its stored job description, grounded and checked like every other letter (about a minute). Jobs recorded before descriptions were kept can't get one. |
 | `/autoapply retry 12` | Re-queue an application that ended `login_required`, `error` or `needs_answers`. **Never** an `unconfirmed` one, which may already have been sent. |
 | `/autoapply answers` | Your saved screening answers. |
 | `/autoapply answer sponsorship=No` | Save a keyword answer, used for any question containing the keyword. `answer sponsorship=` removes it. Usually unnecessary: just answer the prompts. |
@@ -31,6 +33,7 @@ command", and button taps from others are ignored.
 | `titles` | `set titles AI Engineer, ML Engineer` | Comma-separated. |
 | `locations` | `set locations Singapore, Remote` | "Remote" = LinkedIn's remote filter on your real location. |
 | `posted` | `set posted week` | LinkedIn only: jobs posted in the last `day` (24 hours), `week` or `month`, or `any` (no filter, the default). Also accepts `24h`, `7d`, `30d`, `off`. |
+| `easy_apply_only` | `set easy_apply_only off` | LinkedIn only: `on` (default) searches Easy Apply postings only; `off` also returns company-site hand-offs, which can only go to the manual list. |
 | `platforms` | `set platforms linkedin` | `linkedin` and/or `indeed`. |
 | `per_day` | `set per_day 5` | 1–50. Takes effect **within a minute**, even mid-run. |
 | `min_score` | `set min_score 60` | 0–100. |
@@ -39,8 +42,9 @@ command", and button taps from others are ignored.
 | `schedule` | `set schedule 09:00-21:00` / `set schedule off` | Active hours in your timezone; overnight windows work. |
 | `blacklist` | `set blacklist add Acme` / `set blacklist remove Acme` | Whole-word company match. |
 
-Apart from `per_day`, a change applies from the next `start`. Re-running
-`scripts/seed_profile.py` resets all of them to `profile.yaml`.
+Apart from `per_day`, a change applies from the next `start` (the reply says
+which). Re-running `scripts/seed_profile.py` resets all of them to
+`profile.yaml`.
 
 ## Messages you'll get
 

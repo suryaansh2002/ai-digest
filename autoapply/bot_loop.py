@@ -1,13 +1,13 @@
-"""The persistent bot loop — search, filter, generate documents, apply, repeat.
-Adapted from the forked AutoApply's bot/bot.py.
+"""The persistent bot loop — search, route, write the cover letter, queue for
+review, apply approvals, repeat. Adapted from the forked AutoApply's
+bot/bot.py (see docs/architecture.md, "A run, step by step").
 
-Deliberate differences from the original (see docs/decisions.md's "Planned: AutoApply
-merge" status section for the full history):
+How it differs from the original:
   - No SocketIO — events are (a) logged, (b) written to Mongo as feed_events
     (autoapply.db.save_feed_event), and (c) for the events that need a human
-    decision or are worth flagging, sent as a Telegram message through this
-    service's existing bot (app/bot/telegram.py), some with inline
-    Approve/Skip/Stop buttons wired to autoapply.state.bot_state.
+    decision or are worth flagging, sent as a Telegram message
+    (autoapply.telegram), some with inline Approve/Skip/Stop buttons that the
+    bridge (autoapply.telegram_bridge) turns into Mongo review decisions.
   - No resume tailoring and no KB-assembly reuse path: the owner's real
     resume PDF is sent as-is, and only the cover letter is written per job
     (autoapply.ai_engine.generate_cover_letter, from the job description).
@@ -16,21 +16,24 @@ merge" status section for the full history):
     apply/workday.py). SmartRecruiters has no applier: its apply form sits
     behind DataDome, which served a slider CAPTCHA even to real Chrome after
     three test loads — those jobs are recorded as manual.
-  - Concurrency: this whole function runs on ONE worker thread for the
-    process's lifetime (started via `asyncio.to_thread` from app/main.py's
-    lifespan), and reaches back into Mongo through `call_async` — the same
-    run_coroutine_threadsafe bridge validated in
-    scripts/search_preview.py. Do not replace this with
-    `asyncio.run()` calls scattered through the loop — that breaks the
-    second Mongo call (motor's client binds to the loop it was created on).
+  - Concurrency: `run_bot` runs on ONE worker thread for the run's lifetime
+    (`start_loop` → `asyncio.to_thread`, driven by autoapply.control's runner
+    on the owner's Mac), and reaches back into Mongo through `call_async`, a
+    run_coroutine_threadsafe bridge onto the runner's event loop. Do not
+    replace this with `asyncio.run()` calls scattered through the loop — that
+    breaks the second Mongo call (motor's client binds to the loop it was
+    created on).
   - Pause: /autoapply pause|resume (Telegram) writes a Mongo flag
     (autoapply.db.is_paused/set_paused), not in-process state — this loop
-    polls that flag once per outer cycle and mirrors it onto `BotState`,
-    which is what actually blocks the thread (`_wait_while_paused`).
-  - No day/hour scheduler yet (core/scheduler.py's BotScheduler isn't
-    ported) — the loop runs continuously once started; `applied_today` does
-    NOT auto-reset at midnight. Acceptable for now, worth building before
-    trusting `max_applications_per_day` over multi-day runs.
+    polls that flag and mirrors it onto `BotState`, which is what actually
+    blocks the thread (`_wait_while_paused`).
+  - The daily limit and active hours are on the owner's local day
+    (autoapply.schedule): `_roll_day` rebuilds `applied_today` from Mongo at
+    midnight and on start, and `_process_queue` re-reads the count before
+    every application, failing closed when Mongo can't be asked.
+  - Nothing transient ends the loop: a failed cycle (Mongo blip, Telegram
+    timeout, crashed browser) backs off and retries, including the startup
+    steps (recovering interrupted applications, launching the browser).
 """
 from __future__ import annotations
 
@@ -194,18 +197,6 @@ def _notify_telegram(call_async, event_type: str, kwargs: dict) -> None:
                 {"text": "⏭ Skip", "callback_data": "aa_login:skip"},
             ]]}
             call_async(todo_telegram.send_message(owner_chat_id, text, reply_markup=kb, parse_mode="HTML"))
-        elif event_type == "NEEDS_ANSWERS":
-            app_id = kwargs.get("application_id")
-            questions = "\n".join(f"• {esc(q)}" for q in kwargs.get("questions") or [])
-            text = (
-                f"<b>Answers needed</b> (#{app_id}) — {job_title} @ {company}\n"
-                f"Nothing was submitted. The form asks:\n{questions}\n\n"
-                f"Answer each with <code>/autoapply answer keyword=answer</code> "
-                f"(e.g. <code>/autoapply answer sponsorship=No</code>), then "
-                f"<code>/autoapply retry {app_id}</code>. Saved answers are reused for "
-                f"every later application whose question contains the keyword."
-            )
-            call_async(todo_telegram.send_message(owner_chat_id, text, parse_mode="HTML"))
         elif event_type in ("APPLIED", "ERROR", "CAPTCHA", "NOTICE", "UNCONFIRMED"):
             job_part = f"{job_title} @ {company}: " if job_title else ""
             caption = f"<b>AutoApply</b> [{event_type}] {job_part}{message}"
@@ -321,6 +312,13 @@ def _base_resume(config, profile_dir: Path) -> Path | None:
     return None
 
 
+class CoverLetterUnavailable(RuntimeError):
+    """The cover letter couldn't be written for a reason that has nothing to
+    do with the job: the LLM provider answered 429/5xx, the network was down,
+    the key was rejected. The job must be left for a later cycle, not queued
+    for review with an empty letter (live 2026-10-12: a Groq 429 did that)."""
+
+
 def _prepare_docs(scored: ScoredJob, config, profile_dir: Path):
     """The documents for one job: the owner's resume PDF as-is, plus a cover
     letter written from the job description (validated — see
@@ -328,9 +326,11 @@ def _prepare_docs(scored: ScoredJob, config, profile_dir: Path):
 
     Returns (resume_path, cl_path, cover_letter_text). resume_path is None
     only when there is no resume PDF at all; the caller must skip the job
-    then, not apply without one. If the cover letter fails validation, the
-    configured template (possibly empty) is used — never an unvalidated
-    generation.
+    then, not apply without one. If the cover letter fails validation
+    (GenerationRejected), the configured template (possibly empty) is used —
+    never an unvalidated generation. Any other failure (a transport error,
+    not a verdict on the letter) raises CoverLetterUnavailable so the job is
+    retried later instead of going out letterless.
     """
     resume_path = _base_resume(config, profile_dir)
     cl_path = None
@@ -348,10 +348,14 @@ def _prepare_docs(scored: ScoredJob, config, profile_dir: Path):
             llm_config=config.llm,
         )
         cover_letter_text = cl_path.read_text(encoding="utf-8")
-    except Exception as e:
-        logger.warning("Cover letter generation failed for %s: %s", scored.raw.company, e)
+    except ai_engine.GenerationRejected as e:
+        logger.warning("Cover letter rejected for %s: %s", scored.raw.company, e)
         cl_path = None
         cover_letter_text = config.bot.cover_letter_template or ""
+    except Exception as e:
+        logger.warning("Cover letter generation failed for %s (%s: %s) — leaving the job for a "
+                       "later cycle", scored.raw.company, type(e).__name__, e)
+        raise CoverLetterUnavailable(f"{type(e).__name__}: {e}") from e
 
     return resume_path, cl_path, cover_letter_text
 
@@ -583,7 +587,8 @@ def _record_manual(call_async, scored, url: str, reason: str, status: str = "man
     """Record a job the bot can't submit as manual_required (with the real
     application link), so it dedups next cycle and can be applied to by hand.
     No cover letter is written for these — no LLM spend for a submission
-    the bot won't make."""
+    the bot won't make. The description is kept so /autoapply letter <id>
+    can write one on demand."""
     try:
         call_async(aa_db.save_application(
             external_id=scored.raw.external_id,
@@ -599,6 +604,7 @@ def _record_manual(call_async, scored, url: str, reason: str, status: str = "man
             cover_letter_text=None,
             status=status,
             error_message=f"Apply manually: {reason}" if status == "manual_required" else reason,
+            extra={"description": scored.raw.description},
         ))
     except Exception as e:
         logger.warning("Failed to record manual job %s: %s", scored.raw.external_id, e)
@@ -700,6 +706,9 @@ IDLE_SLICE_SECONDS = 60        # idle sleep granularity (wakes early on notify_w
 QUEUE_FULL = "queue_full"
 RUN_CAP_REACHED = "run_cap_reached"
 QUEUED = "queued"
+# Neither recorded nor skipped for the run: the job comes back next cycle
+# (the LLM provider was unreachable — see CoverLetterUnavailable).
+RETRY_LATER = "retry_later"
 
 
 def _roll_day(config, call_async) -> None:
@@ -856,10 +865,14 @@ def _apply_queued(app, config, page, call_async, emit, headless: bool | None = N
                                     f"then /autoapply retry {app.id}")
 
     status = _status_for(result)
-    call_async(aa_db.finish_application(app.id, status, result.error_message))
+    if status in aa_db.SUBMITTED_STATUSES:
+        # Submit was clicked (applied, or unconfirmed): count it toward the
+        # day's limit BEFORE the write, so a Mongo failure here can't hand
+        # out an extra application.
+        state.increment_applied()
+    _finish_with_retry(call_async, app.id, status, result.error_message)
 
     if status == "applied":
-        state.increment_applied()
         emit("APPLIED", **job, message=f"Applied to {raw.title} at {raw.company} (#{app.id})")
         return
     state.increment_errors()
@@ -867,7 +880,6 @@ def _apply_queued(app, config, page, call_async, emit, headless: bool | None = N
     if status in ("unconfirmed", "error") or result.captcha_detected:
         shot = _capture_failure_screenshot(page, call_async, raw.platform, raw.external_id)
     if status == "unconfirmed":
-        state.increment_applied()  # Submit was clicked: count it toward the day's limit
         emit("UNCONFIRMED", **job, screenshot=shot,
              message=f"{result.error_message} (#{app.id}) — NOT retried automatically")
     elif status == "needs_answers":
@@ -884,6 +896,34 @@ def _apply_queued(app, config, page, call_async, emit, headless: bool | None = N
     else:
         emit("ERROR", **job, screenshot=shot,
              message=f"{result.error_message or 'Application failed'} (#{app.id})")
+
+
+# Recording an outcome after a real Submit must not depend on one Mongo
+# round trip (live 2026-10-12: "No primary available for writes" right after
+# a submission left the doc `applying`, lost the count and the notice).
+FINISH_ATTEMPTS = 3
+FINISH_RETRY_SECONDS = 3
+
+
+def _finish_with_retry(call_async, app_id: int, status: str, error_message: str | None) -> bool:
+    """finish_application with a short, bounded retry (it's idempotent).
+    Returns whether it was persisted; a final failure is logged loudly, and
+    the caller carries on (the count is already in memory, the notice still
+    goes out, and recover_interrupted marks the doc next cycle)."""
+    for attempt in range(1, FINISH_ATTEMPTS + 1):
+        try:
+            call_async(aa_db.finish_application(app_id, status, error_message))
+            return True
+        except Exception as e:
+            if attempt < FINISH_ATTEMPTS:
+                logger.warning("Couldn't record #%s as %s (attempt %d/%d: %s) — retrying in %ds",
+                               app_id, status, attempt, FINISH_ATTEMPTS, e, FINISH_RETRY_SECONDS)
+                _interruptible_sleep(FINISH_RETRY_SECONDS)
+            else:
+                logger.error("Couldn't record #%s as %s after %d attempts (%s) — the doc stays "
+                             "'applying' until the next cycle marks it unconfirmed; check it by hand",
+                             app_id, status, FINISH_ATTEMPTS, e)
+    return False
 
 
 REVERIFY_PER_CYCLE = 3
@@ -951,16 +991,19 @@ def _after_indeed_challenge(emit) -> None:
         f"python scripts/login.py indeed --verify, and tick the box yourself."))
 
 
-def _process_queue(config, page, call_async, emit, headless: bool | None = None) -> int:
+def _process_queue(config, page, call_async, emit, headless: bool | None = None,
+                   renew_lock=lambda: None) -> int:
     """Apply every approved application the day's limit and schedule allow,
     that `page` can apply (`headless`: its browser's mode, default the
     setting — Indeed ones wait for the Indeed window). Returns how many were
-    attempted."""
+    attempted. `renew_lock` keeps the loop lease alive: applying a queue can
+    outlast its 10-minute TTL."""
     if headless is None:
         headless = runs_headless(config)
     attempted = 0
     limit_logged = False
     while not state.stop_flag:
+        renew_lock()
         if call_async(aa_db.is_paused()):
             break
         _roll_day(config, call_async)
@@ -972,6 +1015,15 @@ def _process_queue(config, page, call_async, emit, headless: bool | None = None)
                 config.bot.max_applications_per_day = live_limit
         except Exception as e:
             logger.debug("Couldn't refresh the daily limit: %s", e)
+        # The count comes from Mongo before EVERY application (another
+        # process, an earlier run today), never only from memory; and if
+        # Mongo can't say, the limit is treated as reached (fail closed).
+        try:
+            state.sync_applied(call_async(aa_db.count_applied_since(day_start_utc(config.bot.timezone))))
+        except Exception as e:
+            logger.warning("Couldn't count today's applications (%s) — treating the daily limit as "
+                           "reached until Mongo answers", e)
+            break
         if state.applied_today >= config.bot.max_applications_per_day:
             waiting = call_async(aa_db.count_status("approved"))
             if waiting and not limit_logged:
@@ -987,22 +1039,27 @@ def _process_queue(config, page, call_async, emit, headless: bool | None = None)
             limit_logged = True
             break
         exclude = _unappliable_targets(config, headless)
+        if attempted:
+            # Sleep BEFORE claiming: a stop (or a kill) during the gap must
+            # leave the next application `approved`, not `applying` (live
+            # 2026-10-12: a restart mid-gap turned a never-attempted
+            # application into a non-retryable `unconfirmed`).
+            if not call_async(aa_db.count_appliable(exclude_targets=exclude or None)):
+                break
+            _interruptible_sleep(config.bot.delay_between_applications_seconds)
+            if state.stop_flag:
+                break
         app = call_async(aa_db.claim_next_approved(exclude_targets=exclude or None))
         if app is None:
             break
-        if attempted:
-            _interruptible_sleep(config.bot.delay_between_applications_seconds)
-            if state.stop_flag:
-                call_async(aa_db.finish_application(app.id, "approved", None))  # put it back
-                break
         attempted += 1
         try:
             _apply_queued(app, config, page, call_async, emit, headless=headless)
         except Exception as e:
             logger.exception("Applying #%s crashed", app.id)
             # It may have got as far as submitting — never silently re-queue.
-            call_async(aa_db.finish_application(
-                app.id, "unconfirmed", f"Crashed while applying ({e}) — check whether it was submitted"))
+            _finish_with_retry(call_async, app.id, "unconfirmed",
+                               f"Crashed while applying ({e}) — check whether it was submitted")
             emit("ERROR", job_title=app.job_title, company=app.company, platform=app.platform,
                  message=f"Crashed while applying (#{app.id}): {e}")
     return attempted
@@ -1074,7 +1131,13 @@ def _handle_found_job(raw_job, config, page, call_async, emit, profile_dir) -> s
 
     desc_path = _save_job_description(scored, profile_dir)
     emit("GENERATING", **job, message="Writing the cover letter...")
-    resume_path, cl_path, cover_letter_text = _prepare_docs(scored, config, profile_dir)
+    try:
+        resume_path, cl_path, cover_letter_text = _prepare_docs(scored, config, profile_dir)
+    except CoverLetterUnavailable as e:
+        # Not recorded and not skipped: the searcher finds it again next
+        # cycle, when the LLM provider is hopefully back.
+        emit("JOB_ERROR", **job, message=f"Cover letter unavailable ({e}) — left for a later cycle")
+        return RETRY_LATER
     if resume_path is None:
         emit("ERROR", **job, message="No resume PDF (run scripts/seed_profile.py) — "
                                      "skipped, nothing sent")
@@ -1132,7 +1195,7 @@ def _idle_until_next_cycle(config, browser, call_async, emit, renew_lock=lambda:
             continue
         page = _page_in_mode(browser, None, headless)
         try:
-            _process_queue(config, page, call_async, emit, headless=headless)
+            _process_queue(config, page, call_async, emit, headless=headless, renew_lock=renew_lock)
         finally:
             browser.close()
 
@@ -1175,16 +1238,16 @@ def _searched(searcher, config, page, is_seen, emit):
 
 
 def _run_cycle(config, searchers, browser, page, call_async, emit, profile_dir, is_seen,
-               skip_for_run):
+               skip_for_run, renew_lock=lambda: None):
     """One search cycle across every enabled platform, each in its browser
     mode (_headless_for: Indeed in a visible window). A failure on one job is
     logged and skipped — it doesn't abandon the platform's search. Returns
     the page left open."""
     page = _page_in_mode(browser, page, runs_headless(config))
-    _process_queue(config, page, call_async, emit, headless=browser.headless)
+    _process_queue(config, page, call_async, emit, headless=browser.headless, renew_lock=renew_lock)
     run_cap = config.bot.max_reviews_per_run
     if run_cap is not None and state.queued_this_run >= run_cap:
-        return _apply_waiting_indeed(config, browser, page, call_async, emit)
+        return _apply_waiting_indeed(config, browser, page, call_async, emit, renew_lock)
     for searcher in searchers:
         if state.stop_flag:
             return page
@@ -1211,7 +1274,8 @@ def _run_cycle(config, searchers, browser, page, call_async, emit, profile_dir, 
                 continue
             if outcome == SKIPPED_FOR_RUN:
                 skip_for_run.add(raw_job.external_id)
-            _process_queue(config, page, call_async, emit, headless=browser.headless)
+            _process_queue(config, page, call_async, emit, headless=browser.headless,
+                           renew_lock=renew_lock)
             if outcome == QUEUE_FULL:
                 emit("NOTICE_ONCE", message=(
                     f"{config.bot.max_pending_reviews} reviews are waiting in Telegram — not "
@@ -1221,11 +1285,11 @@ def _run_cycle(config, searchers, browser, page, call_async, emit, profile_dir, 
                 emit("NOTICE_ONCE", message=(
                     f"Run cap reached: {state.queued_this_run} job(s) queued this run — no "
                     "more searching. Approvals are still applied; /autoapply stop when done."))
-                return _apply_waiting_indeed(config, browser, page, call_async, emit)
-    return _apply_waiting_indeed(config, browser, page, call_async, emit)
+                return _apply_waiting_indeed(config, browser, page, call_async, emit, renew_lock)
+    return _apply_waiting_indeed(config, browser, page, call_async, emit, renew_lock)
 
 
-def _apply_waiting_indeed(config, browser, page, call_async, emit):
+def _apply_waiting_indeed(config, browser, page, call_async, emit, renew_lock=lambda: None):
     """Approved Indeed applications left over (approved while the cycle was
     headless, or no Indeed search ran): apply them in the Indeed window now
     rather than at the next cycle. Returns the page left open."""
@@ -1234,15 +1298,25 @@ def _apply_waiting_indeed(config, browser, page, call_async, emit):
     if not call_async(aa_db.count_approved_for("indeed")):
         return page
     page = _page_in_mode(browser, page, False)
-    _process_queue(config, page, call_async, emit, headless=False)
+    _process_queue(config, page, call_async, emit, headless=False, renew_lock=renew_lock)
     return page
+
+
+def _recover_interrupted(call_async, emit) -> None:
+    """Any application left `applying` (a kill mid-apply, or a Mongo write
+    that failed right after a Submit) becomes `unconfirmed`. Run at the
+    start of every cycle, not only on loop start, so a lost write is caught
+    within the run."""
+    interrupted = call_async(aa_db.recover_interrupted())
+    if interrupted:
+        emit("NOTICE", message=f"{interrupted} application(s) were interrupted mid-apply and are "
+                               "marked 'unconfirmed' — check them by hand.")
 
 
 def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR / "profile",
             overrides: dict | None = None) -> None:
-    """Main bot loop — runs on a worker thread for the process's lifetime.
-    Call via `asyncio.to_thread(run_bot, asyncio.get_running_loop())` from
-    the FastAPI lifespan (see app/main.py).
+    """Main bot loop — one run, on a worker thread (`start_loop`, driven by
+    autoapply.control's runner on the owner's Mac).
 
     Never blocks on a review (2026-09-28): each job is queued in
     Mongo as pending_review and the loop moves on; approved ones are applied
@@ -1250,7 +1324,10 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
 
     Never dies on a transient error (2026-10-02): a failed cycle (Mongo
     blip, Telegram timeout, crashed browser) backs off and retries; only
-    Stop ends the loop. `overrides` (from /autoapply start N) change this
+    Stop ends the loop. Since 2026-10-12 that covers the startup steps too
+    (recovering interrupted applications, the first browser launch): a DNS
+    blip in the first seconds used to end the run, and the runner then
+    marked it stopped. `overrides` (from /autoapply start N) change this
     run's settings without saving them."""
     call_async = _call_async_factory(loop)
     notified_once: set[str] = set()
@@ -1327,14 +1404,10 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
             logger.warning("Couldn't renew the loop lock: %s", e)
 
     browser = None
+    page = None
     state.start()
     state.reset_daily()
     try:
-        interrupted = call_async(aa_db.recover_interrupted())
-        if interrupted:
-            emit("NOTICE", message=f"{interrupted} application(s) were interrupted mid-apply "
-                                   "last run and are marked 'unconfirmed' — check them by hand.")
-
         # A fresh cloud disk has none of the owner's files or browser session:
         # restore them from Mongo (uploaded by the seed / login scripts).
         try:
@@ -1349,9 +1422,10 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
             logger.warning("Couldn't load the saved browser session: %s", e)
             seed_cookies = []
 
+        # Nothing here touches Mongo or launches the browser: both happen
+        # inside the retrying loop below.
         browser = BrowserManager(config, profile_dir=profile_dir / "browser_profile",
                                  seed_cookies=seed_cookies)
-        page = browser.get_page()
 
         platforms = _searchable_platforms(config)
         enabled_searchers = [SEARCHERS[p]() for p in platforms]
@@ -1377,13 +1451,14 @@ def run_bot(loop: asyncio.AbstractEventLoop, profile_dir: Path = LOCAL_DATA_DIR 
                     _wait_until_active(config, call_async)
                     continue
                 renew_lock()
+                _recover_interrupted(call_async, emit)
                 page = _page_in_mode(browser, page, runs_headless(config))
                 call_async(aa_db.write_heartbeat(status="running", applications_today=state.applied_today))
                 if "linkedin" in config.bot.auto_apply_platforms:
                     if _check_linkedin_session(page, emit):
                         _reverify_unconfirmed(page, call_async, emit)
                 page = _run_cycle(config, enabled_searchers, browser, page, call_async, emit,
-                                  profile_dir, is_seen, skip_for_run)
+                                  profile_dir, is_seen, skip_for_run, renew_lock)
                 if state.stop_flag:
                     break
                 logger.info("Search cycle complete. Next in %ds (approvals are applied meanwhile).",

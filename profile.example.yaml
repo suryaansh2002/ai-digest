@@ -32,6 +32,7 @@ search:
   locations: [Singapore, Remote]     # "Remote" = LinkedIn's remote filter on your location
   remote_only: false
   posted_within: any                 # LinkedIn "Date posted": day | week | month | any
+  easy_apply_only: true              # LinkedIn: only Easy Apply postings (the rest can only go to /autoapply manual)
   salary_min: null
   keywords_exclude: []
 

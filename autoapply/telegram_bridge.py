@@ -30,11 +30,14 @@ logger = logging.getLogger(__name__)
 
 
 USAGE = ("Usage: /autoapply [status|start [N] [linkedin|indeed]|stop|pause|resume|pending|"
-         "approve &lt;id&gt;|skip &lt;id&gt;|manual|retry &lt;id&gt;|answer k=v|answers|config|set]\n"
+         "approve &lt;id&gt;|skip &lt;id&gt;|manual|done &lt;id&gt;|letter &lt;id&gt;|retry &lt;id&gt;|"
+         "answer k=v|answers|config|set]\n"
          "• start 5 — queue at most 5 jobs this run (start 5 linkedin: LinkedIn only)\n"
          "• config — current settings · set — change one (send /autoapply set for the list)\n"
          "• pending — reviews waiting for you\n"
-         "• manual — jobs to apply to by hand (with links)\n"
+         "• manual — jobs to apply to by hand (with links, score and location)\n"
+         "• done &lt;id&gt; — you applied to a manual-list job by hand\n"
+         "• letter &lt;id&gt; — write a cover letter for a manual-list job\n"
          "• retry &lt;id&gt; — re-queue a login_required/error/needs_answers application\n"
          "• answer &lt;keyword&gt;=&lt;answer&gt; — a screening answer, used whenever a "
          "question contains the keyword (answer &lt;keyword&gt;= removes it)\n"
@@ -92,6 +95,14 @@ def _job_line(app) -> str:
     return f"#{app.id} {esc(app.job_title)} @ {esc(app.company)}"
 
 
+def _app_id(arg: str) -> int | None:
+    """"12" or "#12" -> 12; anything else -> None."""
+    try:
+        return int(arg.strip().lstrip("#"))
+    except ValueError:
+        return None
+
+
 async def _send_pending(chat_id: int) -> None:
     """List waiting reviews — each RE-SENT with its Approve/Skip buttons, so
     a review whose original prompt never arrived can still be answered."""
@@ -141,12 +152,98 @@ async def _send_manual(chat_id: int) -> None:
     if not apps:
         await telegram.send_message(chat_id, "Nothing waiting for a manual application.")
         return
-    lines = [f"<b>Apply by hand</b> — newest {len(apps)}:"]
+    lines = [f"<b>Apply by hand</b> — newest {len(apps)} "
+             "(done &lt;id&gt; once applied · letter &lt;id&gt; for a cover letter):"]
     for a in apps:
         reason = (a.error_message or "").removeprefix("Apply manually: ")
-        lines.append(f'• <a href="{esc(a.apply_url)}">{esc(a.job_title)} @ {esc(a.company)}</a>'
+        lines.append(f'• #{a.id} <a href="{esc(a.apply_url)}">{esc(a.job_title)} @ {esc(a.company)}</a>'
+                     f" · score {a.match_score} · {esc(a.location or 'location ?')}"
                      f"\n  <i>{esc(reason)[:90]}</i>")
     await telegram.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
+
+
+async def _done(chat_id: int, arg: str) -> None:
+    """/autoapply done <id>: the owner applied by hand to a manual-list job."""
+    from autoapply import db as aa_db
+    app_id = _app_id(arg)
+    if app_id is None:
+        await telegram.send_message(chat_id, "Usage: /autoapply done &lt;id&gt;", parse_mode="HTML")
+        return
+    app = await aa_db.mark_applied_manually(app_id)
+    if app is None:
+        await telegram.send_message(
+            chat_id, f"#{app_id} isn't on the manual list (only manual_required applications can be "
+                     "marked done).")
+        return
+    await telegram.send_message(
+        chat_id, f"✅ Marked {_job_line(app)} as applied by hand — similar roles there are flagged "
+                 "as duplicates from now on.", parse_mode="HTML")
+
+
+LETTER_CHUNK = 3500  # Telegram's message limit is 4096 characters
+
+
+async def _letter(chat_id: int, arg: str) -> None:
+    """/autoapply letter <id>: write a cover letter on demand for a manual-
+    list job, from its stored description and grounded in the resume like
+    every other letter (ai_engine.generate_cover_letter)."""
+    import asyncio
+    from autoapply import ai_engine, db as aa_db, session_store
+    from autoapply.bot_loop import LOCAL_DATA_DIR
+    from autoapply.filter import ScoredJob
+    from autoapply.search.base import RawJob
+    esc = telegram.html_escape
+    app_id = _app_id(arg)
+    if app_id is None:
+        await telegram.send_message(chat_id, "Usage: /autoapply letter &lt;id&gt;", parse_mode="HTML")
+        return
+    app = await aa_db.get_application(app_id)
+    if app is None or app.status not in ("manual_required", "applied_manually"):
+        await telegram.send_message(chat_id, f"#{app_id} isn't on the manual list (/autoapply manual).")
+        return
+    if not (app.description or "").strip():
+        await telegram.send_message(
+            chat_id, f"#{app_id} has no stored job description (it was recorded before descriptions "
+                     "were kept), so a letter can't be written for it.")
+        return
+    cfg = await aa_db.load_config()
+    if cfg is None:
+        await telegram.send_message(chat_id, "No AutoApply config yet — run the seed script.")
+        return
+    profile_dir = LOCAL_DATA_DIR / "profile"
+    try:  # the resume text, on a host that never ran the seed
+        await session_store.restore_profile_files(profile_dir)
+    except Exception as e:
+        logger.warning("Couldn't restore profile files for the letter: %s", e)
+    await telegram.send_message(chat_id, f"✍️ Writing a cover letter for {_job_line(app)} — about a minute.",
+                                parse_mode="HTML")
+    raw = RawJob(title=app.job_title, company=app.company, location=app.location or "",
+                 salary=app.salary, description=app.description, apply_url=app.apply_url,
+                 platform=app.platform, external_id=app.external_id, posted_at=None)
+    scored = ScoredJob(id=str(app.id), raw=raw, score=app.match_score, pass_filter=True, skip_reason=None)
+    try:
+        # Synchronous `requests` calls (two LLM round trips): off the event
+        # loop, the way bot_loop runs its own work on a worker thread.
+        path = await asyncio.to_thread(
+            ai_engine.generate_cover_letter, job=scored, profile=cfg.profile,
+            experience_dir=profile_dir / "experiences", output_dir=profile_dir / "cover_letters",
+            llm_config=cfg.llm)
+    except ai_engine.GenerationRejected as e:
+        await telegram.send_message(chat_id, f"⚠️ No letter for #{app.id}: {esc(str(e))}", parse_mode="HTML")
+        return
+    except Exception as e:
+        await telegram.send_message(
+            chat_id, f"⚠️ Couldn't write the letter for #{app.id} ({esc(type(e).__name__)}: {esc(str(e))}). "
+                     "Try again in a few minutes.", parse_mode="HTML")
+        return
+    text = path.read_text(encoding="utf-8")
+    await aa_db.set_cover_letter(app.id, text, str(path))
+    body = esc(text)
+    header = (f"<b>Cover letter</b> for {_job_line(app)}\n"
+              f'<a href="{esc(app.apply_url)}">Open job posting</a>\n\n')
+    await telegram.send_message(chat_id, header + body[:LETTER_CHUNK], parse_mode="HTML")
+    for start in range(LETTER_CHUNK, len(body), LETTER_CHUNK):
+        await telegram.send_message(chat_id, body[start:start + LETTER_CHUNK], parse_mode="HTML")
 
 
 async def _retry(chat_id: int, arg: str) -> None:
@@ -203,6 +300,7 @@ SET_HELP = (
     "• titles AI Engineer, ML Engineer\n"
     "• locations Singapore, Remote\n"
     "• posted day|week|month|any — LinkedIn: only jobs posted in the last day/week/month\n"
+    "• easy_apply_only on|off — LinkedIn: only Easy Apply postings (on by default)\n"
     "• platforms linkedin[, indeed]\n"
     "• per_day 5 — max applications submitted per day\n"
     "• min_score 50\n"
@@ -243,7 +341,8 @@ async def _send_config(chat_id: int) -> None:
         "<b>AutoApply settings</b>",
         f"Titles: {esc(', '.join(sc.job_titles))}",
         f"Locations: {esc(', '.join(sc.locations))}",
-        f"LinkedIn posted within: {_POSTED_LABELS.get(sc.posted_within, sc.posted_within)}",
+        f"LinkedIn posted within: {_POSTED_LABELS.get(sc.posted_within, sc.posted_within)} · "
+        f"Easy Apply only: {'on' if getattr(sc, 'easy_apply_only', True) else 'off'}",
         f"Platforms: {', '.join(b.enabled_platforms)} · may submit via: {', '.join(b.auto_apply_platforms)}",
         f"Mode: {b.apply_mode} · {'headless' if headless else 'visible window'}"
         + (" (Indeed gets its own visible window)" if headless and "indeed" in b.enabled_platforms else ""),
@@ -289,6 +388,11 @@ def _apply_setting(c, key: str, value: str) -> str:
             raise ValueError("posted day | week | month | any")
         c.search_criteria.posted_within = choice
         return f"LinkedIn posted within: {_POSTED_LABELS[choice]}"
+    if key in ("easy_apply_only", "easy_apply"):
+        if value.lower() not in ("on", "off"):
+            raise ValueError("easy_apply_only on|off")
+        c.search_criteria.easy_apply_only = value.lower() == "on"
+        return f"LinkedIn Easy Apply only: {value.lower()}"
     if key == "platforms":
         bad = [p for p in items if p.lower() not in SEARCH_PLATFORMS]
         if not items or bad:
@@ -352,13 +456,18 @@ async def _set(chat_id: int, rest: str) -> None:
     await aa_db.save_config(c)
     from autoapply import control
     runner = await control.runner_status()
-    note = (" Takes effect at the next /autoapply start."
-            if aa_loop.is_running() or (runner.get("online") and runner.get("loop_running")) else "")
+    note = ""
+    if aa_loop.is_running() or (runner.get("online") and runner.get("loop_running")):
+        # The loop reads its config once per run; only the daily limit is
+        # re-read live (bot_loop._process_queue).
+        note = (" Takes effect within a minute." if key.lower() == "per_day" else
+                " Takes effect at the next /autoapply start (only per_day applies to a running loop).")
     await telegram.send_message(chat_id, f"✅ {telegram.html_escape(done)}.{note}")
 
 
 async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
-    """`/autoapply [status|start|stop|pause|resume|pending|manual|retry <id>]`."""
+    """`/autoapply [status|start|stop|pause|resume|pending|approve|skip|manual|
+    done|letter|retry|answer|answers|config|set]` (see USAGE)."""
     if not settings.is_owner(user_id):
         await telegram.send_message(chat_id, "Unknown command. Try /help.")
         return
@@ -421,6 +530,12 @@ async def handle_command(chat_id: int, user_id: int, arg: str) -> None:
             return
         if action == "manual":
             await _send_manual(chat_id)
+            return
+        if action == "done":
+            await _done(chat_id, rest)
+            return
+        if action == "letter":
+            await _letter(chat_id, rest)
             return
         if action == "retry":
             await _retry(chat_id, rest)

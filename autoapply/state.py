@@ -140,6 +140,13 @@ class BotState:
         with self._lock:
             self._applied_today += 1
 
+    def sync_applied(self, count: int) -> None:
+        """Today's count as Mongo has it. Only ever RAISES the in-memory
+        count: a submission whose write failed is counted here but not yet
+        in Mongo, and must still count against the limit."""
+        with self._lock:
+            self._applied_today = max(self._applied_today, count)
+
     def increment_errors(self) -> None:
         with self._lock:
             self._errors_today += 1

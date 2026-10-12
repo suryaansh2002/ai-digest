@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- **LinkedIn searches Easy Apply postings only** (`f_AL=true`), on by
+  default: `search.easy_apply_only` in `profile.yaml`, `/autoapply set
+  easy_apply_only on|off`, shown in `/autoapply config`. Without it about
+  60% of results were company-site hand-offs, each costing a job-page
+  visit to end up on the manual list. And since results are newest first, a
+  results page that is entirely already seen ends that query's paging.
+- **The manual list is actionable**: `/autoapply manual` shows score and
+  location per job; `/autoapply done <id>` marks one applied by hand
+  (`applied_manually`, active for duplicate checks, not counted against the
+  daily limit); `/autoapply letter <id>` writes a cover letter for one on
+  demand from its stored job description (manual jobs now keep it).
+- **Mongo flap fixes** (2026-10-12, "No primary available for writes" in the
+  launchd log, runner up, `/status` offline; see decisions.md
+  "Resilience"): the loop's startup steps retry like a cycle; the runner
+  waits for Mongo with back-off (30s → 5 min) instead of crash-looping every
+  30s, and logs one traceback per outage; an outcome write after a Submit is
+  retried, the day's count is kept in memory first and the Telegram notice
+  goes out regardless; `recover_interrupted` runs every cycle and the
+  recovered ones count toward the day; the daily count is re-read from
+  Mongo before every application and a failed read means "limit reached";
+  the loop lease is renewed while applying a queue; launchd gives the runner
+  180s to stop cleanly (`ExitTimeOut`).
+- **Claim after the gap, not before**: the next approved application is
+  claimed only after the delay between applications, so a stop or restart
+  during the gap leaves it `approved` instead of a non-retryable
+  `unconfirmed`.
+- **An LLM outage no longer burns a job**: only a validator rejection falls
+  back to the template; a Groq 429/5xx/network error leaves the job for the
+  next cycle (a WARNING names the error) instead of queueing it for review
+  with no cover letter.
+- `profile.yaml` reads `[linkedin]` for both platform lists, and
+  `scripts/seed_profile.py` warns when an on-hold platform (Indeed) is in
+  either.
+- Hygiene: stale module docstrings (`bot_loop`, `browser`, `db`) describe
+  current behaviour; the unreachable NEEDS_ANSWERS Telegram branch is gone;
+  `/autoapply set` says which settings a running loop picks up;
+  decisions.md lists what's unused in this repo; operations.md has the
+  Mongo-flap symptom.
 - **Indeed is on hold**: it isn't contacted by default (`enabled_platforms`
   defaults to `[linkedin]`), because Indeed refuses the bot's browser with a
   "Verify you are human" check. The README, configuration docs and

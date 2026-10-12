@@ -6,7 +6,7 @@
 .venv/bin/python -m pytest -q
 ```
 
-- About 290 tests, ~10s. No network and no real database: Mongo is
+- About 335 tests, ~10s. No network and no real database: Mongo is
   `mongomock-motor`, and browsers and Telegram are mocked.
 - `tests/conftest.py` sets a hermetic environment *before* any import,
   because `autoapply.config.settings` is a cached singleton.

@@ -202,3 +202,43 @@ def test_posted_within_adds_linkedins_date_posted_filter(_sleep, posted, expecte
         assert expected in url
     else:
         assert "f_TPR" not in url
+
+
+@pytest.mark.parametrize("easy_apply,expected", [(True, True), (False, False), (None, True)])
+@patch("autoapply.search.linkedin.time.sleep")
+def test_easy_apply_filter_is_on_by_default_and_can_be_turned_off(_sleep, easy_apply, expected):
+    """Live 2026-10-12: without f_AL, about 60% of results handed off to
+    company sites, each costing a job-page visit to find out."""
+    page = _search_page([])
+    attrs = {} if easy_apply is None else {"easy_apply_only": easy_apply}
+    criteria = type("C", (_Criteria,), attrs)()
+    list(LinkedInSearcher()._search_combo(page, "AI Engineer", "Singapore", criteria))
+    url = page.goto.call_args_list[0].args[0]
+    assert ("&f_AL=true" in url) is expected
+
+
+@patch("autoapply.search.linkedin.time.sleep")
+def test_a_page_of_already_seen_jobs_stops_paging_the_query(_sleep):
+    """Results are newest first: once a whole page is already seen, the next
+    pages are older still. Live, every cycle fetched all 3 pages of a query
+    whose 30 results had all been seen for days."""
+    drafts = lambda ids: [{"job_id": i, "href": f"https://www.linkedin.com/jobs/view/{i}/",
+                           "title": "AI Engineer", "company": "Acme", "location": "Singapore",
+                           "salary": None} for i in ids]
+    page = _search_page([])
+    searcher = LinkedInSearcher()
+    with patch.object(LinkedInSearcher, "_collect_page_drafts",
+                      side_effect=[drafts(["1", "2"]), drafts(["3", "4"]), drafts(["5", "6"])]):
+        results = list(searcher._search_combo(page, "AI Engineer", "Singapore", _Criteria(),
+                                              is_seen=lambda e: True, remaining=50))
+    assert results == []
+    assert page.goto.call_count == 1                 # pages 2 and 3 were never requested
+
+    page = _search_page([])
+    with patch.object(LinkedInSearcher, "_collect_page_drafts",
+                      side_effect=[drafts(["1", "2"]), drafts(["3", "4"]), []]), \
+            patch.object(LinkedInSearcher, "_hydrate_job", side_effect=lambda p, d: d["job_id"]):
+        results = list(searcher._search_combo(page, "AI Engineer", "Singapore", _Criteria(),
+                                              is_seen=lambda e: e == "linkedin-1", remaining=50))
+    assert results == ["2", "3", "4"]                # a page with one new job keeps paging
+    assert page.goto.call_count == 3

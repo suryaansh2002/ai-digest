@@ -53,3 +53,27 @@ def test_example_profile_builds_a_valid_config(tmp_path):
     assert config.bot.enabled_platforms == ["linkedin"] and config.bot.headless is True
     assert config.bot.schedule.start_time == "08:00"
     assert config.company_blacklist == ["Example Corp"]
+
+
+def test_seed_warns_when_an_on_hold_platform_is_enabled(tmp_path):
+    """Live 2026-10-12: a re-seed from an older profile.yaml turned Indeed
+    (on hold) back on without a word."""
+    seed = _seed_module()
+    data = yaml.safe_load((REPO / "profile.example.yaml").read_text())
+    config = seed.build_config(data, tmp_path / "base_resume.pdf", {})
+    assert seed.on_hold_warnings(config.bot) == []
+    config.bot.enabled_platforms = ["linkedin", "indeed"]
+    config.bot.auto_apply_platforms = ["linkedin", "indeed"]
+    [warning] = seed.on_hold_warnings(config.bot)
+    assert warning.startswith("WARNING: 'indeed' is in enabled_platforms and auto_apply_platforms")
+    assert "login.py indeed --verify" in warning
+
+
+def test_launchd_gives_the_runner_time_to_finish_a_playwright_step():
+    """launchd's default 20s between SIGTERM and SIGKILL could cut a stop
+    short mid-application."""
+    spec = importlib.util.spec_from_file_location("install_runner", REPO / "scripts" / "install_runner.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    plist = module._plist()
+    assert plist["ExitTimeOut"] == 180 and plist["KeepAlive"] is True

@@ -63,6 +63,7 @@ See `profile.example.yaml` for a complete annotated file.
 | `locations` | — | `Remote` means LinkedIn's remote filter on your first real location. |
 | `remote_only` | `false` | Remote filter on every search. |
 | `posted_within` | `any` | LinkedIn's "Date posted" filter: `day` (last 24 hours), `week`, `month`, or `any`. Also `/autoapply set posted …`. |
+| `easy_apply_only` | `true` | LinkedIn's "Easy Apply" filter: only postings the bot can submit. Off, about 60% of results hand off to company sites and can only land on `/autoapply manual`, each costing a job-page visit. Also `/autoapply set easy_apply_only on|off`. |
 | `salary_min` | `null` | Scored when the listing shows a salary. |
 | `keywords_include` / `keywords_exclude` | `[]` | Whole-word match on title and description: include adds score, exclude disqualifies. |
 
@@ -75,7 +76,7 @@ See `profile.example.yaml` for a complete annotated file.
 | `apply_mode` | `review` | `review`: every job reviewed. `watch`: the same, with a **visible** window for everything. `full_auto`: no review (not recommended). |
 | `headless` | `true` | `true`: LinkedIn runs headless, and only Indeed's part of a run opens a Chrome window. `false`: a window for everything. Ignored in `watch` mode (always visible). |
 | `min_match_score` | `75` | Jobs below this are filtered out. |
-| `max_applications_per_day` | `5` | Counts `applied` + `unconfirmed` since local midnight, from the database. Read live by the loop. |
+| `max_applications_per_day` | `5` | Counts `applied` + `unconfirmed` since local midnight, from the database, re-read before every application. If the database can't be asked, the limit counts as reached. Read live by the loop. |
 | `delay_between_applications_seconds` | `45` | Gap between consecutive submissions. |
 | `search_interval_seconds` | `1800` | Time between search cycles. Approvals are applied in between. |
 | `max_pending_reviews` | `10` | New reviews pause while this many wait. |

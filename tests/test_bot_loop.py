@@ -377,3 +377,19 @@ async def test_review_prompt_escapes_html_links_job_and_names_the_resume(tmp_pat
     assert "document" not in sent
 
 
+
+
+def test_prepare_docs_leaves_the_job_for_later_when_the_llm_provider_fails(tmp_path, monkeypatch):
+    """Live 2026-10-12: a Groq 429 was caught like a rejected letter, and the
+    job went to review with no cover letter. A transport failure says
+    nothing about the letter: the job must be retried, not sent letterless."""
+    def groq_down(**kwargs):
+        raise RuntimeError("groq API error (429): rate limit reached")
+
+    monkeypatch.setattr(loop_mod.ai_engine, "generate_cover_letter", groq_down)
+    base = tmp_path / "base_resume.pdf"
+    base.write_bytes(b"%PDF-real")
+
+    with pytest.raises(loop_mod.CoverLetterUnavailable, match="429"):
+        loop_mod._prepare_docs(_scored_job(), _gen_config(str(base), cover_letter_template="Dear hiring team,"),
+                               tmp_path)
