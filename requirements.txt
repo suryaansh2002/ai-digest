@@ -17,5 +17,4 @@ playwright>=1.40
 playwright-stealth>=2.0   # patches common automation fingerprints (navigator.webdriver etc.) —
                           # Indeed's Cloudflare check was blocking the default Playwright profile
 requests>=2.31         # ai_engine.py's provider calls run sync, in the Playwright bot-loop thread
-reportlab>=4.0         # resume_renderer.py: Markdown -> ATS-safe PDF, pure Python, no LaTeX needed
-pypdf>=4.0             # seed_autoapply_profile.py: extract the owner's real resume into experience files
+pypdf>=4.0             # vendor/autoapply-bot/scripts/seed_profile.py: extract the owner's real resume into experience files

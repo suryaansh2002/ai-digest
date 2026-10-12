@@ -79,7 +79,7 @@ Tests: `.venv/bin/python -m pytest` (selection math + resilience/retry).
 | `TELEGRAM_BOT_TOKEN` | the bot |
 | `TELEGRAM_CHAT_ID` | **the owner** — full bot access. A few comped friends also get the daily push (see `_extra_recipient_ids` in `app/bot/telegram.py`) but no other access |
 | `TELEGRAM_WEBHOOK_SECRET` | verifies inbound webhook posts |
-| `API_KEY` | guards `POST /run` (open if unset) |
+| `API_KEY` | guards `POST /run` and every archive read (`/digests*`, `/digest/{date}`, `/articles`, `/usage`); open if unset |
 | `APP_ENV` | `prod` selects the live DB; anything else uses `ai_digest_dev` |
 | `GH_API_KEY` | guards `POST /gh/approve`. **Disabled if unset** — unlike `API_KEY` it fails closed |
 
@@ -101,14 +101,23 @@ so enabling the digest doesn't also resume that bot's fixed-time nags.
 
 | Command | Does |
 |---|---|
-| `/today`, `/yesterday` | that day's digest(s), with 🔎 deep-read buttons |
-| `/ask <question>` | answers from the stored archive with citations |
+| `/today`, `/yesterday` | that day's digest(s), with 🔎 deep-read and 👍 / 👎 feedback buttons |
+| `/ask <question>` | answers from the last 14 days of the archive with dated citations (the whole archive when the question names a month or a year) |
 | `/summarise [N]` | deep-read item N of the latest digest |
 | `/summariseurl <url>` | deep-read any link |
 | `/summarisemath [N\|url]` | walk through the maths in a paper or article |
 | `/help` | the list above |
 
 Deep-read results are cached per article (`deepreads`, 14-day TTL), so a repeat tap is free.
+
+**Feedback.** Each digest item has 👍 / 👎 buttons (owner and comped recipients). A vote is
+stored in `feedback` (re-voting overwrites), and the scorer reads the 10 most recent of each as
+few-shot guidance on the next run — so the ranking drifts toward what you actually open. With
+no votes the rubric is unchanged.
+
+**Morning footer.** The owner's copy ends with one plain line from the co-hosted to-do bot —
+`Today: N tasks due or overdue · M habits open` — read directly from its database (same
+process). Silently omitted when the to-do DB is unreachable or the owner has no to-do account.
 Commands are owner-only: anyone else gets a short "this digest is paused" reply — except the
 comped extra recipients, who get no reply at all (that message would be false for them, since
 they do receive the digest).
@@ -121,11 +130,15 @@ they do receive the digest).
 |---|---|---|---|
 | `GET` / `HEAD` | `/health` | none | `{ok: true, next_run: <iso\|null>}` |
 | `POST` | `/run` | `x-api-key` | Runs the pipeline once; `{status, count, stats}` |
-| `GET` | `/digests?limit=30` | none | Past digests (no markdown body), newest first |
-| `GET` | `/digests/{date}` | none | Full digest for an ISO date; 404 if missing |
-| `GET` | `/articles?q=&min_score=&source=&limit=50` | none | Search articles (`limit` capped at 200) |
-| `GET` | `/usage?days=7` | none | LLM token usage + estimated cost by task and model |
-| `POST` | `/telegram/webhook` | `x-telegram-bot-api-secret-token` | Telegram updates |
+| `GET` | `/digests?limit=30` | `x-api-key` | Past digests (no markdown body), newest first |
+| `GET` | `/digests/{date}` | `x-api-key` | Full digest doc for an ISO date; 404 if missing |
+| `GET` | `/digest/{date}` | `x-api-key` | Structured JSON: the day's items resolved in digest order |
+| `GET` | `/articles?q=&min_score=&source=&limit=50` | `x-api-key` | Search articles (`q` is a literal substring, `limit` capped at 200) |
+| `GET` | `/usage?days=7` | `x-api-key` | LLM token usage + estimated cost by task and model |
+| `POST` | `/telegram/webhook` | `x-telegram-bot-api-secret-token` | Telegram updates: acks 200 immediately, skips repeated `update_id`s, handles in the background |
+
+The archive reads were unauthenticated until 2026-10-13; `x-api-key` is the same static key as
+`POST /run` (and, like it, open when `API_KEY` is unset).
 
 The co-hosted voice to-do bot is mounted at `/todo`, and the PR auto-approver at `/gh`.
 
@@ -206,6 +219,8 @@ Each digest stores a `stats` block (`gathered`, `new_after_dedupe`, `in_lookback
 | `source_health` | per-source zero-streaks, for dead-feed alerting |
 | `messages` | full per-chat Telegram transcript |
 | `deepreads` | deep-read cache, 14-day TTL |
+| `processed_updates` | Telegram `update_id`s already taken (unique, 24h TTL) — webhook idempotency |
+| `feedback` | one doc per (user, article) 👍/👎 vote: `article_id`, `title`, `source`, `category`, `llm_score`, `verdict` (`up`/`down`), `user_id`, `ts` |
 | `apscheduler_jobs` | the cron jobstore (empty while `scheduler_enabled` is false) |
 
 `accounts`, `payments`, `app_settings`, `bot_state`, `reports`, `users` and `digests_business`
@@ -293,7 +308,13 @@ A habit day is **your** day: check-ins are stamped with the local date from your
 
 **Daily cards.** A habit card at 08:00 and 21:00 SGT with tick buttons. Deliberately not a nag:
 the morning card is skipped if you have already finished, and nobody without habits is ever sent
-one. The older "still pending" task reminders are a separate, disabled schedule.
+one. The older "still pending" task reminders are a separate, disabled schedule. **Both are
+currently off** (`config/config.yaml`: `todo_habit_cards_enabled: false` since 2026-09-28,
+`todo_reminders_enabled: false`).
+
+**Replies and edits.** A reply (text *or* voice note) to one of AutoApply's screening questions
+is the answer to that question, not a task. An *edited* message is ignored: the original was
+already acted on, so a typo fix must not add the task again.
 
 **Admin dashboard.** `GET /todo/admin?key=<TODO_API_KEY>` — server-rendered HTML, no JS.
 Users, join date, last active, timezone, open/done tasks, voice clips, instructions parsed,

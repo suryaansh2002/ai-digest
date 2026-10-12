@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Any, Optional
 
@@ -13,7 +14,7 @@ from fastapi.responses import HTMLResponse
 
 from todo_bot import dashboard, db, habits as hb, reminders, telegram, usage
 from todo_bot.db import users_col
-from todo_bot.config import settings
+from todo_bot.config import crons_allowed_here, settings
 from todo_bot.intent import (
     AddHabitOp,
     AddOp,
@@ -68,10 +69,18 @@ async def lifespan(app: FastAPI):
         await telegram.set_my_commands()
     except Exception:  # noqa: BLE001 — non-fatal startup nicety
         log.warning("Could not set bot commands", exc_info=True)
-    try:
-        reminders.start_scheduler()
-    except Exception:  # noqa: BLE001 — reminders are non-critical to core bot
-        log.warning("Could not start reminder scheduler", exc_info=True)
+    # Same dev-cron guard as app.main's lifespan: this standalone boot used to start
+    # the reminder cron unconditionally, so a local `uvicorn todo_bot.main:app` could
+    # DM every real user from a laptop (the jobstore is shared with prod).
+    if not crons_allowed_here():
+        log.warning("Reminder scheduler NOT started: dev run (APP_ENV=%s). The jobstore is "
+                    "shared with prod and is left untouched; set DEV_RUN_SCHEDULERS=1 to run "
+                    "crons locally on purpose.", os.environ.get("APP_ENV", "dev"))
+    else:
+        try:
+            reminders.start_scheduler()
+        except Exception:  # noqa: BLE001 — reminders are non-critical to core bot
+            log.warning("Could not start reminder scheduler", exc_info=True)
     yield
     reminders.stop_scheduler()
     await db.close()
@@ -172,7 +181,12 @@ async def _route_update(update: dict[str, Any]) -> None:
         await _handle_callback(update["callback_query"])
         return
 
-    message = update.get("message") or update.get("edited_message")
+    if "edited_message" in update and "message" not in update:
+        # A typo fix to an earlier message used to be treated as a NEW instruction,
+        # so the task was added twice. The original was already acted on; ignore.
+        log.info("Ignoring edited_message update")
+        return
+    message = update.get("message")
     if not message:
         return
 
@@ -219,7 +233,8 @@ async def _route_update(update: dict[str, Any]) -> None:
     if "voice" in message or "audio" in message:
         media = message.get("voice") or message.get("audio")
         duration = float(media.get("duration") or 0)
-        await _process_voice(chat_id, user_id, media["file_id"], duration)
+        reply_to = (message.get("reply_to_message") or {}).get("message_id")
+        await _process_voice(chat_id, user_id, media["file_id"], duration, reply_to=reply_to)
         return
 
 
@@ -735,7 +750,8 @@ async def _handle_command(chat_id: int, user_id: int, text: str) -> None:
 # --------------------------------------------------------------------------- #
 
 async def _process_voice(
-    chat_id: int, user_id: int, file_id: str, duration: float = 0.0
+    chat_id: int, user_id: int, file_id: str, duration: float = 0.0,
+    reply_to: int | None = None,
 ) -> None:
     try:
         audio = await telegram.download_file(file_id)
@@ -754,6 +770,16 @@ async def _process_voice(
 
     if not transcript:
         await telegram.send_message(chat_id, "I couldn't hear anything — please resend.")
+        return
+
+    if reply_to:
+        # A voice note replying to an AutoApply screening question is the ANSWER,
+        # exactly like the text path above — it used to become a to-do task.
+        await telegram.send_message(chat_id, f"\U0001f399\ufe0f \u201c{transcript}\u201d")
+        from autoapply import telegram_bridge as autoapply_bridge
+        if await autoapply_bridge.handle_reply(chat_id, user_id, reply_to, transcript):
+            return
+        await _process_instruction(chat_id, user_id, transcript)
         return
 
     await _process_instruction(chat_id, user_id, transcript, echo_transcript=True)

@@ -33,13 +33,33 @@ services:
       # Protects /autoapply/api/* (fails closed when unset).
       - key: AUTOAPPLY_API_KEY
         sync: false
-      # The job loop runs on the owner's Mac (scripts/autoapply_runner.py);
+      # The job loop runs on the owner's Mac (vendor/autoapply-bot/scripts/runner.py);
       # this service only hosts its Telegram commands. Both must use the SAME
       # database — the commands are passed to the Mac through it.
       - key: AUTOAPPLY_MONGO_DB
         value: autoapply_dev
-      # The to-do bot's owner: the only account /autoapply answers, and where
-      # its notifications go.
+      # --- Voice to-do bot (/todo). This manifest is the INVENTORY of what the
+      # code reads (todo_bot/config.py, env_prefix TODO_); values are set in the
+      # dashboard. There is no config.yaml layer for this bot, so a dashboard
+      # value OVERRIDES the code default — do not pin TODO_GROQ_LLM_MODEL or
+      # TODO_DEFAULT_TZ here unless you mean to (see CLAUDE.md). ---
+      - key: TODO_TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TODO_TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: TODO_MONGO_URL
+        sync: false
+      # Not APP_ENV-isolated: prod uses the code default (voice_todo) if unset.
+      - key: TODO_MONGO_DB
+        sync: false
+      - key: TODO_GROQ_API_KEY
+        sync: false
+      # Protects /todo/tasks, /todo/usage and /todo/admin (fails closed when unset).
+      - key: TODO_API_KEY
+        sync: false
+      # The to-do bot's owner: who may run /users, the only account /autoapply
+      # answers, where its notifications go, and whose tasks/habits the digest's
+      # owner-only morning footer counts.
       - key: TODO_OWNER_USER_ID
         sync: false
     # Non-secret tuning (models, cron, thresholds) is in config/config.yaml, committed to the repo.

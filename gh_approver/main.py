@@ -146,13 +146,18 @@ async def approve(
         return _fail(request_id, result.reason or "github_error", result.error or "unknown error",
                      pr=pr.slug, username=account.username)
 
-    audit.finish(request_id=request_id, status="approved", http_status=result.http_status,
+    audit.finish(request_id=request_id,
+                 status="already_approved" if result.reason == "already_approved" else "approved",
+                 reason=result.reason, http_status=result.http_status,
                  review_id=result.review_id, review_url=result.review_url,
                  reviewer=result.reviewer, duration_ms=duration_ms)
     return JSONResponse(
         status_code=200,
         content={
             "ok": True,
+            # "already_approved" when this token had already approved the current
+            # head and no new review was created (the ids below are the existing one's).
+            **({"reason": result.reason} if result.reason else {}),
             "request_id": request_id,
             "pr": pr.slug,
             "url": body.url,

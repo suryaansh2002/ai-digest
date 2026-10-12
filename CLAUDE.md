@@ -67,15 +67,20 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
 - Health: `curl -s localhost:8000/health`. Manual real run: `POST /run` with `x-api-key`.
 - **Restart the server after editing `config/config.yaml`** — config loads at startup.
 - Compile check after edits: `.venv/bin/python -c "from app.main import app; print('ok')"`.
-- Tests: `.venv/bin/python -m pytest` (20 tests — selection math + resilience/retry).
+- Tests: `.venv/bin/python -m pytest` (155 tests as of 2026-10-13: digest selection math +
+  resilience, the HTTP surface + webhook, delivery + feedback, `/ask` recency, the to-do bot's
+  routing + reminder sweep + dev-cron guard, the PR approver, and the AutoApply wiring). No
+  network and no Mongo: collections are stubbed, the jobstore test uses `mongomock`.
 
 ## Repo structure
 - **`app/`** — `main.py` (FastAPI entry, `uvicorn app.main:app`), `config.py` (settings),
-  `db.py` (Mongo collections), `scheduler.py` (APScheduler cron, Mongo jobstore).
+  `db.py` (Mongo collections, incl. `processed_updates` + `feedback`, and
+  `mark_update_processed`), `scheduler.py` (APScheduler cron, Mongo jobstore).
 - **`app/digest/`** — `pipeline.py` (the whole digest + all the on-demand bot commands),
   `sources.py` (RSS, scrape, arXiv, Reddit, HN).
-- **`app/bot/telegram.py`** — the Telegram surface: send helpers, `deliver_daily`, the webhook
-  dispatcher, deep-read buttons. Owner-gated (see below).
+- **`app/bot/telegram.py`** — the Telegram surface: send helpers, `deliver_daily` (returns a
+  `DeliveryReport`, appends the owner's to-do footer), the webhook dispatcher, the 🔎 deep-read
+  and 👍/👎 feedback buttons. Owner-gated (see below).
 - **`todo_bot/`** — the co-hosted voice to-do bot, mounted at `/todo`. Its startup is driven from
   `app/main.py`'s lifespan, because Starlette does not run a mounted sub-app's own lifespan.
   `main.py` (webhook + commands + callbacks), `intent.py` (LLM → operations), `tasks.py`,
@@ -106,8 +111,10 @@ delivery is not owner-only either:
 - `_extra_recipient_ids()` in `app/bot/telegram.py` additionally reads the `accounts` collection
   for `{status: "active", comp: True}` docs — currently Shivansh, Rishabh, Shekhar, all comped
   pre-strip subscribers. `deliver_daily` pushes the daily digest to them too, and they can tap
-  🔎 deep-read on what they were sent. They get NO other bot access: a typed command from them
-  is silently dropped (not `PAUSED_NOTICE` — that would be false, since they DO receive digests).
+  🔎 deep-read and 👍/👎 on what they were sent (their votes land in `feedback` with their
+  `user_id`, and DO feed the scorer — it is one shared rubric). They get NO other bot access: a
+  typed command from them is silently dropped (not `PAUSED_NOTICE` — that would be false, since
+  they DO receive digests). The owner's copy alone carries the to-do footer.
 - Add or remove a recipient by editing their account doc's `status`/`comp` fields directly in
   Mongo. No redeploy needed — `_extra_recipient_ids` queries live on every send.
 
@@ -122,7 +129,10 @@ Was owner-only and effectively unused. Now a small multi-user product.
 
 - **Access is OPEN.** The `TODO_ALLOWED_USER_IDS` allowlist is gone. Anyone who finds
   `@to_do_2002_bot` can use it; first contact triggers onboarding instead of being silently
-  dropped. `TODO_OWNER_USER_ID` is **not** an access gate — it only marks who may run `/users`.
+  dropped. `TODO_OWNER_USER_ID` is **not** an access gate for the to-do bot — it marks who may
+  run `/users`, who `/autoapply` answers, and whose tasks/habits the digest's morning footer
+  counts (`app/bot/telegram.py` `_todo_summary` reads the to-do DB directly, never creating a
+  user).
   There are deliberately **no spend caps**: every user spends the owner's Groq key, and the
   dashboard is the only early warning.
 - **Storage was always multi-tenant** (unique `(user_id, sid)`, per-user `users`/`usage`/`undo`).
@@ -223,26 +233,40 @@ One endpoint, `POST /gh/approve`, taking `{url, username, comment?}`. Built from
 - **`gh_approver/config.py` anchors `env_file` to the repo root**, unlike `app/` and `todo_bot/`
   which use a bare `".env"` and silently fall back to field defaults when run from elsewhere.
   That footgun bit the to-do bot on 2026-09-14; this package does not have it.
-- **Tested**: 44 tests in `tests/test_gh_approver.py` (url shapes, account loading + reload +
+- **Idempotent since 2026-10-13.** Before posting, `approve_pr` does three GETs with the same
+  PAT — `/user` (the token's REAL login, not the config key), the PR (head sha), and its reviews
+  — and if an `APPROVED` review by that login already exists on the CURRENT head it returns 200
+  with `reason: already_approved` and the existing review's id/url, posting nothing. A review
+  on an older head does not count (GitHub keeps its state as APPROVED, but it no longer approves
+  what would merge). The pre-check is best-effort: any failure (non-2xx, network, odd payload)
+  means "don't know" and the POST proceeds — it can never turn a working approval into a false
+  `already_approved`. The audit line for that case reads `ALREADY_APPROVED` at info level.
+- **Tested**: 50 tests in `tests/test_gh_approver.py` (url shapes, account loading + reload +
   redaction, auth incl. fail-closed, the self-approval 409 against GitHub's verbatim payload,
-  error-status mapping, happy path). GitHub is stubbed in all of them, but the real round-trip
+  error-status mapping, happy path, idempotency). GitHub is stubbed in all of them, but the real round-trip
   **was verified in production on 2026-09-17**: approved `thout-ai/thout-server#1197` (review
   5230291702, 628ms), `reviewer` came back matching the requested account.
 
 ## Schedules: two independent gates (don't merge them)
 - **`todo_reminders_enabled` (false)** — the old 08:00/21:00 *"still pending"* TASK nags. This is
   the design that got the bot ignored. Leave it off.
-- **`todo_habit_cards_enabled` (true since 2026-09-14)** — the daily HABIT cards at the same
-  times. A different product: one card you tick, not a list of what you failed to do. Two guards
-  keep it from becoming a nag — the morning card is skipped for anyone who has already finished,
-  and nobody without habits is ever sent one.
+- **`todo_habit_cards_enabled` (false since 2026-09-28, at the owner's request; it was on from
+  2026-09-14)** — the daily HABIT cards at the same times. A different product: one card you
+  tick, not a list of what you failed to do. Two guards keep it from becoming a nag — the morning
+  card is skipped for anyone who has already finished, and nobody without habits is ever sent one.
 - Both also need `scheduler_enabled`. `reminders.py` tracks `_task_nags_live` and
   `_habit_cards_live` **separately**, and the UI asks the one it is about.
   **This is a bug that has now appeared twice**: a flag saying a schedule is on when it isn't, so
   the welcome/`/reminders` promised a message nobody would receive. Never infer one schedule's
   state from the other, and never read the config flag — ask what actually started.
 - Jobs whose kind is no longer enabled are removed at startup. The Mongo jobstore outlives the
-  code and `replace_existing` only covers ids still registered.
+  code and `replace_existing` only covers ids still registered. **This was a no-op until
+  2026-10-13**: the sweep iterated `_scheduler.get_jobs()` BEFORE `start()`, and with APScheduler
+  3.x that lists only in-memory pending jobs (the jobstore isn't opened yet), so a persisted
+  `daily_reminder_*` doc was never seen. `_remove_stale_jobs` now deletes `{_id: {$nin: wanted}}`
+  straight from the collection before `start()` (after would leave a window where a stale job
+  inside its misfire grace could still fire). `tests/test_todo_reminders_sweep.py` proves it
+  against `mongomock`.
 - **⚠️ Wiping `voice_todo.apscheduler_jobs` breaks the live schedule until the service restarts.**
   `start_scheduler` only runs at boot, so deleting the docs out from under a running process
   leaves nothing to fire. (Did exactly this on 2026-09-14; needed a Render restart.)
@@ -265,8 +289,13 @@ One endpoint, `POST /gh/approve`, taking `{url, username, comment?}`. Built from
   not in `EXPECTED_JOB_IDS`. The Mongo jobstore outlives the code, and `replace_existing=True`
   only covers ids still registered — a job whose callable was deleted (`weekly_business`,
   `renewals`) would otherwise reload and fail at fire time with an import error.
-  Caveat: the gate lives in `app/main.py` (the deployed entry). Running the to-do bot standalone
-  (`uvicorn todo_bot.main:app`) still starts its own cron via its own lifespan.
+  The `scheduler_enabled` gate lives in `app/main.py` (the deployed entry). Running the to-do bot
+  standalone (`uvicorn todo_bot.main:app`) uses its own lifespan and its own gates
+  (`TODO_ENABLE_REMINDERS` / `TODO_ENABLE_HABIT_CARDS`, default true) — but since 2026-10-13 it
+  applies the same dev-cron guard (`todo_bot.config.crons_allowed_here`, a deliberate copy of
+  `app.config`'s so the standalone boot needn't construct the digest's Settings; a test keeps the
+  two in agreement). Before that, a local standalone boot started the cron unconditionally against
+  the jobstore it shares with prod.
 - **⚠️ For the to-do bot, `.env` OVERRIDES the code default — so "fixed in `config.py`" is not
   fixed.** There is no `config.yaml` layer on `todo_bot/`; `Settings` reads env directly, so any
   `TODO_*` key present in `.env` (or set in the Render dashboard) wins over the field default.
@@ -277,6 +306,13 @@ One endpoint, `POST /gh/approve`, taking `{url, username, comment?}`. Built from
   the single place the model is chosen. **If a model change doesn't seem to take effect, print
   `settings.groq_llm_model` before debugging anything else**, and check the Render dashboard for
   the same key — it is `sync:false` and is not visible in the repo.
+  **`.env` hazards cleaned 2026-10-13:** `TODO_ENABLE_REMINDERS=true` and `TODO_DEFAULT_TZ=UTC`
+  were both live there (the latter made every local "by Friday" resolve in UTC) — both are now
+  commented out with a note. The dead product-era keys (`ADMIN_KEY`, `PAYNOW_*`,
+  `SUPPORT_HANDLE`, every `DSA_*`, `TODO_ALLOWED_USER_IDS`) were removed after grepping for
+  readers. `TODO_REMINDER_TZ` / `TODO_REMINDER_TIMES` are still set there on purpose: they DO
+  have readers (`reminder_tz` / `reminder_times` in `todo_bot/config.py`). `render.yaml` now
+  lists every `TODO_*` key the code reads as a `sync: false` entry, so it is the inventory.
 - Models: default `openai/gpt-oss-20b`; reasoning `openai/gpt-oss-120b` (`/ask`,
   `/summarisemath`; auto-falls back to the default on error). **Groq decommissioned
   `llama-3.3-70b-versatile`**, which had been the default — every scoring and summarize call was
@@ -327,8 +363,18 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
 - **Deliver, THEN mark sent.** `_run_pipeline` renders → delivers → and only on success does
   `bulk_write(sent:True)` + upsert the digest. Marking sent before a failed send would lose items
   forever (sent-based dedup never resurfaces them). `telegram.send/send_long` return `bool` and
-  `deliver_daily` returns a REAL delivery count; `delivered == 0` ⇒ `delivery_failed`, items stay
-  eligible. Accepted tradeoff: small re-send risk over silent-loss risk.
+  `deliver_daily` returns a REAL `DeliveryReport(owner, delivered)`; **`owner False` ⇒
+  `delivery_failed`**, items stay eligible — even when the comped friends' copies went out
+  (until 2026-10-13 only `delivered == 0` failed, so one friend's success marked the owner's
+  lost digest as sent). Accepted tradeoff: a friend may see a repeat; the owner never silently
+  loses a digest. The owner's to-do footer is best-effort (5s cap, any error ⇒ no footer) so it
+  can never delay or fail delivery.
+- **Digest webhook is idempotent and async** (2026-10-13, mirroring the to-do bot): `update_id`
+  is recorded in `processed_updates` (unique + 24h TTL) and duplicates are skipped; the handler
+  runs via `BackgroundTasks` and the endpoint always returns 200. Before, `/ask` on the reasoning
+  model could outlast Telegram's patience, the retry re-ran the command, and a handler exception
+  was a 500 that Telegram retried too. If `processed_updates` is unreachable the update is
+  processed (not dropped) — losing a command is worse than a rare double-run.
 - **Run lock (idempotency).** `_acquire_run_lock("edition:YYYY-MM-DD")` uses an atomic upsert +
   `DuplicateKeyError` on the `runs` collection with a 30-min lease; overlapping scheduled + manual
   runs can't double-send (second run returns `{"status":"locked"}`). Preview skips the lock.
@@ -387,6 +433,28 @@ Apply to BOTH editions (the helpers are shared from `app/digest/pipeline.py`).
   pre-filter) separates signal from noise, same as every other high-volume source. If this source
   goes quiet again, suspect the query syntax before the feed.
 
+## Feedback loop (added 2026-10-13)
+- Every digest keyboard carries `👍 N` / `👎 N` rows after the `🔎 N` row (`deepread_kb`,
+  callback `fb:<date>:<idx>:1|0`). `_handle_callback` lets the owner and comped recipients vote;
+  `record_feedback` upserts one doc per `(user_id, article_id)` in `feedback` with the article's
+  `title`, `source`, `category`, `llm_score`, `verdict` (`up`/`down`) and `ts`. Re-voting
+  overwrites, so a mis-tap is fixed by tapping the other button. The toast IS the callback ack —
+  `fb:` must not be pre-acked (answerCallbackQuery answers once).
+- `rank()` calls `_feedback_guidance()` ONCE per run (5s cap, any error ⇒ empty) and passes the
+  block into every `_score_batch`. `_feedback_block` renders the 10 most recent liked and 10
+  disliked as `- title (source)` lines under a "weight the pattern, don't match titles" note,
+  inserted between `_SCORE_RUBRIC` and `INTERESTS`. **Empty feedback ⇒ empty block ⇒ the prompt
+  is byte-identical to before**, so preview runs and the selection tests are unaffected.
+- This is the smallest version: titles as few-shot, no weights, no per-source stats. Watch
+  whether the model over-fits to the examples before adding anything cleverer.
+
+## `/ask` recency (2026-10-13)
+`answer_question` restricts candidates to `fetched_at >= now - ASK_RECENT_DAYS` (14) unless the
+question names a month or a 4-digit year (`_ask_recency_filter`); if the recent keyword search
+finds nothing it widens to the whole archive before falling back to "recent high-scoring". Every
+context line now carries a date (`published`, else `fetched_at`) and the prompt says to prefer
+newer items. Search terms were already `re.escape`d.
+
 ## Source reading quirks (on-demand commands)
 - arXiv `abs` → fetched as `/html/` full text (for `/summarisemath` equations).
 - Reddit posts read via per-post `.rss` (datacenter IPs are 403'd on HTML/.json); self-text or
@@ -405,6 +473,11 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **⚠️ Render blocks outbound SMTP ports (25, 465, 587)** — relevant only if email is ever
   reintroduced. It's a platform anti-spam policy, not a config bug. The old setup used Brevo on
   port 2525.
+- **⚠️ Branches (checked 2026-10-13): `main` is 22 commits behind `autoapply`**, every one of
+  them a vendored `autoapply-bot` bump (`git log --oneline main..autoapply`). Which branch Render
+  tracks has NOT been confirmed from here — check the service's settings before assuming a push
+  to either branch deploys. If it tracks `main`, prod has none of the AutoApply updates; if
+  `autoapply`, merging to `main` is only housekeeping.
 
 ## History
 - **2026-05-28 → 06-26**: built as a product — two daily editions, weekly personalized PDF with
@@ -438,6 +511,13 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   or forcing an extra production run just to get a data point.
 - **2026-09-17**: third product added — the GitHub PR auto-approver (`gh_approver/`, `/gh`),
   built from PROJECT_OUTLINE.md. No database, no scheduler, owner-only via `GH_API_KEY`.
+- **2026-10-13**: review-driven hardening across all three products. `.env` hazards cleaned;
+  the standalone to-do boot got the dev-cron guard; the reminder stale-job sweep (a no-op since
+  it was written) fixed; the digest's archive reads put behind `x-api-key` and `/articles?q=`
+  escaped; the digest webhook made idempotent + async; voice replies to AutoApply questions
+  routed like text and `edited_message` ignored; partial delivery (owner missed) now fails the
+  run; the 👍/👎 feedback loop; the owner's to-do footer; `/ask` recency; approver idempotency.
+  Tests 77 → 155.
 
 ## AutoApply (job-application bot) — lives in its own repo, vendored here
 - **Source of truth: github.com/suryaansh2002/autoapply-bot** (private). This
@@ -497,9 +577,10 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   if `zero_streak` is still climbing, the underlying problem is still there. Real fix (if
   confirmed) is a residential/rotating proxy for scrape fetches, which is a real infra decision,
   not a code tweak — don't build one without discussing it first.
-- **There is still no feedback loop.** Nothing records whether a delivered item was useful, so the
-  ranker cannot converge on the reader's taste — it scores against a fixed prompt written in May.
-  This is the highest-leverage missing piece if the digest is meant to get better with use.
+- **The feedback loop is minimal and unmeasured (added 2026-10-13).** Votes are recorded and the
+  scorer sees the last 10 👍 / 10 👎 titles as few-shot guidance — but nothing yet measures
+  whether scores actually move toward the votes, and comped friends' votes carry the same weight
+  as the owner's. Check `feedback` after a couple of weeks of use before building on it.
 - **Word-count band: checked 2026-09-12, working as intended — do NOT "fix" this again without
   re-checking.** An earlier note here claimed briefs drift outside a 70-95 target and recommended
   widening the band. Actual code check: the enforced band is 60-100 (`_voice_violations`), wider
@@ -535,9 +616,10 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   cards actually firing on schedule.
 - **To-do bot cost constants are wrong.** `todo_bot/config.py`'s `groq_llm_usd_per_1m_*` are
   llama-3.3-70b's rates, left over from the decommissioned model. Only affects `/cost` estimates.
-- **To-do bot has no unit tests.** The 20 tests in `tests/` are digest-only. Habits, the keyboard
-  builder and the dashboard were verified by throwaway scripts against `voice_todo_dev`; worth
-  promoting the useful ones into `tests/` if the bot keeps growing.
+- **To-do bot unit tests cover the edges, not the core.** `tests/` now has its reply/voice/edit
+  routing, the reminder stale-job sweep and the dev-cron guard for its standalone boot. Habits,
+  the intent parser, the keyboard builder and the dashboard were verified by throwaway scripts
+  against `voice_todo_dev`; worth promoting the useful ones into `tests/` if the bot keeps growing.
 - **PR approver: the happy path is verified in production (2026-09-17), the FAILURE paths are
   not.** One real approval has gone through end to end. The 409 `self_approval` branch, the 502
   `bad_token`/`forbidden` branches and the 504 timeout have only ever been exercised against
@@ -554,10 +636,12 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   configured, each covers the other. A PR authored by both-or-neither of them still needs a third
   account. Verify authorship (`GET /repos/{o}/{r}/pulls/{n}` → `user.login`) before assuming a 409
   is a bug.
-- **PR approver: no idempotency.** A retried request submits a second approving review. GitHub
-  allows this and it is harmless, but a caller that retries on timeout will double-post.
-- Test coverage is intentionally narrow (selection math + resilience). The bot surface and the LLM
-  generation paths are validated by preview runs, not unit tests.
+- **PR approver idempotency costs three extra GETs per request** and has only been exercised
+  against stubs (2026-10-13). If GitHub's reviews payload ever drops `commit_id`, the pre-check
+  silently stops matching and every request posts a review again — harmless, but watch the audit
+  log for `ALREADY_APPROVED` lines to confirm it is actually firing in production.
+- The LLM generation paths (scoring, briefs, deep-reads) are still validated by preview runs, not
+  unit tests; the tests stub `_chat`.
 
 ## Working style the user expects
 - Be honest and measure before claiming — when something looks wrong, run a diagnostic and show

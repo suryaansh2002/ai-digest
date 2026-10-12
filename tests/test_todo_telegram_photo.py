@@ -1,8 +1,7 @@
 """Tests for todo_bot/telegram.py's send_photo — added for autoapply's
 failure-screenshot notifications (see autoapply/bot_loop.py's
 _capture_failure_screenshot). Routed through the to-do bot, not the digest
-bot — corrected 2026-09-26; see CLAUDE.md's "Planned: AutoApply merge"
-section for why.
+bot — corrected 2026-09-26; see CLAUDE.md's AutoApply section for why.
 """
 from __future__ import annotations
 

@@ -53,10 +53,10 @@ def finish(
     error: str | None = None,
     duration_ms: int | None = None,
 ) -> None:
-    if status == "approved":
+    if status in ("approved", "already_approved"):
         log.info(
-            "[gh %s] APPROVED review=%s reviewer=%s %sms url=%s",
-            request_id, review_id, reviewer or "?", duration_ms, review_url,
+            "[gh %s] %s review=%s reviewer=%s %sms url=%s",
+            request_id, status.upper(), review_id, reviewer or "?", duration_ms, review_url,
         )
     else:
         log.warning(

@@ -1,13 +1,14 @@
 import os
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import date as date_cls
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
 
 from app.config import crons_allowed_here, settings
-from app.db import articles, digests, init_indexes
+from app.db import articles, digests, init_indexes, mark_update_processed
 from app.digest.pipeline import run_pipeline, usage_summary
 from app.scheduler import make_scheduler, prune_unknown_jobs, purge_persisted_jobs
 from app.bot.telegram import handle_update, set_my_commands
@@ -25,8 +26,8 @@ from gh_approver.main import app as gh_app
 # --- co-hosted job-application bot (mounted sub-app). Like the to-do bot, needs
 # its own Mongo connection started from this app's lifespan (see below); unlike
 # it, has no Telegram webhook of its own — alerts/commands route through THIS
-# bot (app/bot/telegram.py), not a second bot token. See CLAUDE.md's "Planned:
-# AutoApply merge" section for what is/isn't ported yet. ---
+# bot (app/bot/telegram.py), not a second bot token. See CLAUDE.md's AutoApply
+# section for what runs where. ---
 from autoapply.main import app as autoapply_app
 from autoapply import db as autoapply_db
 
@@ -91,7 +92,7 @@ async def _start_sibling_bots() -> None:
     try:
         await autoapply_db.connect()
         log.info("[startup] autoapply db ready (mounted at /autoapply, no webhook of its own)")
-        # The job loop runs on the owner's Mac (scripts/autoapply_runner.py),
+        # The job loop runs on the owner's Mac (vendor/autoapply-bot/scripts/runner.py),
         # never on Render. AUTOAPPLY_RUN_IN_PROCESS=1 runs the same runner
         # inside this server instead — local single-process testing only.
         if os.environ.get("AUTOAPPLY_RUN_IN_PROCESS", "").strip() in ("1", "true", "yes"):
@@ -189,12 +190,15 @@ app.mount("/gh", gh_app)
 # AUTOAPPLY_API_KEY), GET /autoapply/api/health (unauthenticated). No webhook
 # of its own — its Telegram commands/notifications (/autoapply
 # status|start|stop|pause|resume, review/login-gate buttons) are handled by
-# the TO-DO bot (todo_bot/autoapply_bridge.py), owner-gated via
+# the TO-DO bot (todo_bot/main.py -> autoapply.telegram_bridge), owner-gated via
 # TODO_OWNER_USER_ID — corrected 2026-09-26, this used to be wired through
 # THIS bot, which was the wrong one.
 app.mount("/autoapply", autoapply_app)
 
 def _require_api_key(x_api_key: str | None) -> None:
+    """Static x-api-key gate for POST /run and every archive read (/digests, /articles,
+    /usage — the reads were open until 2026-10-13). Fails OPEN when API_KEY is unset;
+    that is acceptable here and deliberately NOT how gh_approver's gate works."""
     if settings.api_key and x_api_key != settings.api_key:
         raise HTTPException(status_code=401, detail="invalid api key")
 
@@ -212,7 +216,11 @@ async def run(x_api_key: str | None = Header(default=None, alias="x-api-key")):
 
 
 @app.get("/digests")
-async def list_digests(limit: int = Query(default=30, ge=1, le=200)):
+async def list_digests(
+    limit: int = Query(default=30, ge=1, le=200),
+    x_api_key: str | None = Header(default=None, alias="x-api-key"),
+):
+    _require_api_key(x_api_key)
     cursor = (
         digests.find({}, {"markdown": 0})
         .sort("date", -1)
@@ -222,7 +230,11 @@ async def list_digests(limit: int = Query(default=30, ge=1, le=200)):
 
 
 @app.get("/digests/{date}")
-async def get_digest(date: str):
+async def get_digest(
+    date: str,
+    x_api_key: str | None = Header(default=None, alias="x-api-key"),
+):
+    _require_api_key(x_api_key)
     doc = await digests.find_one({"_id": date})
     if not doc:
         raise HTTPException(status_code=404, detail="not found")
@@ -236,8 +248,7 @@ async def get_digest_json(
 ):
     """Structured (non-markdown) JSON view of one day's prepared digest, gated by
     the same static x-api-key as POST /run. Unlike GET /digests/{date} (the raw
-    Mongo doc, unauthenticated), this resolves article_ids into the actual items,
-    in digest order."""
+    Mongo doc), this resolves article_ids into the actual items, in digest order."""
     _require_api_key(x_api_key)
     try:
         date_cls.fromisoformat(date)
@@ -285,12 +296,17 @@ async def list_articles(
     min_score: int | None = None,
     source: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
+    x_api_key: str | None = Header(default=None, alias="x-api-key"),
 ):
+    _require_api_key(x_api_key)
     query: dict = {}
     if q:
+        # Literal substring match: `q` is user input, so it must not be a regex
+        # (an unescaped `.*` or `(a+)+` reached Mongo directly until 2026-10-13).
+        pattern = re.escape(q)
         query["$or"] = [
-            {"title": {"$regex": q, "$options": "i"}},
-            {"summary": {"$regex": q, "$options": "i"}},
+            {"title": {"$regex": pattern, "$options": "i"}},
+            {"summary": {"$regex": pattern, "$options": "i"}},
         ]
     if min_score is not None:
         query["score"] = {"$gte": min_score}
@@ -306,21 +322,49 @@ async def list_articles(
 
 
 @app.get("/usage")
-async def usage(days: int = Query(default=7, ge=1, le=365)):
+async def usage(
+    days: int = Query(default=7, ge=1, le=365),
+    x_api_key: str | None = Header(default=None, alias="x-api-key"),
+):
+    _require_api_key(x_api_key)
     return await usage_summary(days)
+
+
+async def _safe_handle_update(update: dict) -> None:
+    """Background entrypoint — swallows its own errors (there is no response left to fail)."""
+    try:
+        await handle_update(update)
+    except Exception:
+        log.exception("telegram update handler failed (update_id=%s)", update.get("update_id"))
 
 
 @app.post("/telegram/webhook")
 async def telegram_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_telegram_bot_api_secret_token: str | None = Header(
         default=None, alias="x-telegram-bot-api-secret-token"
     ),
 ):
+    """Mirrors todo_bot's webhook (2026-10-13): ack with 200 immediately, dedupe on
+    update_id, run the handler in the background. It used to await handle_update
+    inline with no dedup, so a slow /ask (reasoning model, 10s+) made Telegram
+    retry the update and the command ran again — and a handler exception became a
+    500, which Telegram also retries."""
     if (
         settings.telegram_webhook_secret
         and x_telegram_bot_api_secret_token != settings.telegram_webhook_secret
     ):
         raise HTTPException(status_code=401, detail="invalid webhook secret")
-    update = await request.json()
-    return await handle_update(update)
+    try:
+        update = await request.json()
+        if not isinstance(update, dict):
+            return {"ok": True}
+        update_id = update.get("update_id")
+        if update_id is not None and not await mark_update_processed(update_id):
+            log.info("skipping duplicate telegram update_id %s", update_id)
+            return {"ok": True}
+        background_tasks.add_task(_safe_handle_update, update)
+    except Exception:
+        log.exception("error queuing telegram update")
+    return {"ok": True}

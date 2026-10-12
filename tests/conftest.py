@@ -17,3 +17,7 @@ os.environ["MONGO_URL"] = "mongodb://localhost:27017"
 # exist before that first import, however collection is ordered.
 os.environ["AUTOAPPLY_ENCRYPTION_KEY"] = "kf1V6M9m2h8p9q0r7s6t5u4v3w2x1y0z9a8b7c6d5e0="
 os.environ["AUTOAPPLY_API_KEY"] = "test-autoapply-token"
+# Same for gh_approver/config.py: test_gh_approver.py authenticates with this key, but
+# any earlier-collected test that imports app.main (which mounts the approver) would
+# otherwise construct its Settings first, with the key unset -> /approve fails closed.
+os.environ["GH_API_KEY"] = "test-gh-key"

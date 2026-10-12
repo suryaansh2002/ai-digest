@@ -57,7 +57,8 @@ class ApproveResult:
     ok: bool
     # Machine-readable failure class, so the caller maps to an HTTP status without
     # re-parsing prose. One of: self_approval, bad_token, forbidden, not_found,
-    # unprocessable, rate_limited, github_error, network.
+    # unprocessable, rate_limited, github_error, network. On SUCCESS it is None, or
+    # "already_approved" when no new review was created (see _existing_approval).
     reason: str | None = None
     http_status: int | None = None
     review_id: int | None = None
@@ -126,9 +127,64 @@ def _classify(status: int, payload: Any, raw: str, username: str) -> tuple[str, 
     return "github_error", f"HTTP {status}: {msg}"
 
 
+async def _get_json(client: httpx.AsyncClient, url: str, headers: dict[str, str]) -> Any:
+    """One GET for the idempotency pre-check; None on any non-2xx or non-JSON body."""
+    resp = await client.get(url, headers=headers)
+    if resp.status_code >= 400:
+        return None
+    try:
+        return resp.json()
+    except ValueError:
+        return None
+
+
+async def _existing_approval(
+    client: httpx.AsyncClient, pr: PRRef, headers: dict[str, str],
+) -> dict[str, Any] | None:
+    """An APPROVED review by this token's own login on the PR's CURRENT head, if one
+    exists. Three GETs: /user (the PAT's real login — not the config key, which can
+    hold someone else's token), the PR (head sha), and its reviews. A review on an
+    older head does not count: GitHub keeps its state as APPROVED but it no longer
+    approves what would be merged. Best-effort: any failure means "don't know", and
+    the POST below stays the authority — this must never turn a working approval
+    into a false 'already approved'."""
+    base = f"{settings.github_api_base}"
+    try:
+        me = await _get_json(client, f"{base}/user", headers)
+        login = (me or {}).get("login") if isinstance(me, dict) else None
+        if not login:
+            return None
+        pull = await _get_json(client, f"{base}/repos/{pr.owner}/{pr.repo}/pulls/{pr.number}", headers)
+        head = ((pull or {}).get("head") or {}).get("sha") if isinstance(pull, dict) else None
+        if not head:
+            return None
+        reviews = await _get_json(
+            client, f"{base}/repos/{pr.owner}/{pr.repo}/pulls/{pr.number}/reviews?per_page=100", headers
+        )
+        if not isinstance(reviews, list):
+            return None
+        for r in reviews:
+            if not isinstance(r, dict) or r.get("state") != "APPROVED":
+                continue
+            if (r.get("user") or {}).get("login", "").lower() != login.lower():
+                continue
+            if r.get("commit_id") != head:
+                continue
+            return {"id": r.get("id"), "html_url": r.get("html_url"), "login": login}
+        return None
+    except httpx.HTTPError as e:
+        log.info("[gh] idempotency pre-check skipped (%s); submitting the review", e)
+        return None
+
+
 async def approve_pr(pr: PRRef, pat: str, username: str, comment: str | None = None) -> ApproveResult:
     """Submit an APPROVE review. Never raises for an API-level failure — the caller
-    has to record the outcome either way, so problems come back as ApproveResult."""
+    has to record the outcome either way, so problems come back as ApproveResult.
+
+    Idempotent (2026-10-13): if this token already has an APPROVED review on the
+    PR's current head, no second review is posted — the existing one is returned
+    with ``reason="already_approved"``. A caller that retries on timeout used to
+    double-post."""
     url = f"{settings.github_api_base}/repos/{pr.owner}/{pr.repo}/pulls/{pr.number}/reviews"
     headers = {
         "Authorization": f"Bearer {pat}",
@@ -142,6 +198,13 @@ async def approve_pr(pr: PRRef, pat: str, username: str, comment: str | None = N
 
     try:
         async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
+            existing = await _existing_approval(client, pr, headers)
+            if existing:
+                return ApproveResult(
+                    ok=True, reason="already_approved", http_status=200,
+                    review_id=existing["id"], review_url=existing["html_url"],
+                    reviewer=existing["login"],
+                )
             resp = await client.post(url, headers=headers, json=body)
     except httpx.TimeoutException:
         return ApproveResult(

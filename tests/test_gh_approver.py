@@ -62,8 +62,11 @@ class _FakeResponse:
 
 @pytest.fixture
 def fake_github(monkeypatch):
-    """Stub httpx.AsyncClient. The test sets ["response"] and inspects ["calls"]."""
-    state = {"response": _FakeResponse(200, {}), "calls": []}
+    """Stub httpx.AsyncClient. The test sets ["response"] (the POST's) and inspects
+    ["calls"] (POSTs only). The idempotency pre-check's GETs answer from ["gets"]
+    (url-suffix -> response; anything else 404s, which makes the pre-check a no-op)
+    and are recorded in ["gets_seen"]."""
+    state = {"response": _FakeResponse(200, {}), "calls": [], "gets": {}, "gets_seen": []}
 
     class _FakeClient:
         def __init__(self, *a, **kw):
@@ -74,6 +77,14 @@ def fake_github(monkeypatch):
 
         async def __aexit__(self, *a):
             return False
+
+        async def get(self, url, headers=None):
+            state["gets_seen"].append(url)
+            path = url.split("?")[0]
+            for suffix, resp in state["gets"].items():
+                if path.endswith(suffix):
+                    return resp
+            return _FakeResponse(404, {"message": "Not Found"})
 
         async def post(self, url, headers=None, json=None):
             state["calls"].append({"url": url, "headers": headers or {}, "body": json or {}})
@@ -309,6 +320,9 @@ def test_network_failure_is_504_not_a_crash(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
+        async def get(self, *a, **kw):
+            raise httpx.ConnectError("dns went away")
+
         async def post(self, *a, **kw):
             raise httpx.ConnectError("dns went away")
 
@@ -376,3 +390,79 @@ def test_health_reports_a_broken_config_instead_of_500ing(accounts_file):
     body = client.get("/health").json()
     assert body["config_ok"] is False
     assert body["accounts"] == 0
+
+
+# --------------------------------------------------------------------------- #
+# idempotency (2026-10-13): a retried request must not post a second review
+# --------------------------------------------------------------------------- #
+
+def _existing_review(login="alice", commit="abc123", rid=111):
+    return {"id": rid, "state": "APPROVED", "user": {"login": login}, "commit_id": commit,
+            "html_url": f"https://github.com/octo/repo/pull/5#pullrequestreview-{rid}"}
+
+
+def _precheck(fake_github, *, login="alice", head="abc123", reviews=()):
+    fake_github["gets"] = {
+        "/user": _FakeResponse(200, {"login": login}),
+        "/pulls/5": _FakeResponse(200, {"head": {"sha": head}}),
+        "/pulls/5/reviews": _FakeResponse(200, list(reviews)),
+    }
+
+
+def test_already_approved_on_the_current_head_does_not_post_again(fake_github):
+    _precheck(fake_github, reviews=[_existing_review()])
+    fake_github["response"] = _FakeResponse(200, APPROVED_200)   # must NOT be reached
+    r = _approve({"url": "https://github.com/octo/repo/pull/5", "username": "alice"})
+    assert r.status_code == 200
+    payload = r.json()
+    assert payload["ok"] is True
+    assert payload["reason"] == "already_approved"
+    assert payload["review_id"] == 111
+    assert payload["review_url"].endswith("#pullrequestreview-111")
+    assert payload["reviewer"] == "alice"
+    assert fake_github["calls"] == []
+
+
+def test_precheck_uses_the_tokens_real_login_not_the_config_key(fake_github):
+    # The config entry is "alice" but the PAT belongs to alice-alt: her review counts.
+    _precheck(fake_github, login="alice-alt", reviews=[_existing_review(login="alice-alt")])
+    r = _approve({"url": "https://github.com/octo/repo/pull/5", "username": "alice"})
+    assert r.json()["reason"] == "already_approved"
+    assert r.json()["reviewer"] == "alice-alt"
+    assert fake_github["calls"] == []
+
+
+def test_a_stale_approval_on_an_older_head_is_re_approved(fake_github):
+    _precheck(fake_github, head="new999", reviews=[_existing_review(commit="abc123")])
+    fake_github["response"] = _FakeResponse(200, APPROVED_200)
+    r = _approve({"url": "https://github.com/octo/repo/pull/5", "username": "alice"})
+    assert r.status_code == 200
+    assert "reason" not in r.json()
+    assert len(fake_github["calls"]) == 1
+
+
+def test_someone_elses_approval_does_not_count(fake_github):
+    _precheck(fake_github, reviews=[_existing_review(login="bob")])
+    fake_github["response"] = _FakeResponse(200, APPROVED_200)
+    _approve({"url": "https://github.com/octo/repo/pull/5", "username": "alice"})
+    assert len(fake_github["calls"]) == 1
+
+
+def test_a_failed_precheck_falls_through_to_the_post(fake_github):
+    fake_github["gets"] = {"/user": _FakeResponse(500, {"message": "boom"})}
+    fake_github["response"] = _FakeResponse(200, APPROVED_200)
+    r = _approve({"url": "https://github.com/octo/repo/pull/5", "username": "alice"})
+    assert r.status_code == 200 and "reason" not in r.json()
+    assert len(fake_github["calls"]) == 1
+
+
+def test_precheck_reads_user_pr_and_reviews_with_the_same_token(fake_github):
+    _precheck(fake_github)
+    fake_github["response"] = _FakeResponse(200, APPROVED_200)
+    _approve({"url": "https://github.com/octo/repo/pull/5", "username": "alice"})
+    seen = [u.split("?")[0] for u in fake_github["gets_seen"]]
+    assert seen == [
+        "https://api.github.com/user",
+        "https://api.github.com/repos/octo/repo/pulls/5",
+        "https://api.github.com/repos/octo/repo/pulls/5/reviews",
+    ]

@@ -1,6 +1,7 @@
 """Application configuration, read from environment / .env via pydantic-settings."""
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 
 from pydantic import field_validator
@@ -114,3 +115,18 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+def crons_allowed_here() -> bool:
+    """Same rule as ``app.config.crons_allowed_here`` (the dev-cron guard added
+    2026-09-28): crons run only when APP_ENV=prod, or with DEV_RUN_SCHEDULERS=1.
+
+    Replicated rather than imported so a standalone ``uvicorn todo_bot.main:app``
+    boot does not have to construct the digest's Settings (which requires its
+    secrets). Keep the two in lock-step — tests/test_dev_cron_guard.py checks they
+    agree. This bot's jobstore is SHARED with prod (TODO_MONGO_DB is not
+    APP_ENV-isolated), so a dev boot must neither start nor purge it.
+    """
+    if os.environ.get("APP_ENV", "dev").strip().lower() == "prod":
+        return True
+    return os.environ.get("DEV_RUN_SCHEDULERS", "").strip().lower() in ("1", "true", "yes")

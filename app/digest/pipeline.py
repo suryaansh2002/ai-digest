@@ -543,8 +543,55 @@ _SCORE_RUBRIC = (
 )
 
 
-async def _score_batch(batch: list[dict]) -> dict[int, int]:
-    """Score one batch (local indices 0..len-1) at temperature 0."""
+# --- reader feedback -> few-shot guidance for the scorer (added 2026-10-13) ---
+FEEDBACK_EXAMPLES = 10   # most recent 👍 and 👎 each, injected into the rubric
+
+
+def _feedback_block(liked: list[dict], disliked: list[dict]) -> str:
+    """The rubric addendum built from stored 👍/👎 docs. EMPTY when there is no feedback,
+    so preview runs and tests see the unchanged rubric. Titles only — the model is told
+    to weigh the pattern, not to match titles."""
+    if not liked and not disliked:
+        return ""
+    def lines(rows: list[dict]) -> str:
+        out = []
+        for r in rows:
+            title = (r.get("title") or "").replace("\n", " ").strip()
+            if title:
+                out.append(f"- {title} ({r.get('source') or '?'})")
+        return "\n".join(out) if out else "- (none yet)"
+    return (
+        "READER FEEDBACK — the reader marked these past items with 👍 (useful) or 👎 (not). "
+        "Use them to calibrate what THIS reader values; weight the pattern, do not copy or "
+        "match titles.\n"
+        f"LIKED:\n{lines(liked)}\n"
+        f"DISLIKED:\n{lines(disliked)}\n\n"
+    )
+
+
+async def _feedback_guidance() -> str:
+    """Read the most recent liked/disliked items once per rank() call. Best-effort and
+    time-boxed: scoring must not wait on, or fail because of, the feedback collection."""
+    from app.db import feedback
+
+    async def recent(verdict: str) -> list[dict]:
+        cur = feedback.find({"verdict": verdict}, {"title": 1, "source": 1}) \
+            .sort("ts", -1).limit(FEEDBACK_EXAMPLES)
+        return [d async for d in cur]
+
+    try:
+        liked, disliked = await asyncio.wait_for(
+            asyncio.gather(recent("up"), recent("down")), timeout=5
+        )
+    except Exception as e:
+        log.warning("feedback guidance skipped: %s", e)
+        return ""
+    return _feedback_block(liked, disliked)
+
+
+async def _score_batch(batch: list[dict], guidance: str = "") -> dict[int, int]:
+    """Score one batch (local indices 0..len-1) at temperature 0. `guidance` is the
+    reader-feedback block from `_feedback_guidance` (empty = rubric unchanged)."""
     lines = []
     for i, it in enumerate(batch):
         title = (it.get("title") or "").replace("\n", " ").strip()
@@ -555,6 +602,7 @@ async def _score_batch(batch: list[dict]) -> dict[int, int]:
         lines.append(line)
     prompt = (
         _SCORE_RUBRIC
+        + guidance
         + f"INTERESTS:\n{INTERESTS}\n\nITEMS:\n" + "\n".join(lines) + "\n\n"
         'Respond as JSON: {"scores": [{"i": 0, "score": 73}, ...]} with an entry for every item.'
     )
@@ -626,15 +674,18 @@ async def rank(items: list[dict]) -> list[list[int]]:
     if not items:
         return []
 
+    # Reader 👍/👎 history, read ONCE here rather than per batch (empty string when
+    # there is no feedback yet, so the rubric is byte-identical to before).
+    guidance = await _feedback_guidance()
     # Score in parallel batches (local indices per batch, mapped back to global).
     batches = [items[s : s + RANK_BATCH] for s in range(0, len(items), RANK_BATCH)]
-    results = await asyncio.gather(*[_score_batch(b) for b in batches])
+    results = await asyncio.gather(*[_score_batch(b, guidance=guidance) for b in batches])
     # Retry batches that came back completely empty — a sign of a transient API/
     # parse failure rather than genuinely low-scoring content.
     empty = [i for i, r in enumerate(results) if not r]
     if empty:
         log.warning("rank(): %d/%d batches empty; retrying once", len(empty), len(batches))
-        retried = await asyncio.gather(*[_score_batch(batches[i]) for i in empty])
+        retried = await asyncio.gather(*[_score_batch(batches[i], guidance=guidance) for i in empty])
         for j, i in enumerate(empty):
             results[i] = retried[j]
 
@@ -1157,13 +1208,17 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     # would lose these items forever (sent-based dedup never resurfaces them);
     # the accepted tradeoff is a small re-send risk over a silent-loss risk.
     # Personal tool: delivery is the owner's chat (TELEGRAM_CHAT_ID) + deep-read buttons.
-    delivered = await telegram.deliver_daily(md, date=today_iso, n_items=len(top))
-    if delivered == 0:
-        log.error("delivery failed; NOT marking sent "
-                  "(items stay eligible for the next run)")
-        await _alert_admin("⚠️ Digest: delivery failed; items kept eligible.")
+    # "Delivered" means the OWNER got it: a copy that reached only the comped friends
+    # is a failure (they may get a repeat next run — accepted; the owner losing the
+    # digest forever is not).
+    report = await telegram.deliver_daily(md, date=today_iso, n_items=len(top))
+    if not _delivery_ok(report):
+        log.error("delivery to the OWNER failed (%d other send(s) went out); NOT marking "
+                  "sent (items stay eligible for the next run)", report.delivered)
+        await _alert_admin(f"⚠️ Digest: delivery to the owner failed ({report.delivered} other "
+                           "send(s) went out); items kept eligible.")
         return {"status": "delivery_failed", "count": len(top),
-                "delivered_to": 0, "stats": stats}
+                "delivered_to": report.delivered, "stats": stats}
 
     ops = [
         UpdateOne(
@@ -1198,9 +1253,14 @@ async def _run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
     return {
         "status": "sent",
         "count": len(top),
-        "delivered_to": delivered,
+        "delivered_to": report.delivered,
         "stats": stats,
     }
+
+
+def _delivery_ok(report: "telegram.DeliveryReport") -> bool:
+    """The deliver-then-mark-sent gate: only the owner's send counts."""
+    return bool(report.owner)
 
 
 async def run_pipeline(title_suffix: str = "", preview: bool = False) -> dict:
@@ -1528,18 +1588,53 @@ async def _ask_retrieve(query: dict, sort: list) -> list[dict]:
     return uniq[:15]
 
 
+ASK_RECENT_DAYS = 14
+_ASK_DATED = re.compile(
+    r"\b(january|february|march|april|may|june|july|august|september|sept|october|"
+    r"november|december|(?:19|20)\d{2})\b",
+    re.IGNORECASE,
+)
+
+
+def _ask_recency_filter(question: str, now: datetime | None = None) -> dict:
+    """Mongo filter restricting /ask candidates to the last ASK_RECENT_DAYS, unless the
+    question names a month or a 4-digit year (then it is about a period, and the whole
+    archive is fair game). Keyword search sorted by score alone kept surfacing months-old
+    items for "what's new with X". ("may" as a verb also widens the search — harmless.)"""
+    if _ASK_DATED.search(question or ""):
+        return {}
+    since = (now or datetime.now(timezone.utc)) - timedelta(days=ASK_RECENT_DAYS)
+    return {"fetched_at": {"$gte": since}}
+
+
+def _ask_date(d: dict) -> str:
+    """'YYYY-MM-DD' for the context line: `published` when the source gave one, else when
+    we first saw it. Empty if neither parses."""
+    for key in ("published", "fetched_at"):
+        v = d.get(key)
+        if isinstance(v, datetime):
+            return v.strftime("%Y-%m-%d")
+        if isinstance(v, str) and len(v) >= 10:
+            return v[:10]
+    return ""
+
+
 async def answer_question(question: str, user=None) -> str:
     """RAG over stored articles (both editions): retrieve relevant ones, answer with citations."""
     question = (question or "").strip()
     if not question:
         return "<i>Usage: /ask &lt;your question&gt;</i>"
 
+    recency = _ask_recency_filter(question)
     kws = _keywords(question)
     rows: list[dict] = []
     if kws:
         regexes = [{"title": {"$regex": re.escape(k), "$options": "i"}} for k in kws]
         regexes += [{"summary": {"$regex": re.escape(k), "$options": "i"}} for k in kws]
-        rows = await _ask_retrieve({"$or": regexes}, [("score", -1), ("fetched_at", -1)])
+        rows = await _ask_retrieve({"$or": regexes, **recency}, [("score", -1), ("fetched_at", -1)])
+        if not rows and recency:
+            # Nothing recent matched: widen to the whole archive before giving up on keywords.
+            rows = await _ask_retrieve({"$or": regexes}, [("score", -1), ("fetched_at", -1)])
     if not rows:
         # Fall back to recent high-scoring items so /ask still has context.
         rows = await _ask_retrieve({"score": {"$ne": None}}, [("fetched_at", -1)])
@@ -1549,8 +1644,9 @@ async def answer_question(question: str, user=None) -> str:
     ctx_lines = []
     for i, d in enumerate(rows, 1):
         excerpt = (d.get("brief") or d.get("summary") or "").strip()
+        when = _ask_date(d)
         ctx_lines.append(
-            f"[{i}] {d.get('title','')} ({d.get('source','')})\n"
+            f"[{i}] {d.get('title','')} ({d.get('source','')}{', ' + when if when else ''})\n"
             f"    {excerpt[:300]}\n    {d.get('url','')}"
         )
     context = "\n".join(ctx_lines)
@@ -1558,6 +1654,8 @@ async def answer_question(question: str, user=None) -> str:
     prompt = (
         "Answer the user's question using ONLY the article context below. "
         "Cite sources inline as [1], [2] matching the numbered list. "
+        "Each article is dated; prefer newer items when they conflict, and say when "
+        "something is from. "
         "If the context doesn't contain the answer, say so plainly — do not invent. "
         "Plain text only, no markdown or HTML tags.\n\n"
         f"QUESTION: {question}\n\n"

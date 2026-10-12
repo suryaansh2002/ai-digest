@@ -1,12 +1,15 @@
 """Daily reminder cron via APScheduler, persisted in MongoDB.
 
-Two cron jobs (defaults: 08:00 and 21:00 Asia/Singapore) DM each allowlisted user
-their pending (open) tasks. The schedule is stored in the `apscheduler_jobs`
-collection in the same MongoDB, so job state lives alongside the app's data.
+Two kinds of cron job (defaults: 08:00 and 21:00 Asia/Singapore), gated separately:
+task nags DM each opted-in user their pending (open) tasks; habit cards DM each
+user with habits their daily tick card. The bot is open (no allowlist). The schedule
+is stored in the `apscheduler_jobs` collection in the same MongoDB, so job state
+lives alongside the app's data.
 
 Notes:
-- The job runs in-process on the app's event loop, so the host must stay awake at
-  the trigger times (the Render keep-alive ping handles this on the free tier).
+- The job runs in-process on the app's event loop, so the host must be awake at
+  the trigger times; a sleeping instance misses them (misfire_grace_time below
+  only covers a brief restart).
 - `misfire_grace_time` lets a job still fire if the process was briefly down/
   restarting around the trigger time and comes back within the window.
 """
@@ -191,16 +194,32 @@ def start_scheduler(task_nags: bool | None = None, habit_cards: bool | None = No
 
     # The Mongo jobstore outlives the code. replace_existing only covers ids we
     # still register, so a job from a build where the other kind was enabled would
-    # otherwise reload and fire forever.
-    for job in _scheduler.get_jobs():
-        if job.id not in wanted:
-            log.warning("Removing stale persisted job %s", job.id)
-            job.remove()
+    # otherwise reload and fire forever. Swept directly in the collection, BEFORE
+    # start(): until the scheduler starts, APScheduler's get_jobs() only lists the
+    # in-memory pending jobs (the jobstore is not opened yet), so the old loop here
+    # never saw a persisted job at all — and sweeping after start() would leave a
+    # window in which a stale job inside its misfire grace could still fire.
+    _remove_stale_jobs(_mongo_client, wanted)
 
     _scheduler.start()
     global _task_nags_live, _habit_cards_live
     _task_nags_live = bool(task_times)
     _habit_cards_live = bool(habit_times)
+
+
+def _remove_stale_jobs(client: MongoClient, wanted: set[str]) -> list[str]:
+    """Delete every persisted job whose id this build does not register. Returns
+    the ids removed. Best-effort: a failure here must never stop the scheduler."""
+    try:
+        col = client[settings.mongo_db][JOBSTORE_COLLECTION]
+        stale = [d["_id"] for d in col.find({"_id": {"$nin": sorted(wanted)}}, {"_id": 1})]
+        if stale:
+            col.delete_many({"_id": {"$in": stale}})
+            log.warning("Removed %d stale persisted job(s): %s", len(stale), ", ".join(stale))
+        return stale
+    except Exception:  # noqa: BLE001
+        log.warning("Could not sweep stale persisted jobs", exc_info=True)
+        return []
 
 
 def purge_persisted_jobs() -> int:

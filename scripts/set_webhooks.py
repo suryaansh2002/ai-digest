@@ -83,7 +83,9 @@ def main() -> int:
             "url": url,
             "secret_token": secret,
             "drop_pending_updates": True,
-            "allowed_updates": ["message", "edited_message", "callback_query"],
+            # No edited_message: an edit is a typo fix to something already acted on,
+            # not a new instruction (the to-do bot was re-adding the task).
+            "allowed_updates": ["message", "callback_query"],
         }
         try:
             resp = httpx.post(f"https://api.telegram.org/bot{token}/setWebhook",

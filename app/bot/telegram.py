@@ -1,5 +1,7 @@
+import asyncio
 import html
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -240,36 +242,159 @@ async def _extra_recipient_ids() -> set[int]:
 
 
 def deepread_kb(date: str | None, n_items: int) -> dict | None:
-    """Inline deep-read row for a digest: one button per item labelled '🔎 N', callback
-    `read:<date>:<idx>`. None if we lack a date or a count."""
+    """Inline keyboard for a digest: a '🔎 N' deep-read button per item (callback
+    `read:<date>:<idx>`), then 👍 N / 👎 N feedback rows (callback `fb:<date>:<idx>:1|0`,
+    see `_handle_feedback`). Rows of 5. None if we lack a date or a count."""
     if not date or n_items <= 0:
         return None
-    btns = [{"text": f"🔎 {i}", "callback_data": f"read:{date}:{i}"}
-            for i in range(1, n_items + 1)]
-    rows = [btns[i:i + 5] for i in range(0, len(btns), 5)]
+    idxs = range(1, n_items + 1)
+    rows: list[list[dict]] = []
+    for label, fmt in (("🔎", "read:{d}:{i}"), ("👍", "fb:{d}:{i}:1"), ("👎", "fb:{d}:{i}:0")):
+        btns = [{"text": f"{label} {i}", "callback_data": fmt.format(d=date, i=i)} for i in idxs]
+        rows += [btns[i:i + 5] for i in range(0, len(btns), 5)]
     return {"inline_keyboard": rows}
 
 
-async def deliver_daily(markdown: str, *, date: str | None = None, n_items: int = 0) -> int:
-    """Deliver the daily digest to the owner + any comped friends, each with the 🔎 deep-read
-    keyboard. Returns the number of REAL confirmed sends — the pipeline's deliver-then-mark-sent
-    guard depends on this being a real count (delivered==0 means nothing went out, so items must
-    stay eligible), not an optimistic one."""
+# --- feedback (👍/👎 under each digest) ------------------------------------------
+def _parse_feedback(data: str) -> tuple[str, int, str] | None:
+    """`fb:<date>:<idx>:1|0` -> (date, idx, "up"|"down"); None for anything malformed."""
+    parts = data.split(":")
+    if len(parts) != 4 or parts[0] != "fb" or parts[3] not in ("0", "1"):
+        return None
+    try:
+        idx = int(parts[2])
+    except ValueError:
+        return None
+    if idx < 1 or not parts[1]:
+        return None
+    return parts[1], idx, ("up" if parts[3] == "1" else "down")
+
+
+async def _digest_article(date: str, idx: int) -> dict | None:
+    """Item `idx` (1-based) of the digest dated `date`, or None."""
+    from app.db import articles, digests
+    d = await digests.find_one({"_id": date}, {"article_ids": 1})
+    ids = (d or {}).get("article_ids") or []
+    if idx > len(ids):
+        return None
+    return await articles.find_one(
+        {"_id": ids[idx - 1]},
+        {"title": 1, "source": 1, "category": 1, "llm_score": 1},
+    )
+
+
+async def record_feedback(art: dict, verdict: str, user_id: int) -> None:
+    """Upsert one (user, article) verdict. Re-voting overwrites rather than stacking, so
+    a mis-tap is fixed by tapping the other button."""
+    from app.db import feedback
+    await feedback.update_one(
+        {"user_id": user_id, "article_id": art["_id"]},
+        {"$set": {
+            "article_id": art["_id"],
+            "title": art.get("title"),
+            "source": art.get("source"),
+            "category": art.get("category"),
+            "llm_score": art.get("llm_score"),
+            "verdict": verdict,                 # "up" | "down"
+            "user_id": user_id,
+            "ts": datetime.now(timezone.utc),
+        }},
+        upsert=True,
+    )
+
+
+async def _handle_feedback(cq_id: str | None, chat_id: int, data: str) -> None:
+    """👍/👎 tap: store the verdict and acknowledge with a toast. The toast IS the
+    acknowledgement (answerCallbackQuery can only be answered once), so this path must
+    not have been pre-acked by the caller."""
+    parsed = _parse_feedback(data)
+    if parsed is None:
+        await answer_callback_query(cq_id)
+        return
+    date, idx, verdict = parsed
+    art = await _digest_article(date, idx)
+    if art is None:
+        await answer_callback_query(cq_id, "That item is no longer available.")
+        return
+    await record_feedback(art, verdict, chat_id)
+    await answer_callback_query(
+        cq_id, "👍 Noted — more like this" if verdict == "up" else "👎 Noted — less like this"
+    )
+
+
+# --- owner's morning footer (to-do bot data) ---------------------------------------
+def _format_todo_footer(n_due: int, n_habits_open: int) -> str:
+    tasks = f"{n_due} task{'' if n_due == 1 else 's'} due or overdue"
+    habits = f"{n_habits_open} habit{'' if n_habits_open == 1 else 's'} open"
+    return f"Today: {tasks} · {habits}"
+
+
+async def _todo_summary() -> str | None:
+    """Owner's to-do counts from the co-hosted to-do bot's DB (both bots share the
+    process, so this is a direct read — no HTTP). None when there is nothing to say:
+    no TODO_OWNER_USER_ID, or the owner has no to-do account. Raises if the to-do DB
+    is not connected/reachable; `_owner_todo_footer` turns that into a silent skip."""
+    from todo_bot import db as todo_db, habits as todo_habits, tasks as todo_tasks
+    from todo_bot.config import settings as todo_settings
+    uid = todo_settings.owner_user_id
+    if not uid:
+        return None
+    user = await todo_db.users_col().find_one({"_id": uid})   # never create one from here
+    if not user:
+        return None
+    today = todo_tasks.today_for_tz(user.get("tz") or todo_settings.default_tz).isoformat()
+    open_tasks = await todo_tasks.get_open_tasks(uid)
+    # `due` is the user's local "YYYY-MM-DD", so a string compare is a date compare.
+    n_due = sum(1 for t in open_tasks if (t.get("due") or "") and t["due"] <= today)
+    live = await todo_habits.list_habits(uid)
+    done = await todo_habits.done_set(uid, todo_tasks.today_for_tz(user.get("tz") or todo_settings.default_tz))
+    n_open = sum(1 for h in live if h.get("hid") not in done)
+    return _format_todo_footer(n_due, n_open)
+
+
+async def _owner_todo_footer() -> str | None:
+    """Best-effort: the digest must go out on time whatever the to-do DB is doing."""
+    try:
+        return await asyncio.wait_for(_todo_summary(), timeout=5)
+    except Exception as e:
+        log.info("owner to-do footer skipped: %s", e)
+        return None
+
+
+@dataclass(frozen=True)
+class DeliveryReport:
+    """What `deliver_daily` actually got through. `owner` is the one that matters for the
+    deliver-then-mark-sent guard: the digest is the OWNER's; comped friends are a
+    courtesy copy. `delivered` is the real confirmed-send count across everyone."""
+    owner: bool
+    delivered: int
+
+
+async def deliver_daily(markdown: str, *, date: str | None = None, n_items: int = 0) -> DeliveryReport:
+    """Deliver the daily digest to the owner + any comped friends, each with the 🔎 / 👍 / 👎
+    keyboard. The owner's copy also carries a one-line to-do footer. Returns a REAL
+    delivery report — the pipeline marks items sent only when `owner` is True (a copy that
+    reached a friend but not the owner is a failed delivery; items stay eligible)."""
     owner = _owner_chat_id()
     if owner is None:
         log.warning("deliver_daily: TELEGRAM_CHAT_ID unset — nothing delivered")
-        return 0
+        return DeliveryReport(owner=False, delivered=0)
     kb = deepread_kb(date, n_items)
-    delivered = 0
-    if await send_long(markdown, chat_id=owner, reply_markup=kb):
-        delivered += 1
+    footer = await _owner_todo_footer()
+    owner_text = f"{markdown}\n\n{_html_escape(footer)}" if footer else markdown
+    owner_ok = await send_long(owner_text, chat_id=owner, reply_markup=kb)
+    delivered = 1 if owner_ok else 0
     extras = await _extra_recipient_ids()
     for cid in extras:
         if await send_long(markdown, chat_id=cid, reply_markup=kb):
             delivered += 1
-    log.info("deliver_daily: delivered=%d (owner + %d extra recipient(s))",
-             delivered, len(extras))
-    return delivered
+    log.info("deliver_daily: owner=%s delivered=%d (owner + %d extra recipient(s))",
+             owner_ok, delivered, len(extras))
+    return DeliveryReport(owner=owner_ok, delivered=delivered)
+
+
+def _html_escape(s: str) -> str:
+    return html.escape(s, quote=False)
 
 
 async def _handle_deepread(chat_id: int, data: str) -> None:
@@ -320,16 +445,22 @@ async def _handle_callback(cq: dict) -> dict:
     msg = cq.get("message") or {}
     chat_id = (msg.get("chat") or {}).get("id")
     await log_message(chat_id, "in", data, kind="callback")
-    await answer_callback_query(cq.get("id"))
     if chat_id != _owner_chat_id() and chat_id not in await _extra_recipient_ids():
+        await answer_callback_query(cq.get("id"))
         return {"ok": True}
     # Always return 200, even if a handler throws — otherwise Telegram retries the SAME
     # callback repeatedly (a handler bug once spammed "Thanks" in a loop). Log and move on.
     try:
-        if data.startswith("read:"):
+        if data.startswith("fb:"):
+            await _handle_feedback(cq.get("id"), chat_id, data)   # acks with its toast
+        elif data.startswith("read:"):
+            await answer_callback_query(cq.get("id"))
             await _handle_deepread(chat_id, data)
+        else:
+            await answer_callback_query(cq.get("id"))
     except Exception:
         log.exception("callback handler failed for %r (chat %s)", data, chat_id)
+        await answer_callback_query(cq.get("id"))
     return {"ok": True}
 
 

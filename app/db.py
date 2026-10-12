@@ -37,6 +37,17 @@ DEEPREAD_TTL_DAYS = 14
 # docstring. Edit a person's `status`/`comp` fields directly in Mongo to add/remove a recipient.
 accounts = db["accounts"]
 
+# Webhook idempotency (added 2026-10-13, mirroring todo_bot/db.py): Telegram retries an
+# update until it gets a 200, so a slow handler used to re-run the same command. One doc
+# per update_id, unique, TTL-expired once retries can no longer arrive.
+processed_updates = db["processed_updates"]
+PROCESSED_UPDATE_TTL_SECONDS = 24 * 3600
+
+# Reader feedback (added 2026-10-13): one doc per (user, article) from the 👍/👎 buttons under
+# a digest — `verdict` is "up" | "down", re-votes overwrite. The scorer reads the most recent
+# few as few-shot guidance (see app/digest/pipeline.py `_feedback_guidance`).
+feedback = db["feedback"]
+
 # NOTE: payments / app_settings / bot_state / reports / users still exist in Mongo too — the
 # product scaffolding that wrote them was removed, not their data.
 
@@ -50,3 +61,29 @@ async def init_indexes() -> None:
     await llm_usage.create_index("task")
     await messages.create_index([("chat_id", 1), ("ts", 1)])
     await deepreads.create_index("created_at", expireAfterSeconds=DEEPREAD_TTL_DAYS * 86400)
+    await processed_updates.create_index("update_id", unique=True)
+    await processed_updates.create_index(
+        "created_at", expireAfterSeconds=PROCESSED_UPDATE_TTL_SECONDS
+    )
+    await feedback.create_index("ts")
+    await feedback.create_index([("user_id", 1), ("article_id", 1)], unique=True)
+
+
+async def mark_update_processed(update_id: int) -> bool:
+    """Record a Telegram update_id. True = newly seen (process it); False = a retry or
+    duplicate (skip it). Atomic via the unique index. If the write itself fails for any
+    other reason (DB unreachable) the update is PROCESSED, not dropped — losing a command
+    is worse than the rare double-run this guard exists to prevent."""
+    from datetime import datetime, timezone
+    from pymongo.errors import DuplicateKeyError
+    try:
+        await processed_updates.insert_one(
+            {"update_id": update_id, "created_at": datetime.now(timezone.utc)}
+        )
+        return True
+    except DuplicateKeyError:
+        return False
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning("mark_update_processed failed (%s); processing anyway", e)
+        return True
