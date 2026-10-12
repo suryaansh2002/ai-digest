@@ -52,6 +52,27 @@ from autoapply.config import (  # noqa: E402
 
 PROFILE_DIR = LOCAL_DATA_DIR / "profile"
 
+# Platforms the docs put on hold (README "Platforms", docs/decisions.md
+# "Indeed"). Seeding them is allowed, but it should never happen unnoticed:
+# a re-seed from an old profile.yaml silently turned Indeed back on once.
+ON_HOLD_PLATFORMS = {
+    "indeed": ("Indeed is on hold: its 'Verify you are human' check refuses the bot's browser. "
+               "Re-test with scripts/login.py indeed --verify before enabling it."),
+}
+
+
+def on_hold_warnings(bot: BotConfig) -> list[str]:
+    """One warning per on-hold platform found in enabled_platforms or
+    auto_apply_platforms."""
+    warnings = []
+    for platform, why in ON_HOLD_PLATFORMS.items():
+        where = [name for name, value in (("enabled_platforms", bot.enabled_platforms),
+                                          ("auto_apply_platforms", bot.auto_apply_platforms))
+                 if platform in value]
+        if where:
+            warnings.append(f"WARNING: '{platform}' is in {' and '.join(where)}. {why}")
+    return warnings
+
 
 def import_resume(pdf_path: Path) -> Path:
     """Resume text -> experiences/resume.txt, PDF -> base_resume.pdf. Fails
@@ -121,6 +142,8 @@ async def main() -> None:
               f"mode={b.apply_mode}, headless={b.headless and b.apply_mode != 'watch'}, {b.max_applications_per_day}/day")
         print(f"  Blacklist: {', '.join(config.company_blacklist) or '—'}")
         print(f"  Uploaded to Mongo: {', '.join(uploaded) or 'nothing'}")
+        for warning in on_hold_warnings(b):
+            print(f"\n{warning}")
     finally:
         await aa_db.close()
 

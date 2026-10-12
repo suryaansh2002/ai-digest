@@ -1,15 +1,18 @@
 """Browser manager — persistent Playwright context for bot automation.
 Ported from the forked AutoApply's bot/browser.py.
 
-Local-run difference (see docs/decisions.md's "Planned: AutoApply merge" status
-section): the original always used `Path.home() / ".autoapply" /
-"browser_profile"`. For now this defaults to a repo-local
-`.autoapply_local/browser_profile` instead — simpler for local dev, and
-avoids colliding with a real AutoApply install's own `~/.autoapply` if one
-exists on this machine. The GridFS tar/encrypt path (session_store.py) exists
-for when this actually deploys to Render's ephemeral disk (Phase 6) but isn't
-wired up here — local runs just keep using the same local directory across
-runs, same as the original tool did.
+The profile lives in the repo (`.autoapply_local/profile/browser_profile`,
+passed in by bot_loop; DEFAULT_PROFILE_DIR is the fallback), never under
+`~/.autoapply`, so it can't collide with a real AutoApply install. It holds
+the LinkedIn and Indeed sessions and must only ever be used on the machine
+it was created on (docs/decisions.md, "LinkedIn session revocation").
+`seed_cookies` (uploaded by scripts/login.py through session_store.py) only
+fill a profile that has NO session yet; a live one is never overwritten.
+
+One profile, two modes (`use_mode`): headless Chromium with the low-memory
+flags, or a visible system Chrome window (always for Indeed, and for watch
+mode). Chrome can't open one profile twice, so switching closes the running
+browser first (docs/architecture.md, "Browser modes").
 """
 from __future__ import annotations
 

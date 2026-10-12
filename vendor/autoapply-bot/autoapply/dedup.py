@@ -18,8 +18,10 @@ import re
 DUPLICATE_AT = 0.8
 SIMILAR_AT = 0.4
 # Applications that mean "already applied / about to": a skipped, failed or
-# closed one doesn't block a second chance.
-ACTIVE_STATUSES = ("applied", "unconfirmed", "approved", "applying", "pending_review", "needs_answers")
+# closed one doesn't block a second chance. `applied_manually` is the owner
+# applying by hand from the manual list (/autoapply done <id>).
+ACTIVE_STATUSES = ("applied", "unconfirmed", "approved", "applying", "pending_review", "needs_answers",
+                   "applied_manually")
 
 _COMPANY_SUFFIXES = re.compile(
     r"\b(pte\.?|ltd\.?|limited|inc\.?|llc|llp|plc|corp\.?|corporation|co\.?|company|"

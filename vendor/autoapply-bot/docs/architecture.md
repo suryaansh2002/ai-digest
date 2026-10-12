@@ -54,7 +54,9 @@
       (`_headless_for`; see [Browser modes](#browser-modes)). For each title ×
       location (rotating start, ≤3 pages, ≤10 new each), the searcher yields
       only **unseen** jobs: `is_seen` checks Mongo and the run's skip set
-      before any job page is fetched.
+      before any job page is fetched. LinkedIn is asked for Easy Apply
+      postings only (`easy_apply_only`), and since results are newest first,
+      a page that is entirely already seen ends that query's paging.
    3. **Score** (`filter.score_job`). A failure is skipped for the rest of
       the run.
    4. **Duplicate check** (`dedup.best_match`): the new job against active
@@ -74,8 +76,10 @@
       mechanical validators (placeholders, numbers, "N years"), then an LLM
       fact check (`unsupported_claims`) that lists claims about you the
       resume doesn't support, failing closed. One retry with the reasons; a
-      rejected letter is dropped (or replaced by your template). The resume is your own
-      PDF, unchanged (`_base_resume`).
+      rejected letter is dropped (or replaced by your template). If the LLM
+      provider itself fails (429, 5xx, network), the job is neither queued
+      nor recorded (`RETRY_LATER`) and comes back next cycle. The resume is
+      your own PDF, unchanged (`_base_resume`).
    7. **Queue**: an application doc with `status=pending_review` and a random
       `review_token`. A REVIEW message goes out with the cover letter, and
       the resume PDF is also stored in GridFS.
@@ -92,9 +96,17 @@
 
 Failures never end the loop:
 
-- A failed cycle backs off 30s → 5 min and retries.
+- A failed cycle backs off 30s → 5 min and retries. The startup steps
+  (recovering interrupted applications, the first browser launch) are inside
+  that retry too.
 - One bad job is logged (`JOB_ERROR`) and skipped.
 - A dead browser is relaunched (`_healthy_page`).
+- Recording an outcome after a Submit (`_finish_with_retry`) is retried three
+  times; the day's count is incremented in memory first and the Telegram
+  notice goes out regardless.
+- The loop lease is renewed between applications as well as between jobs.
+- The runner itself: `connect_with_retry` waits for Mongo with back-off at
+  startup, and a failed poll logs one traceback per outage.
 
 ## Application lifecycle
 
@@ -104,9 +116,9 @@ pending_review ──Approve──▶ approved ──claim──▶ applying ─
       └──Skip──▶ skipped        │                    ├──▶ needs_answers ──all answered──┘ (auto re-queue)
                                 │                    ├──▶ login_required ──/retry──┘
                                 └──/retry────────────├──▶ error ──/retry──┘
-                                                     ├──▶ manual_required
+                                                     ├──▶ manual_required ──/done──▶ applied_manually
                                                      └──▶ closed
-recorded at routing: manual_required · closed · duplicate
+recorded at routing: manual_required (with the description, for /letter) · closed · duplicate
 ```
 
 - Decisions are atomic (`find_one_and_update` on `review_token` +
@@ -116,11 +128,15 @@ recorded at routing: manual_required · closed · duplicate
   - LinkedIn, while its session is known to be expired;
   - Indeed in a headless browser (it's applied in the Indeed window instead),
     and while Indeed is backing off after a challenge page.
-- On loop start, any leftover `applying` becomes `unconfirmed`
-  (`recover_interrupted`). It may have been submitted, so it's never
-  re-queued.
+- The gap between two applications is slept **before** the next one is
+  claimed, so a stop or a kill during the gap leaves it `approved`.
+- At the start of every cycle, any leftover `applying` becomes `unconfirmed`
+  (`recover_interrupted`): a kill mid-apply, or an outcome write that failed
+  after a Submit. It may have been submitted, so it's never re-queued, and it
+  counts toward the day.
 - The daily count is `applied` + `unconfirmed` with `submitted_at` ≥ local
-  midnight (`count_applied_since`).
+  midnight (`count_applied_since`), re-read before every application; a
+  failed count means the limit is reached (fail closed).
 
 ## Submit safety (`apply/base.py`)
 

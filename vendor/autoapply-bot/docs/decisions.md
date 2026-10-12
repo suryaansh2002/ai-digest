@@ -273,6 +273,22 @@ compared by Jaccard overlap):
 Union-based overlap keeps "AI Engineer Intern" from being auto-skipped as
 "AI Engineer".
 
+## Other platforms considered (2026-10-08)
+
+- **MyCareersFuture** (Singapore's government job portal). It has a clean
+  public search API (`api.mycareersfuture.gov.sg/v2/jobs`: 394 "AI Engineer"
+  matches, no bot checks), and applications happen on the portal itself.
+  But applying needs a Singpass login **"for Singapore Citizens and Permanent
+  Residents only"**, so it's useless to an owner on a work pass. Not built.
+- **JobStreet** (`sg.jobstreet.com`) and **NodeFlair** both answered a plain
+  request with Cloudflare's "Just a moment…" challenge (HTTP 403). That's the
+  same protection that refuses the bot's browser on Indeed. Not pursued.
+- **Greenhouse / Lever / Ashby / Workday**: the appliers exist, but only 2 of
+  36 company-site hand-offs from LinkedIn used them (Singapore employers mostly
+  run their own career sites). Low yield for now.
+
+So LinkedIn is the platform to get more out of.
+
 ## SmartRecruiters: deliberately manual
 
 The apply form sits behind DataDome. It served a CAPTCHA headless, and after
@@ -298,6 +314,52 @@ silently. Now:
 - one bad job is skipped rather than abandoning the platform's search;
 - a dead browser is relaunched;
 - the browser is closed while idle (memory).
+
+**The Mongo flap (2026-10-12).** The launchd log filled with "No primary
+available for writes" tracebacks while the runner was up and `/status` said
+offline: the Mac's DNS/network dropped for a while, Atlas itself was fine.
+The outage found four gaps, each fixed and tested:
+
+- `recover_interrupted` and the first browser launch ran before the retrying
+  loop, so a blip in the first seconds ended the run and the runner marked
+  it stopped. They're inside the retry now.
+- `connect()` in the runner had no retry: launchd restarted it every 30s.
+  It waits with back-off (30s → 5 min) now.
+- The write recording an outcome ran unguarded right after a real Submit:
+  if it failed, the doc stayed `applying`, the day's count and the Telegram
+  notice were lost. The count is now incremented in memory first, the write
+  is retried (3 attempts, idempotent), the notice goes out regardless, and
+  `recover_interrupted` runs every cycle to mark what's left.
+- The daily count was in memory only between midnights, and a failed count
+  assumed 0. It's re-read from Mongo before every application, and a failed
+  read counts as "limit reached".
+
+Related, found the same day: the next application was *claimed* before the
+gap between applications was slept, so a restart during the gap turned a
+never-attempted application into a non-retryable `unconfirmed`. The gap is
+slept first now. And an LLM transport failure (a Groq 429) was caught like a
+rejected letter, queuing the job for review with an empty cover letter;
+only a validator rejection falls back to the template now, anything else
+leaves the job for the next cycle.
+
+## Unused in this repo
+
+Ported with the original data layer and kept because the vendored copy in
+`ai-digest` mounts `autoapply.main:app` (FastAPI) at `/autoapply`; nothing
+in this repo's loop or Telegram side calls them:
+
+- `autoapply/main.py` and `autoapply/routes/` (applications, analytics;
+  see [architecture.md](architecture.md#http-api-optional)).
+- In `autoapply/db.py`: `update_status`, `delete_screening_answer`,
+  `export_csv`, `get_feed_events*`, the `uploaded_documents`,
+  `knowledge_base` / `kb_usage_log`, `roles`, `resume_presets` and
+  `custom_templates` functions, `get_daily_analytics`,
+  `get_enhanced_analytics`, `is_first_run`; `init_indexes` is only reached
+  through `connect()`.
+- `models.ResumeVersion` (the `resume_versions` collection is gone).
+
+Leave them until the ai-digest side drops the mount; then delete them here
+in one pass.
 
 ## Kept from the original
 

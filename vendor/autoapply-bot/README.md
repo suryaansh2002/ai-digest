@@ -30,9 +30,10 @@ Mac plus a MongoDB database. It can also be a webhook on any host.
 
 ## What it does
 
-- **Searches** LinkedIn's public job listings and Indeed for every title ×
-  location you set, newest first. It skips jobs it has already seen without
-  even loading them, and remembers filtered ones for the run.
+- **Searches** LinkedIn's public job listings (Easy Apply postings by
+  default) and Indeed for every title × location you set, newest first. It
+  skips jobs it has already seen without even loading them, and remembers
+  filtered ones for the run.
 - **Filters and scores**: location is a hard requirement, the company
   blacklist uses whole-word matching (so "ST Engineering" never blocks "East
   Engineering"), and titles are matched.
@@ -124,6 +125,7 @@ Linux: [systemd unit](docs/setup.md#linux-systemd). Then message your bot:
 | Stop | `/autoapply stop` |
 | Reviews waiting / approve a lost one | `/autoapply pending` · `/autoapply approve 12` |
 | Jobs to apply to by hand | `/autoapply manual` |
+| A cover letter for one of those / mark it applied | `/autoapply letter 12` · `/autoapply done 12` |
 | Change a setting | `/autoapply set per_day 5` (send `/autoapply set` for the list) |
 
 All commands and buttons: **[docs/telegram.md](docs/telegram.md)**.

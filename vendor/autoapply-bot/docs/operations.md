@@ -40,7 +40,7 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
 | Change targets | `/autoapply set titles …` / `locations …`, or edit `profile.yaml` + `scripts/seed_profile.py` |
 | Re-import an updated resume | Update `resume_pdf` in `profile.yaml`, re-run `scripts/seed_profile.py` |
 | See / fix screening answers | `/autoapply answers` · `/autoapply answer <keyword>=<answer>` |
-| Apply to the leftovers by hand | `/autoapply manual` |
+| Apply to the leftovers by hand | `/autoapply manual` · `/autoapply letter <id>` for a cover letter · `/autoapply done <id>` once applied |
 | Test a form without submitting | `.venv/bin/python scripts/dry_run.py <job url> --headless` (stop the loop first). Indeed: pass the smartapply link with `--platform indeed` and **no** `--headless`. |
 | Preview what a search finds | `.venv/bin/python scripts/search_preview.py` (no applying) |
 
@@ -49,6 +49,7 @@ tail -f .autoapply_local/runner.log                   # what the loop is doing
 | Symptom | Cause → fix |
 |---|---|
 | Status says **runner 🔴 offline** | The Mac is asleep, or the runner is stopped. Wake the Mac, then `scripts/install_runner.py --status`; if it isn't running, `scripts/install_runner.py`. Check `~/Library/Logs/autoapply-runner.log` for startup crashes. |
+| Runner is up, but status says **offline** and the launchd log has `No primary available for writes` / `ServerSelectionTimeoutError` tracebacks | The Mac briefly lost Mongo (a local DNS or network flap; Atlas itself was fine). Benign and self-healing: the runner keeps polling (one traceback per outage, then one line per poll), a running loop backs off and retries, an outcome write right after a Submit is retried and the count is kept in memory, and a startup during the outage waits with back-off instead of crash-looping. Nothing to do unless it lasts: then check the Mac's network and `runner.log` for "recovered after N failure(s)". |
 | `start` replied, but nothing happens | The runner is offline (see above), or `desired` was reset because the loop exited: check `runner.log` for "Not starting" (lock held) or "Bot loop didn't start". |
 | **"⚠️ Indeed is showing a 'Verify you are human' check"** | Indeed's Cloudflare flagged the bot's browser (sometimes the network). The bot leaves Indeed alone for 6h (LinkedIn continues). Try clearing it yourself: `.venv/bin/python scripts/login.py indeed --verify` opens Indeed in the bot's profile; tick the box, and the window closes once results load. If it keeps coming back, Indeed is refusing automated browsers: run LinkedIn only (`/autoapply set platforms linkedin`) and retry `--verify` in a week or two. A runner restart clears the 6h timer. |
 | Indeed: `login_required` / "Indeed sign-in required" | `.venv/bin/python scripts/login.py indeed`, then `/autoapply retry <id>`. |

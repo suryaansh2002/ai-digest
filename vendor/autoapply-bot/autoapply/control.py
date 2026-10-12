@@ -43,6 +43,10 @@ RUNNER_STALE_AFTER = timedelta(seconds=45)  # no heartbeat this long = offline
 # a hand-started one): a second runner stands by until the lease lapses.
 RUNNER_LOCK_ID = "runner"
 RUNNER_LOCK_TTL = timedelta(seconds=30)
+# Mongo unreachable at startup (DNS, wifi, Atlas): wait it out instead of
+# crashing. launchd would otherwise restart the runner every 30s
+# (ThrottleInterval) and the log filled with the same traceback.
+CONNECT_BACKOFF_SECONDS = (30, 60, 120, 300)  # after 1, 2, 3, 4+ failures; 5 min cap
 
 
 def _col(name: str):
@@ -127,6 +131,30 @@ class _KeepAwake:
             self._proc = None
 
 
+async def connect_with_retry(stop: asyncio.Event | None = None) -> bool:
+    """aa_db.connect(), retried with back-off until it works or `stop` is
+    set. Returns False only when stopped first."""
+    stop = stop or asyncio.Event()
+    failures = 0
+    while not stop.is_set():
+        try:
+            await aa_db.connect()
+            if failures:
+                logger.info("Mongo reachable after %d failed attempt(s)", failures)
+            return True
+        except Exception as e:
+            failures += 1
+            delay = CONNECT_BACKOFF_SECONDS[min(failures, len(CONNECT_BACKOFF_SECONDS)) - 1]
+            logger.warning("Mongo connect failed (%s: %s) — retrying in %ss",
+                           type(e).__name__, e, delay, exc_info=failures == 1)
+            await aa_db.close()  # drop the half-made client so connect() tries again
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=delay)
+            except asyncio.TimeoutError:
+                pass
+    return False
+
+
 async def run_runner(stop: asyncio.Event | None = None) -> None:
     """Poll the control doc and drive bot_loop on THIS machine until `stop`."""
     from autoapply import bot_loop
@@ -135,15 +163,15 @@ async def run_runner(stop: asyncio.Event | None = None) -> None:
     stop = stop or asyncio.Event()
     host = f"{socket.gethostname()}:{os.getpid()}"
     keep_awake = _KeepAwake()
-    ctl = await get_control()
-    # Start from the CURRENT sequence numbers: a wake/login decision issued
-    # before this runner existed isn't replayed, but a desired "running" IS
-    # resumed (e.g. the Mac rebooted mid-run).
+    # Sequence numbers are taken from the FIRST successful poll (inside the
+    # retrying loop, so a Mongo blip at startup can't end the runner): a
+    # wake/login decision issued before this runner existed isn't replayed,
+    # but a desired "running" IS resumed (e.g. the Mac rebooted mid-run).
     seen_run = None
-    seen_wake = ctl.get("wake_seq", 0)
-    seen_login = ctl.get("login_seq", 0)
+    seen_wake = seen_login = None
     logger.info("AutoApply runner up on %s (polling every %ss)", host, POLL_SECONDS)
     standby_logged = False
+    poll_failures = 0
 
     while not stop.is_set():
         try:
@@ -161,6 +189,8 @@ async def run_runner(stop: asyncio.Event | None = None) -> None:
                 logger.info("Runner lease acquired — now active")
                 standby_logged = False
             ctl = await get_control()
+            if seen_wake is None:
+                seen_wake, seen_login = ctl.get("wake_seq", 0), ctl.get("login_seq", 0)
             desired = ctl.get("desired", "stopped")
             run_seq = ctl.get("run_seq", 0)
             running = bot_loop.is_running()
@@ -199,8 +229,18 @@ async def run_runner(stop: asyncio.Event | None = None) -> None:
                           "state": bot_state.get_status_dict()}},
                 upsert=True,
             )
-        except Exception:
-            logger.warning("Runner poll failed — retrying", exc_info=True)
+            if poll_failures:
+                logger.info("Runner poll recovered after %d failure(s)", poll_failures)
+                poll_failures = 0
+        except Exception as e:
+            # The full traceback once per outage, then one line per poll
+            # (a Mongo/DNS flap used to fill the log with identical dumps).
+            poll_failures += 1
+            if poll_failures == 1:
+                logger.warning("Runner poll failed — retrying", exc_info=True)
+            else:
+                logger.warning("Runner poll failed (%d in a row: %s: %s) — retrying",
+                               poll_failures, type(e).__name__, e)
         try:
             await asyncio.wait_for(stop.wait(), timeout=POLL_SECONDS)
         except asyncio.TimeoutError:

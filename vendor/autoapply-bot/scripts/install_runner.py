@@ -49,6 +49,10 @@ def _plist(telegram: bool = False) -> dict:
         "RunAtLoad": True,
         "KeepAlive": True,
         "ThrottleInterval": 30,          # crash-looping waits 30s between restarts
+        # On SIGTERM the runner stops a running loop cleanly first (finishing
+        # the Playwright step in flight, recording its outcome); launchd's
+        # default 20s before SIGKILL could cut that short.
+        "ExitTimeOut": 180,
         "ProcessType": "Background",
         "StandardOutPath": str(LOG),
         "StandardErrorPath": str(LOG),

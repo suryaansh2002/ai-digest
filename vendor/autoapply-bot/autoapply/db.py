@@ -1,28 +1,34 @@
 """Mongo (Motor) data layer for autoapply — replaces the forked AutoApply's
 db/database.py (SQLite). Same public method names/signatures as the original
-`Database` class wherever possible (now async), so routes/core code ported
-later needs minimal rewriting beyond adding `await`. See docs/decisions.md's "Planned:
-AutoApply merge" section for why this exists and what it deliberately changes.
+`Database` class wherever possible (now async), so the ported routes needed
+little rewriting beyond adding `await`.
 
 Collection layout (own Mongo *database* — see autoapply/config.py — so nothing
-here can collide with the digest's or to-do bot's collections):
+here can collide with a host app's collections):
   counters            — one doc per collection, {_id: name, seq: int}, backs the
                          integer auto-increment ids the original SQLite schema
                          used (kept so `Application.id: int` etc. need no change).
-  applications, feed_events, uploaded_documents,
-  knowledge_base, roles, resume_presets, kb_usage_log, custom_templates,
-  portal_credentials — one collection per original SQLite table, `_id` = the
-                         integer id (see `_next_id`).
-  config              — single document (_id="app_config") holding the user's
-                         AppConfig (profile/search/bot/llm/...). See load_config/
-                         save_config.
-  watchdog_heartbeat  — single document (_id="heartbeat") the bot loop's tick()
-                         writes to; read at boot by the watchdog's crash-on-restart
-                         check (Phase 5 — not written to yet by this module).
+  applications        — one doc per job seen; `_id` = the integer id. See
+                         "Review queue" below for the lifecycle and the fields
+                         added to the original row.
+  screening_answers, screening_questions — see "Screening answers & questions".
+  feed_events         — the loop's event log (bot_loop's `emit`).
+  config              — the user's AppConfig (_id="app_config"; load_config/
+                         save_config) and the pause flag (_id="bot_pause").
+  watchdog_heartbeat  — the loop's last tick (_id="heartbeat"), written by
+                         bot_loop on every cycle and shown by /autoapply status
+                         as "Last run".
+  control, locks      — the runner protocol and the leases (autoapply/control.py).
+  portal_credentials  — company-site logins (autoapply/portal_auth.py).
+  uploaded_documents, knowledge_base, roles, resume_presets, kb_usage_log,
+  custom_templates    — ported with the original data layer; nothing in this
+                         repo's loop or Telegram side uses them (see
+                         docs/decisions.md, "Unused in this repo").
+  GridFS buckets      — autoapply/session_store.py.
 
 Timestamps: stored as `datetime` (UTC), but every read converts back to the
 original SQLite `"YYYY-MM-DD HH:MM:SS"` string format before returning, since
-existing/ported frontend code expects that shape.
+the models and the routes expect that shape.
 """
 from __future__ import annotations
 
@@ -392,14 +398,37 @@ async def count_applied_since(since: datetime) -> int:
 
 
 async def recover_interrupted() -> int:
-    """An application left "applying" means the process died mid-apply — it
-    may or may not have been submitted. Never re-queue it automatically."""
+    """An application left "applying" means the process died mid-apply, or
+    the write recording its outcome failed after a real Submit — it may or
+    may not have been submitted. Never re-queue it automatically, and count
+    it toward the day's limit like any other `unconfirmed` (submitted_at)."""
+    now = _now()
     result = await _col("applications").update_many(
         {"status": "applying"},
-        {"$set": {"status": "unconfirmed", "updated_at": _now(),
+        {"$set": {"status": "unconfirmed", "updated_at": now, "submitted_at": now,
                   "error_message": "Interrupted while applying — check whether it was submitted"}},
     )
     return result.modified_count
+
+
+async def mark_applied_manually(application_id: int) -> Application | None:
+    """/autoapply done <id>: the owner applied by hand to a job on the manual
+    list. Not a bot submission (no submitted_at, so it doesn't count against
+    the daily limit), but active for duplicate checks (dedup.ACTIVE_STATUSES)."""
+    doc = await _col("applications").find_one_and_update(
+        {"_id": application_id, "status": "manual_required"},
+        {"$set": {"status": "applied_manually", "updated_at": _now()}},
+        return_document=True,
+    )
+    return Application(**_out(doc, APPLICATION_TS_FIELDS)) if doc else None
+
+
+async def set_cover_letter(application_id: int, text: str, path: str | None) -> None:
+    """A cover letter written after the fact (/autoapply letter <id>)."""
+    await _col("applications").update_one(
+        {"_id": application_id},
+        {"$set": {"cover_letter_text": text, "cover_letter_path": path, "updated_at": _now()}},
+    )
 
 
 RETRYABLE_STATUSES = ("login_required", "error", "needs_answers")
@@ -1395,9 +1424,10 @@ async def is_first_run() -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Watchdog heartbeat (Phase 5 writes to this each bot-loop tick(); this module
-# only provides the read/write primitives so Phase 5 doesn't need its own
-# collection wiring).
+# Loop heartbeat: bot_loop writes it on every cycle (status running / idle /
+# outside_active_hours / stopped, applications_today, …) and /autoapply
+# status shows it as "Last run". Not the runner's online heartbeat, which is
+# the `runner` doc in `control` (autoapply/control.py).
 # ---------------------------------------------------------------------------
 
 _HEARTBEAT_ID = "heartbeat"
@@ -1417,10 +1447,11 @@ async def get_heartbeat() -> dict | None:
 
 
 # ---------------------------------------------------------------------------
-# Bot pause flag — set/read by the /autoapply Telegram commands (Phase 4.4);
-# Phase 5's bot loop must check `is_paused()` before each apply and skip while
-# true. Lives in `config` alongside AppConfig rather than a new collection,
-# since it's really just one more piece of bot control state.
+# Bot pause flag — set by /autoapply pause|resume; the loop checks it before
+# each application and between search results (bot_loop._wait_while_paused)
+# and waits while it's set. Lives in `config` alongside AppConfig rather
+# than a new collection, since it's really just one more piece of bot
+# control state.
 # ---------------------------------------------------------------------------
 
 _PAUSE_ID = "bot_pause"

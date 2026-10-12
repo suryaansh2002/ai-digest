@@ -176,6 +176,10 @@ class SearchCriteria(BaseModel):
     experience_levels: list[str] = ["mid", "senior"]
     # LinkedIn only: day | week | month | any (POSTED_WITHIN_SECONDS).
     posted_within: str = "any"
+    # LinkedIn only: ask for Easy Apply postings (f_AL=true). About 60% of
+    # unfiltered results hand off to company sites and can only land on the
+    # manual list, each costing a job-page visit to find that out.
+    easy_apply_only: bool = True
 
 
 class ScheduleConfig(BaseModel):

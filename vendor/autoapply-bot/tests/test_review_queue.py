@@ -1114,3 +1114,302 @@ async def test_unconfirmed_linkedin_applications_are_reverified_read_only(loop_e
     assert (await aa_db.get_application(ids["unclear"])).status == "unconfirmed"
     assert (await aa_db.get_application(ids["old"])).status == "unconfirmed"
     assert any(t == "APPLIED" and "Confirmed after all" in k["message"] for t, k in loop_env.events)
+
+
+# ---------------------------------------------------------------------------
+# 2026-10-12 live findings: a restart mid-gap, a Mongo write failing right
+# after a Submit, a Mongo blip at startup, an LLM outage, and the manual list.
+# ---------------------------------------------------------------------------
+
+async def _two_approved():
+    first = await _app(token="a", external_id="linkedin-a")
+    second = await _app(token="b", external_id="linkedin-b")
+    await aa_db.decide_review("a", "approve")
+    await asyncio.sleep(0.01)
+    await aa_db.decide_review("b", "approve")
+    return first, second
+
+
+async def test_a_stop_during_the_gap_between_applications_leaves_the_next_one_approved(loop_env, monkeypatch):
+    """The next application was CLAIMED (`applying`) before the gap, so a
+    restart during the gap made recover_interrupted turn a never-attempted
+    application into a non-retryable `unconfirmed`."""
+    first, second = await _two_approved()
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(success=True))
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    during_gap = []
+
+    def killed_mid_gap(seconds):
+        during_gap.append(call_async(aa_db.get_application(second)).status)
+        bot_state.stop()
+
+    monkeypatch.setattr(loop_mod, "_interruptible_sleep", killed_mid_gap)
+    config = _config()
+    config.bot.delay_between_applications_seconds = 60
+
+    n = await asyncio.to_thread(loop_mod._process_queue, config, MagicMock(), call_async, loop_env.emit)
+
+    assert n == 1 and (await aa_db.get_application(first)).status == "applied"
+    assert during_gap == ["approved"]                       # not claimed until the gap is over
+    assert (await aa_db.get_application(second)).status == "approved"
+    assert await aa_db.recover_interrupted() == 0           # a restart finds nothing to mark
+
+
+async def test_a_failed_outcome_write_after_submit_is_retried(loop_env, monkeypatch):
+    app_id = await _app()
+    await aa_db.decide_review("tok1", "approve")
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(success=True))
+    monkeypatch.setattr(loop_mod, "FINISH_RETRY_SECONDS", 0)
+    real_finish, attempts = aa_db.finish_application, []
+
+    async def flaky_finish(application_id, status, error_message):
+        attempts.append(status)
+        if len(attempts) == 1:
+            raise RuntimeError("No primary available for writes")
+        await real_finish(application_id, status, error_message)
+
+    monkeypatch.setattr(aa_db, "finish_application", flaky_finish)
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+
+    n = await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async, loop_env.emit)
+
+    assert n == 1 and attempts == ["applied", "applied"]
+    assert (await aa_db.get_application(app_id)).status == "applied"
+    assert bot_state.applied_today == 1
+    assert [t for t, _ in loop_env.events if t == "APPLIED"]
+
+
+async def test_an_outcome_write_that_keeps_failing_still_counts_and_notifies(loop_env, monkeypatch):
+    """Live: "No primary available for writes" right after a real Submit left
+    the doc `applying`, the count at 0 and the owner uninformed."""
+    app_id = await _app()
+    await aa_db.decide_review("tok1", "approve")
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(success=True))
+    monkeypatch.setattr(loop_mod, "FINISH_RETRY_SECONDS", 0)
+
+    async def mongo_down(*args):
+        raise RuntimeError("No primary available for writes")
+
+    monkeypatch.setattr(aa_db, "finish_application", mongo_down)
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+
+    n = await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async, loop_env.emit)
+
+    assert n == 1
+    assert bot_state.applied_today == 1                               # counted in memory first
+    assert [t for t, _ in loop_env.events if t == "APPLIED"]          # the owner still hears
+    assert (await aa_db.get_application(app_id)).status == "applying"
+    # The next cycle's recovery marks it, and it counts toward the limit
+    # after a restart too (submitted_at).
+    assert await aa_db.recover_interrupted() == 1
+    app = await aa_db.get_application(app_id)
+    assert app.status == "unconfirmed" and app.submitted_at
+    assert await aa_db.count_applied_since(datetime.now(timezone.utc) - timedelta(hours=1)) == 1
+
+
+async def test_a_failed_daily_count_is_treated_as_limit_reached(loop_env, monkeypatch):
+    """Fail closed: when Mongo can't say how many went out today, nothing
+    more goes out."""
+    app_id = await _app()
+    await aa_db.decide_review("tok1", "approve")
+    apply = MagicMock()
+    monkeypatch.setattr(loop_mod, "_apply_to_job", apply)
+
+    async def mongo_down(since):
+        raise RuntimeError("No primary available for writes")
+
+    monkeypatch.setattr(aa_db, "count_applied_since", mongo_down)
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+
+    n = await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async, loop_env.emit)
+
+    assert n == 0 and apply.call_count == 0
+    assert (await aa_db.get_application(app_id)).status == "approved"
+
+
+async def test_the_daily_count_is_reread_before_every_application(loop_env, monkeypatch):
+    """Another process (or an earlier run today) submitted meanwhile: the
+    in-memory counter alone would have handed out one too many."""
+    first, second = await _two_approved()
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(success=True))
+    real_count = aa_db.count_applied_since
+
+    async def counts_one_more(since):
+        return await real_count(since) + 1
+
+    monkeypatch.setattr(aa_db, "count_applied_since", counts_one_more)
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+
+    n = await asyncio.to_thread(loop_mod._process_queue, _config(max_per_day=2), MagicMock(),
+                                call_async, loop_env.emit)
+
+    assert n == 1 and (await aa_db.get_application(second)).status == "approved"
+
+
+async def test_the_loop_lock_is_renewed_while_applying_a_queue(loop_env, monkeypatch):
+    """A queue of applications can outlast the 10-minute loop lease."""
+    await _two_approved()
+    monkeypatch.setattr(loop_mod, "_apply_to_job", lambda *a, **k: ApplyResult(success=True))
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    renewals = []
+
+    n = await asyncio.to_thread(loop_mod._process_queue, _config(), MagicMock(), call_async,
+                                loop_env.emit, renew_lock=lambda: renewals.append(1))
+
+    assert n == 2 and len(renewals) >= 2
+
+
+async def test_a_mongo_blip_at_startup_doesnt_end_the_run(loop_env, monkeypatch, tmp_path):
+    """recover_interrupted and the browser launch sat before the retrying
+    loop: one failed call in the first seconds ended the run, and the runner
+    then marked it stopped."""
+    from unittest.mock import AsyncMock
+    await _seed_config()
+    real_recover, calls = aa_db.recover_interrupted, {"recover": 0, "cycles": 0}
+
+    async def flaky_recover():
+        calls["recover"] += 1
+        if calls["recover"] == 1:
+            raise RuntimeError("No primary available for writes")
+        return await real_recover()
+
+    def one_cycle(config, searchers, browser, page, *a, **k):
+        calls["cycles"] += 1
+        bot_state.stop()
+        return page
+
+    monkeypatch.setattr(aa_db, "recover_interrupted", flaky_recover)
+    monkeypatch.setattr(loop_mod, "BrowserManager", lambda *a, **k: _FakeBrowser())
+    monkeypatch.setattr(loop_mod, "CYCLE_BACKOFF_SECONDS", [0])
+    monkeypatch.setattr(loop_mod, "_check_linkedin_session", lambda page, emit: False)
+    monkeypatch.setattr(loop_mod, "_run_cycle", one_cycle)
+    monkeypatch.setattr(loop_mod.session_store, "restore_profile_files", AsyncMock(return_value=[]))
+    monkeypatch.setattr(loop_mod.session_store, "load_session_cookies", AsyncMock(return_value=[]))
+
+    await asyncio.to_thread(loop_mod.run_bot, asyncio.get_running_loop(), tmp_path)
+
+    assert calls == {"recover": 2, "cycles": 1}
+    assert (await aa_db.get_heartbeat())["status"] == "stopped"
+
+
+async def test_an_llm_outage_leaves_the_job_for_the_next_cycle(loop_env, monkeypatch):
+    """Live: a Groq 429 queued the job for review with no cover letter."""
+    def groq_down(scored, config, profile_dir):
+        raise loop_mod.CoverLetterUnavailable("RuntimeError: groq API error (429)")
+
+    monkeypatch.setattr(loop_mod, "_prepare_docs", groq_down)
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+
+    outcome = await asyncio.to_thread(loop_mod._handle_found_job, _raw(), _config(), MagicMock(),
+                                      call_async, loop_env.emit, loop_env.tmp)
+
+    assert outcome == loop_mod.RETRY_LATER
+    assert await aa_db.get_all_applications() == []            # not queued letterless, not recorded
+    assert not [t for t, _ in loop_env.events if t == "REVIEW"]
+    assert any("429" in k.get("message", "") for t, k in loop_env.events if t == "JOB_ERROR")
+
+
+async def _manual(external_id="linkedin-9", description="Build LLM agents in Python.", **kw):
+    extra = {"description": description} if description is not None else None
+    return await aa_db.save_application(
+        external_id=external_id, platform="linkedin", job_title="ML <Eng>", company="R&D Co",
+        location="Singapore", salary=None, apply_url="https://jobs.apple.com/x?a=1&b=2",
+        match_score=70, resume_path=None, cover_letter_path=None, cover_letter_text=None,
+        status="manual_required", error_message="Apply manually: external application on jobs.apple.com",
+        extra=extra, **kw)
+
+
+async def test_manual_listing_shows_score_and_location_and_done_removes_it(sent):
+    from autoapply import dedup
+    app_id = await _manual()
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "manual")
+    text = sent[-1]["text"]
+    assert f"#{app_id}" in text and "score 70" in text and "Singapore" in text
+
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"done #{app_id}")
+    assert "applied by hand" in sent[-1]["text"]
+    assert (await aa_db.get_application(app_id)).status == "applied_manually"
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "manual")
+    assert "Nothing waiting" in sent[-1]["text"]
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"done {app_id}")
+    assert "isn't on the manual list" in sent[-1]["text"]
+    # Applied by hand = active: the same role found again is a duplicate.
+    assert "applied_manually" in dedup.ACTIVE_STATUSES
+    [active] = await aa_db.get_active_at_company("R&D Co", dedup.ACTIVE_STATUSES)
+    assert active.id == app_id
+    # Not a bot submission: it doesn't use up the daily limit.
+    assert await aa_db.count_applied_since(datetime.now(timezone.utc) - timedelta(hours=1)) == 0
+
+
+async def test_letter_writes_a_cover_letter_for_a_manual_job_on_demand(sent, monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+    from autoapply import ai_engine, session_store
+    await _seed_config()
+    app_id = await _manual()
+    calls = []
+
+    def fake_letter(**kwargs):
+        calls.append(kwargs)
+        path = kwargs["output_dir"] / "9.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Dear team, I build <agents> & ship them.")
+        return path
+
+    monkeypatch.setattr(ai_engine, "generate_cover_letter", fake_letter)
+    monkeypatch.setattr(session_store, "restore_profile_files", AsyncMock(return_value=[]))
+    monkeypatch.setattr(loop_mod, "LOCAL_DATA_DIR", tmp_path)
+
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"letter {app_id}")
+
+    assert calls[0]["job"].raw.description == "Build LLM agents in Python."
+    assert calls[0]["experience_dir"] == tmp_path / "profile" / "experiences"
+    assert "Writing a cover letter" in sent[-2]["text"]
+    assert "Dear team, I build &lt;agents&gt; &amp; ship them." in sent[-1]["text"]
+    assert (await aa_db.get_application(app_id)).cover_letter_text.startswith("Dear team")
+
+
+async def test_letter_needs_a_stored_description_and_a_manual_job(sent, monkeypatch):
+    from unittest.mock import AsyncMock
+    from autoapply import ai_engine, session_store
+    await _seed_config()
+    monkeypatch.setattr(session_store, "restore_profile_files", AsyncMock(return_value=[]))
+    no_description = await _manual(external_id="linkedin-8", description=None)
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"letter {no_description}")
+    assert "no stored job description" in sent[-1]["text"]
+    pending = await _app()
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"letter {pending}")
+    assert "isn't on the manual list" in sent[-1]["text"]
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "letter nope")
+    assert "Usage" in sent[-1]["text"]
+
+    rejected = await _manual()
+    monkeypatch.setattr(ai_engine, "generate_cover_letter",
+                        lambda **kw: (_ for _ in ()).throw(ai_engine.GenerationRejected("rejected after 2 attempts")))
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, f"letter {rejected}")
+    assert "No letter" in sent[-1]["text"] and "rejected after 2 attempts" in sent[-1]["text"]
+
+
+async def test_set_easy_apply_only_for_linkedin(sent):
+    await _seed_config()
+    assert (await aa_db.load_config()).search_criteria.easy_apply_only is True
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "set easy_apply_only off")
+    assert sent[-1]["text"].startswith("✅")
+    assert (await aa_db.load_config()).search_criteria.easy_apply_only is False
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "config")
+    assert "Easy Apply only: off" in sent[-1]["text"]
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "set easy_apply_only maybe")
+    assert sent[-1]["text"].startswith("⚠️")
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "set easy_apply on")
+    assert (await aa_db.load_config()).search_criteria.easy_apply_only is True
+
+
+async def test_set_says_which_settings_a_running_loop_picks_up(sent, monkeypatch):
+    from autoapply import control
+    await _seed_config()
+    await control._col("control").update_one(
+        {"_id": control.RUNNER_ID},
+        {"$set": {"host": "mac:1", "last_seen": control._now(), "loop_running": True}}, upsert=True)
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "set per_day 4")
+    assert "within a minute" in sent[-1]["text"]
+    await autoapply_bridge.handle_command(OWNER_ID, OWNER_ID, "set min_score 60")
+    assert "next /autoapply start" in sent[-1]["text"] and "per_day" in sent[-1]["text"]

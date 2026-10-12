@@ -127,3 +127,73 @@ async def test_a_second_runner_stands_by(env):
     await _run_for(0.1)
     assert env["starts"] == []                                 # standing by
     assert (await control.get_control())["desired"] == "running"
+
+
+# ---------------------------------------------------------------------------
+# Mongo outages (2026-10-12): "No primary available for writes" in the launchd
+# log while the runner was up and /status said offline. Benign and
+# self-healing, as long as nothing crashes or crash-loops meanwhile.
+# ---------------------------------------------------------------------------
+
+async def test_connect_retries_with_backoff_instead_of_crashing(env, monkeypatch):
+    """launchd restarts a crashed runner every 30s; a Mongo/DNS outage at
+    startup used to produce exactly that crash loop."""
+    from unittest.mock import AsyncMock
+    attempts = []
+
+    async def flaky_connect():
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise RuntimeError("No primary available for writes")
+
+    monkeypatch.setattr(aa_db, "connect", flaky_connect)
+    monkeypatch.setattr(aa_db, "close", AsyncMock())   # keep the test fixture's mock client
+    monkeypatch.setattr(control, "CONNECT_BACKOFF_SECONDS", (0.01,))
+    assert await control.connect_with_retry(asyncio.Event()) is True
+    assert len(attempts) == 3
+
+
+async def test_connect_retry_gives_up_only_when_stopped(env, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    async def never():
+        raise RuntimeError("No primary available for writes")
+
+    monkeypatch.setattr(aa_db, "connect", never)
+    monkeypatch.setattr(aa_db, "close", AsyncMock())
+    monkeypatch.setattr(control, "CONNECT_BACKOFF_SECONDS", (0.01,))
+    stop = asyncio.Event()
+    asyncio.get_running_loop().call_later(0.05, stop.set)
+    assert await control.connect_with_retry(stop) is False
+
+
+async def test_runner_survives_a_mongo_blip_before_its_first_poll(env, monkeypatch):
+    """get_control() ran before the retrying loop: one failed call ended the
+    runner, and launchd restarted it 30s later."""
+    real = control.get_control
+    calls = []
+
+    async def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("No primary available for writes")
+        return await real()
+
+    monkeypatch.setattr(control, "get_control", flaky)
+    await control.request_start(None)
+    await _run_for(0.2)
+    assert env["starts"] == [None]
+
+
+async def test_poll_failures_log_one_traceback_per_outage(env, monkeypatch, caplog):
+    import logging
+
+    async def down():
+        raise RuntimeError("No primary available for writes")
+
+    monkeypatch.setattr(control, "get_control", down)
+    with caplog.at_level(logging.WARNING, logger="autoapply.control"):
+        await _run_for(0.1)
+    failed = [r for r in caplog.records if r.getMessage().startswith("Runner poll failed")]
+    assert len(failed) >= 3
+    assert failed[0].exc_info and not any(r.exc_info for r in failed[1:])

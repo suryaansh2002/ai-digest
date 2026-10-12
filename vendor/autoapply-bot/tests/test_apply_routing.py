@@ -278,3 +278,14 @@ async def test_record_manual_saves_link_and_dedups(mock_db):
     assert apps[0].apply_url == target
     assert "careers-page.com" in apps[0].error_message
     assert await aa_db.exists(scored.raw.external_id, scored.raw.platform) is True
+
+
+async def test_record_manual_keeps_the_description_for_a_letter_later(mock_db):
+    """/autoapply letter <id> writes a cover letter from the stored
+    description; manual jobs used to be recorded without one."""
+    call_async = loop_mod._call_async_factory(asyncio.get_running_loop())
+    scored = _scored()
+    await asyncio.to_thread(loop_mod._record_manual, call_async, scored,
+                            "https://jobs.example.com/1", "external application on jobs.example.com")
+    [app] = await aa_db.get_all_applications()
+    assert app.description == scored.raw.description and app.location == "Singapore" and app.match_score == 75

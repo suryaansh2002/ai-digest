@@ -53,11 +53,14 @@ def _setup_logging() -> None:
 async def _main(telegram: bool, delete_webhook: bool) -> None:
     from autoapply import control, db as aa_db
 
-    await aa_db.connect()
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
+    # Mongo down at startup (DNS, wifi): wait with back-off rather than
+    # crash and let launchd restart us every 30s.
+    if not await control.connect_with_retry(stop):
+        return
     tasks = [asyncio.create_task(control.run_runner(stop), name="runner")]
     if telegram:
         from autoapply import telegram_poll

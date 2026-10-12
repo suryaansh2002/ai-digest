@@ -133,10 +133,14 @@ class LinkedInSearcher(BaseSearcher):
             posted = getattr(criteria, "posted_within", "any")
             if posted in POSTED_WITHIN_SECONDS:
                 url += f"&f_TPR=r{POSTED_WITHIN_SECONDS[posted]}"
+            easy_apply = getattr(criteria, "easy_apply_only", True)
+            if easy_apply:
+                url += "&f_AL=true"  # LinkedIn's "Easy Apply" filter
 
-            logger.info("LinkedIn: searching '%s' in '%s'%s%s (start=%d)",
+            logger.info("LinkedIn: searching '%s' in '%s'%s%s%s (start=%d)",
                         title, where, " [remote]" if remote else "",
-                        f" [posted: last {posted}]" if posted in POSTED_WITHIN_SECONDS else "", start)
+                        f" [posted: last {posted}]" if posted in POSTED_WITHIN_SECONDS else "",
+                        " [easy apply]" if easy_apply else "", start)
             page.goto(url, wait_until="domcontentloaded", timeout=30000)
             time.sleep(2)
 
@@ -150,16 +154,24 @@ class LinkedInSearcher(BaseSearcher):
             drafts = self._collect_page_drafts(page)
             if not drafts:
                 break
+            page_seen = 0
             for draft in drafts:
                 if found >= remaining:
                     break
                 if is_seen(f"linkedin-{draft['job_id']}"):
                     seen += 1
+                    page_seen += 1
                     continue
                 raw_job = self._hydrate_job(page, draft)
                 if raw_job:
                     found += 1
                     yield raw_job
+            if page_seen == len(drafts):
+                # Newest first (sortBy=DD): once a whole page is already
+                # seen, the next pages are older still — stop paging.
+                logger.info("LinkedIn: every job on page %d of '%s' in '%s' was already seen — "
+                            "not fetching older pages", page_num + 1, title, where)
+                break
         logger.info("LinkedIn: '%s' in '%s'%s — %d new, %d already seen",
                     title, where, " [remote]" if remote else "", found, seen)
 
