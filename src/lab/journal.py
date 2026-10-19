@@ -16,8 +16,11 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Any
 
-from pymongo import ASCENDING, DESCENDING, MongoClient
+from datetime import timedelta
+
+from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.database import Database
+from pymongo.errors import DuplicateKeyError
 
 from lab.config import NY
 
@@ -164,6 +167,41 @@ class Journal:
     def last_alert_ts(self, type_: str) -> datetime | None:
         doc = self.db.alerts.find_one({"type": type_}, sort=[("ts", DESCENDING)])
         return doc["ts"] if doc else None
+
+    def claim_pending_alert(self, owner: str, stale_after_s: int = 120) -> dict | None:
+        """Atomically claim the oldest unsent alert. During a Render deploy two instances overlap and both
+        run the sender; claiming first means each alert is sent once. Claims older than stale_after_s
+        (sender died mid-send) can be re-claimed."""
+        now = now_ny()
+        return self.db.alerts.find_one_and_update(
+            {"sent_ts": None, "$or": [{"claimed_by": None}, {"claim_ts": {"$lt": now - timedelta(seconds=stale_after_s)}}]},
+            {"$set": {"claimed_by": owner, "claim_ts": now}},
+            sort=[("ts", ASCENDING)], return_document=ReturnDocument.AFTER,
+        )
+
+    def release_alert(self, alert_id: Any) -> None:
+        from bson import ObjectId
+
+        oid = alert_id if isinstance(alert_id, ObjectId) else ObjectId(str(alert_id))
+        self.db.alerts.update_one({"_id": oid}, {"$set": {"claimed_by": None}})
+
+    # ------------------------------------------------------------ locks (lease)
+    def acquire_lock(self, name: str, owner: str, ttl_s: int) -> bool:
+        """Lease lock: free, expired or already ours -> take it. Lets only one of two overlapping instances
+        (Render deploy) run an iteration."""
+        now = now_ny()
+        try:
+            doc = self.db.locks.find_one_and_update(
+                {"_id": name, "$or": [{"expires": {"$lt": now}}, {"owner": owner}]},
+                {"$set": {"owner": owner, "expires": now + timedelta(seconds=ttl_s), "acquired": now}},
+                upsert=True, return_document=ReturnDocument.AFTER,
+            )
+        except DuplicateKeyError:          # exists, unexpired, someone else's
+            return False
+        return bool(doc) and doc.get("owner") == owner
+
+    def release_lock(self, name: str, owner: str) -> None:
+        self.db.locks.delete_one({"_id": name, "owner": owner})
 
     def pending_alerts(self) -> list[dict]:
         return list(self.db.alerts.find({"sent_ts": None}).sort("ts", ASCENDING))

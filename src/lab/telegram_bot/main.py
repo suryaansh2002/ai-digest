@@ -63,15 +63,20 @@ async def auth_gate(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def send_alerts(ctx: ContextTypes.DEFAULT_TYPE) -> None:
     journal = ctx.bot_data["ops"].journal
-    for a in await commands._run(journal.pending_alerts):
+    owner = ctx.bot_data.get("instance_id", "bot")
+    for _ in range(20):                       # bounded per tick
+        a = await commands._run(journal.claim_pending_alert, owner)
+        if a is None:
+            return
         text = f"{SEVERITY_PREFIX.get(a['severity'], a['severity'].upper())} [{a['type']}]\n{a['message']}"
         try:
             for chat_id in ctx.bot_data["allowed"]:
                 await ctx.bot.send_message(chat_id, text[:4000])
             await commands._run(journal.mark_alert_sent, a["_id"])
-        except Exception as exc:  # leave unsent; retried next tick
+        except Exception as exc:  # release the claim; retried next tick
             log.warning("alert send failed: %s", type(exc).__name__)
-            break
+            await commands._run(journal.release_alert, a["_id"])
+            return
 
 
 async def monitor(ctx: ContextTypes.DEFAULT_TYPE) -> None:
