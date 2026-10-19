@@ -1,0 +1,32 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# data / state
+data/
+*.db
+*.db-journal
+*.sqlite
+*.parquet
+logs/
+*.log
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+build/
+dist/
+
+# os / editor
+.DS_Store
+.idea/
+
+# QuantHarness is fetched at the pinned commit by scripts/fetch_quantharness.py
+vendor/QuantHarness/

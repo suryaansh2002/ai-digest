@@ -1,0 +1,177 @@
+"""One trading iteration, independent of Lumibot (QHStrategy calls run_iteration hourly).
+
+Per ticker: bars -> prefilter -> capacity check -> QuantHarness decision -> intent -> re-anchor to the
+live price + size -> risk guards -> execute (or dry-run) -> journal. One ticker failing never stops
+the others; everything is journaled with a reason.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import replace
+from datetime import datetime
+from typing import Any, Callable
+
+from lab import alerts, prefilter, risk_guards
+from lab.broker import CLOSE_PREFIX, ENTRY_PREFIX, client_order_id
+from lab.config import NY
+from lab.decision import OrderIntent, map_decision, reanchor_long_levels
+from lab.risk_guards import AccountSnapshot
+from lab.sizing import size_long
+
+PARSE_FAILURE_STREAK = 5
+
+
+class TradingCore:
+    def __init__(self, cfg: Any, journal: Any, router: Any, adapter: Any, broker: Any, *,
+                 fetch_bars: Callable[..., Any], expected_bar_end: Callable[[datetime], datetime | None],
+                 clock: Callable[[], datetime] = lambda: datetime.now(NY)):
+        self.cfg = cfg
+        self.journal = journal
+        self.router = router
+        self.adapter = adapter
+        self.broker = broker
+        self.fetch_bars = fetch_bars
+        self.expected_bar_end = expected_bar_end
+        self.clock = clock
+        self.parse_failures = 0
+
+    @property
+    def dry_run(self) -> bool:
+        return self.broker.dry_run
+
+    def run_iteration(self) -> dict:
+        t0 = time.monotonic()
+        now = self.clock()
+        cfg, j = self.cfg, self.journal
+        j.heartbeat("trader_iteration")
+        it = j.start_iteration(self.dry_run)
+        analyzed = skipped = 0
+        tickers = list(cfg.watchlist)
+
+        if j.is_paused():
+            for t in tickers:
+                j.skip(it, t, "paused")
+            j.finish_iteration(it, analyzed=0, skipped=len(tickers), duration_s=time.monotonic() - t0, completed=True, note="paused")
+            return {"iteration_id": it, "analyzed": 0, "skipped": len(tickers), "completed": True}
+
+        try:
+            self.broker.refresh_orders(j)
+            acct = self.broker.snapshot(now, j.orders_today(f"{now:%Y-%m-%d}"))
+        except Exception as exc:
+            alerts.raise_alert(j, "broker_error", f"Account snapshot failed: {type(exc).__name__}: {exc}"[:300])
+            for t in tickers:
+                j.skip(it, t, "broker_unavailable")
+            j.finish_iteration(it, analyzed=0, skipped=len(tickers), duration_s=time.monotonic() - t0, completed=False, note="broker error")
+            return {"iteration_id": it, "analyzed": 0, "skipped": len(tickers), "completed": False}
+
+        j.record_equity(equity=acct.equity, cash=acct.cash, gross_exposure=acct.gross_exposure, positions=acct.positions)
+        if risk_guards.daily_loss_limit_hit(acct, cfg.risk):
+            alerts.raise_alert(j, "daily_loss_limit", f"Daily loss limit hit: day P&L {acct.daily_pnl_pct:.2%}. No new entries today.")
+
+        deadline_s = 60 * float(getattr(cfg.run, "iteration_deadline_minutes", 50))
+        completed = True
+        for i, ticker in enumerate(tickers):
+            if time.monotonic() - t0 > deadline_s:
+                for rest in tickers[i:]:
+                    j.skip(it, rest, "iteration_deadline")
+                skipped += len(tickers) - i
+                completed = False
+                alerts.raise_alert(j, "iteration_overrun", f"Iteration ran past {deadline_s / 60:.0f} min; skipped {', '.join(tickers[i:])}.", alerts.WARNING)
+                break
+            try:
+                acct, did_analyze = self._process_ticker(it, ticker, acct)
+            except Exception as exc:  # never let one ticker kill the iteration
+                j.skip(it, ticker, f"error: {type(exc).__name__}: {exc}"[:300])
+                did_analyze = False
+            analyzed += did_analyze
+            skipped += not did_analyze
+
+        j.finish_iteration(it, analyzed=analyzed, skipped=skipped, duration_s=time.monotonic() - t0, completed=completed)
+        j.heartbeat("trader_iteration")
+        return {"iteration_id": it, "analyzed": analyzed, "skipped": skipped, "completed": completed}
+
+    # ----------------------------------------------------------------------------------------------
+    def _process_ticker(self, it: int, ticker: str, acct: AccountSnapshot) -> tuple[AccountSnapshot, bool]:
+        cfg, j = self.cfg, self.journal
+        bars = self.fetch_bars(ticker, int(cfg.run.bars), feed=cfg.run.data_feed)
+        held = acct.positions.get(ticker, 0)
+
+        ok, why = prefilter.should_analyze(bars, cfg.prefilter, has_position=held > 0)
+        if not ok:
+            j.skip(it, ticker, f"prefilter: {why}")
+            return acct, False
+        if not self.router.has_capacity():
+            j.skip(it, ticker, "rate_limit_or_budget")
+            alerts.raise_alert(j, "capacity_exhausted", f"All LLM providers exhausted: {self.router.headroom()}")
+            return acct, False
+
+        first = len(self.router.records)
+        t0 = time.monotonic()
+        decision = self.adapter.decide(ticker, bars)
+        latency = time.monotonic() - t0
+        keep_bars = bars if getattr(cfg.journal, "save_bars", True) else None
+        decision_id = j.record_decision(it, decision, latency_s=latency, bars=keep_bars)
+        j.record_llm_calls(decision_id, self.router.records[first:])
+
+        self.parse_failures = 0 if decision.parse_ok else self.parse_failures + 1
+        if self.parse_failures >= PARSE_FAILURE_STREAK:
+            alerts.raise_alert(j, "parse_failure_streak", f"{self.parse_failures} consecutive unusable decisions; last: {decision.raw[:200]}")
+
+        intent = map_decision(decision, held)
+        if intent.action == "BUY":
+            intent = self._prepare_entry(intent, decision, acct)
+        last_bar_end = bars["bar_end"].iloc[-1].to_pydatetime() if len(bars) else None
+        intent = risk_guards.apply(intent, acct, cfg.risk, last_bar_end=last_bar_end,
+                                   expected_bar_end=self.expected_bar_end(acct.now))
+        intent_id = j.record_intent(decision_id, intent)
+
+        if intent.final_action in ("BUY", "CLOSE"):
+            acct = self._execute(intent_id, intent, acct, decision.ts)
+        return acct, True
+
+    def _prepare_entry(self, intent: OrderIntent, decision: Any, acct: AccountSnapshot) -> OrderIntent:
+        r = self.cfg.risk
+        live = self.broker.latest_price(intent.ticker)
+        if live is None:
+            return replace(intent, action="NONE", reason="no live price")
+        drift = abs(live - decision.entry) / decision.entry
+        max_drift = float(getattr(r, "max_entry_drift_pct", 0.01))
+        if drift > max_drift:
+            return replace(intent, action="NONE", reason=f"price moved {drift:.2%} since bar close (> {max_drift:.0%})")
+        entry, stop, tp = reanchor_long_levels(decision.entry, decision.stop_loss, decision.risk_reward, live)
+        qty = size_long(entry, stop, acct.equity, acct.cash, max_position_pct=r.max_position_pct, max_risk_per_trade_pct=r.max_risk_per_trade_pct)
+        return replace(intent, entry=entry, stop=stop, take_profit=tp, qty=qty)
+
+    def _execute(self, intent_id: str, intent: OrderIntent, acct: AccountSnapshot, bar_end: datetime) -> AccountSnapshot:
+        t = intent.ticker
+        if intent.final_action == "BUY":
+            coid = client_order_id(ENTRY_PREFIX, t, bar_end)
+            res = self.broker.submit_bracket(t, intent.qty, intent.stop, intent.take_profit, coid)
+            self.journal.record_order(
+                intent_id, ticker=t, alpaca_order_id=res.alpaca_order_id, client_order_id=coid, side="buy", qty=intent.qty,
+                type="market", order_class="bracket", tif="gtc", limit_price=intent.take_profit, stop_price=intent.stop,
+                status=res.status, error=res.error, dry_run=int(self.dry_run),
+            )
+        else:
+            coid = client_order_id(CLOSE_PREFIX, t, bar_end)
+            res = self.broker.close_position(t, intent.qty, coid)
+            self.journal.record_order(
+                intent_id, ticker=t, alpaca_order_id=res.alpaca_order_id, client_order_id=coid, side="sell", qty=intent.qty,
+                type="market", order_class="simple", tif="day", status=res.status, error=res.error, dry_run=int(self.dry_run),
+            )
+        if not res.ok:
+            alerts.raise_alert(self.journal, "broker_error", f"{intent.final_action} {t} x{intent.qty} failed: {res.error}")
+            return acct
+
+        # Keep this iteration's view of the account current so later tickers see the new exposure.
+        orders_today = {**acct.orders_today, t: acct.orders_today.get(t, 0) + 1}
+        pending = acct.pending_orders | {t}
+        if intent.final_action == "BUY":
+            value = intent.qty * intent.entry
+            return replace(acct, cash=acct.cash - value, positions={**acct.positions, t: float(intent.qty)},
+                           market_values={**acct.market_values, t: value}, orders_today=orders_today, pending_orders=pending)
+        positions = {k: v for k, v in acct.positions.items() if k != t}
+        market_values = {k: v for k, v in acct.market_values.items() if k != t}
+        return replace(acct, cash=acct.cash + acct.market_values.get(t, 0.0), positions=positions,
+                       market_values=market_values, orders_today=orders_today, pending_orders=pending)

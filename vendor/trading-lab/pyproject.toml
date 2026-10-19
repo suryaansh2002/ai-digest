@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trading-lab"
+version = "0.0.1"
+description = "Multi-agent LLM intraday paper-trading lab (QuantHarness + Alpaca PAPER + Telegram ops bot), co-hosted in ai-digest"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"   # 3.11 locally, 3.12 in ai-digest's Render image
+license = { text = "Personal use. QuantHarness is MIT." }
+
+# Direct dependencies, pinned exactly (HANDOVER rule 6) except where they must coexist with the
+# Render host app. QuantHarness is NOT a pip package: scripts/fetch_quantharness.py downloads the
+# commit pinned in config.yaml (qh.repo_commit) into vendor/QuantHarness. Lumibot was dropped from the
+# runtime when deployment moved into ai-digest on Render (see docs/deployment.md).
+dependencies = [
+    # Broker / data / calendar
+    "alpaca-py==0.44.0",
+    "pandas-market-calendars==5.5.0",   # trader child only (the always-on service uses Alpaca's calendar API)
+    # QuantHarness runtime (only what graph_setup/graph_util/static_util and the agents import)
+    "pandas==2.3.3",
+    "numpy==2.4.6",
+    "matplotlib==3.11.2",
+    "mplfinance==0.12.10b0",
+    "TA-Lib==0.8.2",            # ships binary wheels incl. the C library
+    "pillow==13.0.0",
+    "langchain-core==1.6.12",
+    "langchain-openai==1.7.2",
+    "langgraph==1.2.16",
+    "openai==2.54.0",
+    # Service / ops
+    "fastapi>=0.115",           # unpinned to coexist with the host app (ai-digest) on Render
+    "python-telegram-bot[job-queue]==22.8",
+    "APScheduler==3.11.3",
+    "pymongo==4.17.0",          # same version ai-digest runs
+    "python-dotenv==1.2.4",
+    "PyYAML==6.0.3",
+    "requests==2.34.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.1.1", "mongomock==4.3.0", "uvicorn>=0.30"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: hits real external services (Alpaca paper, LLM providers, Telegram); opt-in with -m integration",
+]
+addopts = "-m 'not integration'"
