@@ -57,26 +57,30 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     tz = ctx.bot_data["cfg"].telegram.operator_tz_display
 
     def build() -> str:
+        from lab.telegram_bot.monitor import next_iteration_time
+
         it = ops.last_iteration()
         live = ops.journal.last_heartbeat("trader")
-        sess = dg.next_session(now)
-        if sess and sess.open <= now <= sess.close and it:
-            nxt = it["ts"] + timedelta(minutes=60)
-            next_txt = dg.both_times(nxt, tz) if nxt < sess.close else "after today's close"
-        elif sess:
-            next_txt = f"{sess.day:%a %d %b} {dg.both_times(sess.open + timedelta(minutes=1), tz)}"
-        else:
-            next_txt = "unknown"
+        sessions = [x for x in (dg.market_session((now + timedelta(days=i)).date()) for i in range(10)) if x]
+        nxt = next_iteration_time(now, sessions)
+        next_txt = f"{nxt:%a %d %b} {dg.both_times(nxt, tz)}" if nxt else "unknown"
+        running = (ctx.bot_data.get("service_state") or {}).get("child") is not None
         last_txt = "none yet"
         if it:
-            last_txt = (f"{dg.both_times(it['ts'], tz)}: analyzed {it['tickers_analyzed']}, "
-                        f"skipped {it['tickers_skipped']}{' (dry run)' if it['dry_run'] else ''}"
-                        f"{'' if it['completed'] else ' INCOMPLETE'}")
+            when = dg.both_times(it["ts"], tz)
+            dry = " (dry run)" if it.get("dry_run") else ""
+            if it.get("completed"):
+                last_txt = f"{when}: analyzed {it['tickers_analyzed']}, skipped {it['tickers_skipped']}{dry}"
+            elif running and it.get("finished_ts") is None:
+                done = ops.journal.db.decisions.count_documents({"iteration_id": str(it["_id"])})
+                last_txt = f"RUNNING since {when}: {done}/{len(ops.cfg.watchlist)} tickers decided{dry}"
+            else:
+                last_txt = f"{when}: did not complete (interrupted or failed){dry}"
         live_txt = "never" if live is None else f"{int((now - live).total_seconds() // 60)} min ago"
         uptime = now - ctx.bot_data["started_at"]
         return "\n".join([
             f"State: {'PAUSED' if ops.journal.is_paused() else 'active'}{dg.dry_tag(ops.broker.dry_run)}",
-            f"Trader heartbeat: {live_txt}",
+            f"Service heartbeat: {live_txt}",
             f"Last iteration: {last_txt}",
             f"Next iteration: {next_txt}",
             "LLM headroom today:",
