@@ -23,13 +23,20 @@ class Session:
 
 
 def heartbeat_problem(now: datetime, session: Session | None, liveness: datetime | None,
-                      iteration: datetime | None, cadence_minutes: int = 60) -> str | None:
-    """Message describing a trader health problem during market hours, else None."""
+                      iteration: datetime | None, cadence_minutes: int = 60, *,
+                      running: bool = False, started_at: datetime | None = None) -> str | None:
+    """Message describing a trader health problem during market hours, else None.
+
+    `iteration` is when the last iteration COMPLETED. While one is running, or within STARTUP_GRACE
+    of a (re)start such as a mid-session deploy, a missing completion is expected, not a problem.
+    """
     if session is None or not (session.open + timedelta(minutes=5) <= now <= session.close):
         return None
     if liveness is None or now - liveness > LIVENESS_STALE:
         age = "never" if liveness is None else f"{(now - liveness).seconds // 60} min ago"
         return f"Trader heartbeat missing (last seen {age}) during market hours. Is Process A running?"
+    if running or (started_at is not None and now - started_at < STARTUP_GRACE):
+        return None
     if now - session.open > STARTUP_GRACE and (iteration is None or iteration < session.open):
         return "Trader is alive but no iteration has run since the open."
     if iteration is not None and now - iteration > timedelta(minutes=2 * cadence_minutes):
