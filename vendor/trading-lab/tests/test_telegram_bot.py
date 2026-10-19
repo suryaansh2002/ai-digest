@@ -94,3 +94,13 @@ def test_allowlist_reads_namespaced_env(monkeypatch):
     monkeypatch.setenv("TELEGRAM_ALLOWED_CHAT_IDS", "1")     # ai-digest-style name must be ignored
     monkeypatch.delenv("TRADING_TELEGRAM_ALLOWED_CHAT_IDS")
     assert allowed_chat_ids() == frozenset()
+
+
+def test_no_false_alarm_after_mid_session_restart_or_while_running():
+    now = at(11, 55)
+    yesterday = at(15, 31, date(2026, 10, 23))
+    # deployed at 11:51 mid-session: nothing completed today yet, catch-up running -> not a problem
+    assert heartbeat_problem(now, SESSION, now, yesterday, running=True) is None
+    assert heartbeat_problem(now, SESSION, now, yesterday, started_at=at(11, 51)) is None
+    # 30+ min after the restart with still nothing completed and nothing running -> alert
+    assert "no iteration" in heartbeat_problem(at(12, 30), SESSION, at(12, 30), yesterday, started_at=at(11, 51))

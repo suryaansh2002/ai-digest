@@ -77,7 +77,8 @@ def _health_status(ops) -> tuple[dict, int]:
     now = datetime.now(NY)
     last = ops.journal.db.iterations.find_one({"completed": True}, sort=[("ts", -1)])
     finished = last.get("finished_ts") if last else None
-    problem = heartbeat_problem(now, dg.market_session(now.date()), now, finished)
+    problem = heartbeat_problem(now, dg.market_session(now.date()), now, finished,
+                                running=_state["child"] is not None, started_at=_state["started_at"])
     body = {"status": "degraded" if problem else "ok", "problem": problem, "paused": ops.journal.is_paused(),
             "dry_run": ops.broker.dry_run, "iteration_running": _state["child"] is not None,
             "last_completed_iteration": finished.isoformat() if finished else None, "mode": _state["mode"]}
@@ -157,6 +158,7 @@ async def start() -> None:
 
     if _state["ptb"] is not None:
         return
+    _state["started_at"] = datetime.now(NY)
     load_env()
     cfg = load_config()
     token = require_env("TRADING_TELEGRAM_BOT_TOKEN")
@@ -175,6 +177,7 @@ async def start() -> None:
         builder = builder.updater(None)
     ptb = builder.build()
     bot.register(ptb, ops, allowed)
+    ptb.bot_data["service_state"] = _state      # lets the monitor see "iteration running" / start time
     jq = ptb.job_queue
     jq.run_repeating(bot.send_alerts, interval=15, first=5, name="trading_alerts")
     jq.run_repeating(bot.monitor, interval=60, first=10, name="trading_monitor")
@@ -199,7 +202,7 @@ async def start() -> None:
     await ptb.start()
     if not public_url:
         await ptb.updater.start_polling(allowed_updates=["message", "callback_query"], drop_pending_updates=True)
-    _state.update(ptb=ptb, ops=ops, started_at=datetime.now(NY))
+    _state.update(ptb=ptb, ops=ops)
     alerts.raise_alert(journal, "trader_started",
                        f"Trading service started ({_state['mode']}, {'DRY RUN' if broker.dry_run else 'PAPER ORDERS'}).", alerts.INFO)
     log.info("trading service started: mode=%s dry_run=%s db=%s", _state["mode"], broker.dry_run, journal.db.name)
