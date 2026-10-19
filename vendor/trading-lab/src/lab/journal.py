@@ -1,0 +1,175 @@
+"""Append-only journal in MongoDB, shared by the trader (hourly child process) and the ops bot.
+
+Lives in its own database on the Atlas cluster ai-digest already uses: `trading_lab` in production,
+`trading_lab_dev` by default everywhere else (mirrors ai-digest's APP_ENV isolation), so a local run
+can never write production state. Every document carries `ts` (tz-aware, America/New_York) and `day`
+(NY trading date, "YYYY-MM-DD") so daily digests are simple equality queries.
+
+Bar windows are embedded in their decision document (45 rows, a few KB), so any decision can be
+replayed; chart PNGs are not stored because QuantHarness renders them deterministically from bars.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import asdict
+from datetime import datetime
+from typing import Any
+
+from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.database import Database
+
+from lab.config import NY
+
+DEFAULT_DB = "trading_lab_dev"
+FINAL_ORDER_STATUSES = ["filled", "canceled", "expired", "rejected", "replaced", "done_for_day", "dry_run", "error"]
+
+
+def now_ny() -> datetime:
+    return datetime.now(NY)
+
+
+def _day(ts: datetime) -> str:
+    return f"{ts.astimezone(NY):%Y-%m-%d}"
+
+
+def _id(doc_id: Any) -> str:
+    return str(doc_id)
+
+
+def connect(uri: str | None = None, db_name: str | None = None) -> Database:
+    uri = uri or os.environ.get("TRADING_MONGO_URL", "").strip()
+    if not uri:
+        raise RuntimeError("TRADING_MONGO_URL is not set (see .env.example)")
+    client = MongoClient(uri, tz_aware=True, tzinfo=NY, serverSelectionTimeoutMS=15000, appname="trading-lab")
+    return client[db_name or os.environ.get("TRADING_MONGO_DB", "").strip() or DEFAULT_DB]
+
+
+class Journal:
+    def __init__(self, db: Database):
+        self.db = db
+        self._ensure_indexes()
+
+    @classmethod
+    def from_env(cls) -> "Journal":
+        return cls(connect())
+
+    def _ensure_indexes(self) -> None:
+        d = self.db
+        d.decisions.create_index([("ticker", ASCENDING), ("ts", DESCENDING)])
+        d.decisions.create_index([("day", ASCENDING)])
+        d.intents.create_index([("day", ASCENDING)])
+        d.orders.create_index([("alpaca_order_id", ASCENDING)])
+        d.orders.create_index([("day", ASCENDING), ("ticker", ASCENDING)])
+        d.llm_calls.create_index([("day", ASCENDING), ("provider", ASCENDING)])
+        d.skips.create_index([("day", ASCENDING)])
+        d.alerts.create_index([("sent_ts", ASCENDING)])
+        d.alerts.create_index([("type", ASCENDING), ("ts", DESCENDING)])
+        d.equity.create_index([("ts", DESCENDING)])
+
+    def _insert(self, collection: str, **doc) -> str:
+        ts = doc.setdefault("ts", now_ny())
+        doc.setdefault("day", _day(ts))
+        return _id(self.db[collection].insert_one(doc).inserted_id)
+
+    # ------------------------------------------------------------ heartbeat / control
+    def heartbeat(self, process: str) -> None:
+        self.db.heartbeat.update_one({"_id": process}, {"$set": {"ts": now_ny()}}, upsert=True)
+
+    def last_heartbeat(self, process: str) -> datetime | None:
+        doc = self.db.heartbeat.find_one({"_id": process})
+        return doc["ts"] if doc else None
+
+    def control(self, key: str, default: str | None = None) -> str | None:
+        doc = self.db.control.find_one({"_id": key})
+        return doc["value"] if doc else default
+
+    def is_paused(self) -> bool:
+        return (self.control("paused", "false") or "false").lower() == "true"
+
+    def set_control(self, key: str, value: str, by: str) -> None:
+        self.db.control.update_one({"_id": key}, {"$set": {"value": value, "updated_ts": now_ny(), "updated_by": by}}, upsert=True)
+
+    # ------------------------------------------------------------ iterations / skips
+    def start_iteration(self, dry_run: bool) -> str:
+        return self._insert("iterations", dry_run=dry_run, completed=False, tickers_analyzed=0, tickers_skipped=0)
+
+    def finish_iteration(self, iteration_id: str, *, analyzed: int, skipped: int, duration_s: float, completed: bool, note: str = "") -> None:
+        from bson import ObjectId
+
+        self.db.iterations.update_one({"_id": ObjectId(iteration_id)}, {"$set": {
+            "tickers_analyzed": analyzed, "tickers_skipped": skipped, "duration_s": round(duration_s, 1),
+            "completed": completed, "note": note, "finished_ts": now_ny()}})
+
+    def last_iteration(self) -> dict | None:
+        return self.db.iterations.find_one(sort=[("ts", DESCENDING)])
+
+    def skip(self, iteration_id: str | None, ticker: str, reason: str) -> None:
+        self._insert("skips", iteration_id=iteration_id, ticker=ticker, reason=reason)
+
+    # ------------------------------------------------------------ decisions / intents / orders
+    def record_decision(self, iteration_id: str | None, d: Any, *, latency_s: float, bars: Any = None) -> str:
+        bar_rows = None
+        if bars is not None and len(bars):
+            bar_rows = [
+                {"t": ts, "o": float(r["open"]), "h": float(r["high"]), "l": float(r["low"]), "c": float(r["close"]),
+                 "v": float(r["volume"]), "end": r["bar_end"].to_pydatetime() if hasattr(r["bar_end"], "to_pydatetime") else r["bar_end"]}
+                for ts, r in zip((t.to_pydatetime() for t in bars.index), bars.to_dict("records"))
+            ]
+        return self._insert(
+            "decisions", iteration_id=iteration_id, ticker=d.ticker, bar_close_ts=d.ts, direction=d.direction,
+            entry=d.entry, tp=d.take_profit, sl=d.stop_loss, rr=d.risk_reward, rationale=d.rationale, model=d.model,
+            raw_output=d.raw, parse_ok=bool(d.parse_ok), reports=d.reports, latency_s=round(latency_s, 1), bars=bar_rows,
+        )
+
+    def record_llm_calls(self, decision_id: str | None, records: list) -> None:
+        docs = []
+        for r in records:
+            docs.append({"decision_id": decision_id, "ts": r.ts, "day": _day(r.ts), "provider": r.provider, "model": r.model,
+                         "in_tok": r.in_tok, "out_tok": r.out_tok, "images": r.images, "usd": r.usd,
+                         "latency_ms": r.latency_ms, "status": r.status, "error": r.error, "tool_calls": r.tool_calls})
+        if docs:
+            self.db.llm_calls.insert_many(docs)
+
+    def record_intent(self, decision_id: str | None, i: Any) -> str:
+        return self._insert(
+            "intents", decision_id=decision_id, ticker=i.ticker, action=i.action, qty=i.qty, entry=i.entry, stop=i.stop,
+            take_profit=i.take_profit, reason=i.reason, guard_results=[asdict(g) for g in i.guard_results],
+            final_action=i.final_action,
+        )
+
+    def record_order(self, intent_id: str | None, **fields) -> str:
+        return self._insert("orders", intent_id=intent_id, **fields)
+
+    def update_order(self, alpaca_order_id: str, **fields) -> None:
+        self.db.orders.update_one({"alpaca_order_id": alpaca_order_id}, {"$set": fields})
+
+    def open_journal_orders(self) -> list[dict]:
+        return list(self.db.orders.find({"alpaca_order_id": {"$ne": None}, "status": {"$nin": FINAL_ORDER_STATUSES}}))
+
+    def orders_today(self, day: str) -> dict[str, int]:
+        rows = self.db.orders.aggregate([
+            {"$match": {"day": day, "status": {"$ne": "error"}}},
+            {"$group": {"_id": "$ticker", "n": {"$sum": 1}}},
+        ])
+        return {r["_id"]: r["n"] for r in rows}
+
+    # ------------------------------------------------------------ equity / alerts
+    def record_equity(self, *, equity: float, cash: float, gross_exposure: float, positions: dict) -> None:
+        self._insert("equity", equity=equity, cash=cash, gross_exposure=gross_exposure, positions=positions)
+
+    def enqueue_alert(self, severity: str, type_: str, message: str) -> str:
+        return self._insert("alerts", severity=severity, type=type_, message=message, sent_ts=None)
+
+    def last_alert_ts(self, type_: str) -> datetime | None:
+        doc = self.db.alerts.find_one({"type": type_}, sort=[("ts", DESCENDING)])
+        return doc["ts"] if doc else None
+
+    def pending_alerts(self) -> list[dict]:
+        return list(self.db.alerts.find({"sent_ts": None}).sort("ts", ASCENDING))
+
+    def mark_alert_sent(self, alert_id: Any) -> None:
+        from bson import ObjectId
+
+        oid = alert_id if isinstance(alert_id, ObjectId) else ObjectId(str(alert_id))
+        self.db.alerts.update_one({"_id": oid}, {"$set": {"sent_ts": now_ny()}})

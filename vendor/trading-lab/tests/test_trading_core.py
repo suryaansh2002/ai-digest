@@ -1,0 +1,181 @@
+from datetime import datetime
+from types import SimpleNamespace
+
+import mongomock
+import pandas as pd
+import pytest
+
+from lab.broker import OrderResult
+from lab.config import NY
+from lab.decision import Decision
+from lab.journal import Journal
+from lab.risk_guards import AccountSnapshot
+from lab.trading_core import TradingCore
+
+NOW = datetime(2026, 10, 26, 11, 31, tzinfo=NY)
+BAR_END = datetime(2026, 10, 26, 11, 30, tzinfo=NY)
+
+
+def cfg(watchlist, **risk_overrides):
+    risk = dict(allow_short=False, max_position_pct=0.10, max_gross_exposure_pct=0.60, max_open_positions=5,
+                max_risk_per_trade_pct=0.01, daily_loss_limit_pct=0.03, max_orders_per_ticker_per_day=4,
+                stop_min_pct=0.002, stop_max_pct=0.08, max_entry_drift_pct=0.01)
+    risk.update(risk_overrides)
+    return SimpleNamespace(
+        watchlist=watchlist, risk=SimpleNamespace(**risk),
+        run=SimpleNamespace(bars=45, data_feed="iex", iteration_deadline_minutes=50),
+        prefilter=SimpleNamespace(enabled=False), journal=SimpleNamespace(save_bars=True),
+    )
+
+
+def bars():
+    idx = pd.date_range("2026-10-26 09:30", periods=45, freq="60min", tz=NY)
+    df = pd.DataFrame({"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1000}, index=idx)
+    df["bar_end"] = BAR_END
+    return df
+
+
+class FakeAdapter:
+    def __init__(self, directions):
+        self.directions = directions
+
+    def decide(self, ticker, _bars):
+        d = self.directions[ticker]
+        if isinstance(d, Exception):
+            raise d
+        levels = (98.5, 102.25) if d == "LONG" else (None, None)
+        return Decision(ticker, BAR_END, d, 100.0, levels[1], levels[0], 1.5 if d != "NONE" else None,
+                        "why", "test-model", '{"decision": "%s"}' % d, parse_ok=d != "NONE")
+
+
+class FakeRouter:
+    def __init__(self, capacity=True):
+        self.records, self.capacity = [], capacity
+
+    def has_capacity(self):
+        return self.capacity
+
+    def headroom(self):
+        return {}
+
+
+class FakeBroker:
+    def __init__(self, positions=None, live=100.2, fail=False, equity=10_000):
+        self.dry_run = True
+        self.positions = positions or {}
+        self.live, self.fail, self.equity = live, fail, equity
+        self.submitted = []
+
+    def refresh_orders(self, journal):
+        return 0
+
+    def snapshot(self, now, orders_today):
+        return AccountSnapshot(now=now, equity=self.equity, cash=self.equity, start_of_day_equity=10_000,
+                               positions=dict(self.positions), market_values={t: q * 100 for t, q in self.positions.items()},
+                               orders_today=orders_today)
+
+    def latest_price(self, ticker):
+        return self.live
+
+    def submit_bracket(self, ticker, qty, stop, tp, coid):
+        self.submitted.append(("BUY", ticker, qty, stop, tp))
+        return OrderResult(False, "error", error="boom") if self.fail else OrderResult(True, "dry_run", client_order_id=coid)
+
+    def close_position(self, ticker, qty, coid):
+        self.submitted.append(("CLOSE", ticker, qty))
+        return OrderResult(True, "dry_run", client_order_id=coid)
+
+
+@pytest.fixture
+def journal():
+    return Journal(mongomock.MongoClient(tz_aware=True)["trading_lab_test"])
+
+
+def make_core(journal, c, adapter, broker, router=None):
+    return TradingCore(c, journal, router or FakeRouter(), adapter, broker,
+                       fetch_bars=lambda t, n, feed: bars(), expected_bar_end=lambda now: BAR_END, clock=lambda: NOW)
+
+
+def test_full_iteration_buy_none_close(journal):
+    broker = FakeBroker(positions={"MSFT": 4})
+    core = make_core(journal, cfg(["AAPL", "SPY", "MSFT"]), FakeAdapter({"AAPL": "LONG", "SPY": "SHORT", "MSFT": "SHORT"}), broker)
+    result = core.run_iteration()
+    assert {k: result[k] for k in ("analyzed", "skipped", "completed")} == {"analyzed": 3, "skipped": 0, "completed": True}
+    buy = broker.submitted[0]
+    # re-anchored to live 100.2: stop keeps the 1.5 distance, tp = 1.5R; qty = min(1000/100.2, 100/1.5)
+    assert buy == ("BUY", "AAPL", 9, 98.7, 102.45)
+    assert broker.submitted[1] == ("CLOSE", "MSFT", 4)
+    intents = {r["ticker"]: r["final_action"] for r in journal.db.intents.find()}
+    assert intents == {"AAPL": "BUY", "SPY": "NONE", "MSFT": "CLOSE"}
+    assert journal.db.orders.count_documents({"status": "dry_run"}) == 2
+    assert journal.db.decisions.count_documents({}) == 3
+    assert len(journal.db.decisions.find_one()["bars"]) == 45
+    it = journal.db.iterations.find_one()
+    assert it["completed"] is True and it["tickers_analyzed"] == 3 and len(it["day"]) == 10
+    assert journal.last_heartbeat("trader_iteration") is not None
+
+
+def test_paused_skips_everything(journal):
+    journal.set_control("paused", "true", "test")
+    broker = FakeBroker()
+    core = make_core(journal, cfg(["AAPL", "SPY"]), FakeAdapter({"AAPL": "LONG", "SPY": "LONG"}), broker)
+    assert core.run_iteration()["skipped"] == 2
+    assert {r["reason"] for r in journal.db.skips.find()} == {"paused"}
+    assert broker.submitted == []
+
+
+def test_capacity_exhausted_skips_and_alerts_once(journal):
+    core = make_core(journal, cfg(["AAPL", "SPY"]), FakeAdapter({"AAPL": "LONG", "SPY": "LONG"}), FakeBroker(), FakeRouter(capacity=False))
+    core.run_iteration()
+    assert [r["reason"] for r in journal.db.skips.find()] == ["rate_limit_or_budget"] * 2
+    assert journal.db.alerts.count_documents({"type": "capacity_exhausted"}) == 1   # throttled
+
+
+def test_exposure_tracked_within_iteration(journal):
+    tickers = ["A", "B", "C"]
+    core = make_core(journal, cfg(tickers, max_open_positions=2), FakeAdapter({t: "LONG" for t in tickers}), FakeBroker())
+    core.run_iteration()
+    rows = {r["ticker"]: (r["final_action"], [g["name"] for g in r["guard_results"] if not g["passed"]]) for r in journal.db.intents.find()}
+    assert rows["A"][0] == rows["B"][0] == "BUY"
+    assert rows["C"] == ("REJECTED", ["max_open_positions"])
+
+
+def test_price_drift_blocks_entry(journal):
+    broker = FakeBroker(live=101.5)   # 1.5% above the 100.0 bar close
+    core = make_core(journal, cfg(["AAPL"]), FakeAdapter({"AAPL": "LONG"}), broker)
+    core.run_iteration()
+    row = journal.db.intents.find_one()
+    assert row["final_action"] == "NONE" and "price moved" in row["reason"]
+    assert broker.submitted == []
+
+
+def test_ticker_error_does_not_stop_iteration(journal):
+    core = make_core(journal, cfg(["AAPL", "SPY"]), FakeAdapter({"AAPL": RuntimeError("kaput"), "SPY": "LONG"}), FakeBroker())
+    result = core.run_iteration()
+    assert result["analyzed"] == 1 and result["skipped"] == 1
+    assert "kaput" in journal.db.skips.find_one()["reason"]
+
+
+def test_broker_error_alerts(journal):
+    core = make_core(journal, cfg(["AAPL"]), FakeAdapter({"AAPL": "LONG"}), FakeBroker(fail=True))
+    core.run_iteration()
+    assert journal.db.orders.find_one()["status"] == "error"
+    assert journal.db.alerts.count_documents({"type": "broker_error"}) == 1
+
+
+def test_daily_loss_limit_alert_and_block(journal):
+    core = make_core(journal, cfg(["AAPL"]), FakeAdapter({"AAPL": "LONG"}), FakeBroker(equity=9_600))
+    core.run_iteration()
+    assert journal.db.alerts.count_documents({"type": "daily_loss_limit"}) == 1
+    row = journal.db.intents.find_one()
+    assert row["final_action"] == "REJECTED" and "daily_loss_limit" in [g["name"] for g in row["guard_results"] if not g["passed"]]
+
+
+def test_journal_control_and_alert_queue(journal):
+    assert not journal.is_paused()
+    journal.set_control("paused", "true", "bot")
+    assert journal.is_paused()
+    aid = journal.enqueue_alert("critical", "x", "msg")
+    assert [str(r["_id"]) for r in journal.pending_alerts()] == [aid]
+    journal.mark_alert_sent(aid)
+    assert journal.pending_alerts() == []
