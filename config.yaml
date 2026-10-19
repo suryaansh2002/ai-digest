@@ -1,0 +1,127 @@
+# Single source of run configuration. Secrets live in .env, never here.
+# Values marked "verified" are confirmed in docs/verification.md (V-number given).
+
+run:
+  name: qh-paper-month-1
+  timezone: America/New_York
+  # V1 verified: "60M" fires every 60 one-minute ticks counted from session start
+  # (09:30, 10:30, ... 15:30 ET = 7 iterations). "1H" would be CronTrigger(hour="*"),
+  # i.e. top of each clock hour (10:00..15:00 = 6 iterations, misses the open).
+  cadence: "60M"
+  # V2 verified: Lumibot turns "1h" into 60 x 1-minute bars resampled clock-aligned
+  # (label/closed left). See verification.md for alignment and feed caveats.
+  timestep: "1h"
+  # Changed from 30 (V6): MACD(12,26,9) needs >= 34 bars before the signal line exists,
+  # and QuantHarness's own web UI sends 45 bars (web_interface.py: df.tail(45)).
+  bars: 45
+  # Operator decision 2026-10-18 (A6): qh_adapter fetches its own bars with alpaca-py.
+  data_feed: iex              # real-time on free plan; pinned explicitly (unpinned requests got SIP)
+  bar_alignment: session      # 60-min bars anchored at 09:30 ET, RTH only, in-progress bar dropped
+  # Skip the remaining tickers (and alert) if an iteration runs this long; leaves slack before the next.
+  iteration_deadline_minutes: 50
+  start_equity: 10000
+  window: { start: 2026-10-26, end: 2026-11-25 }
+
+watchlist: [SPY, QQQ, IWM, AAPL, MSFT, NVDA, AMZN, META, JPM, XOM]
+
+qh:
+  repo: https://github.com/Y-Research-SBU/QuantHarness
+  repo_commit: "2e64c7befa75a88d254a426f5f29fa61b0b56732"  # upstream main HEAD on 2026-10-18
+  time_frame_label: "1hour"   # V9 verified: web UI maps "1h" -> "1hour"; free text in prompts
+  temperature: 0.1
+  # Cap QuantHarness's chart DPI (pattern chart is 600 dpi upstream: ~570 MB peak RSS, more than the
+  # 512 MB Render instance). 150 dpi -> 1436x878 px, ~250 MB peak. See docs/deployment.md.
+  chart_max_dpi: 150
+
+llm:
+  # Operator decision 2026-10-18: free tiers only (no paid fallback, no OpenRouter credit
+  # purchase). NVIDIA is primary. Models and limits are measured in Phase 1.
+  allow_paid: false
+  # Priority: same model first (nvidia, then openrouter's copy of it), Gemini last because it
+  # changes the serving model; decisions served by >1 model are tagged mixed:... for analysis.
+  providers:                  # priority order
+    - name: nvidia
+      base_url: "https://integrate.api.nvidia.com/v1"  # V12; trial terms: evaluation, not production
+      api_key_env: NVIDIA_API_KEY
+      # Probed 2026-10-18: image input + tool calling OK; ~3 s/vision call with thinking off.
+      # It is a reasoning model: with thinking on it burns the whole token budget and returns
+      # empty content, so enable_thinking=false is required.
+      model: "nvidia/nemotron-3.5-super-vl-120b-a12b"
+      extra_body: { chat_template_kwargs: { enable_thinking: false } }
+      rpm_limit: 35             # NVIDIA staff (forum): ~40 RPM, no daily cap; keep margin
+      rpd_limit: 0
+      timeout_s: 75             # normal calls <= 35 s; a timeout fails over immediately (no same-provider retry)
+      supports_vision: true
+      usd_per_mtok: { input: 0.0, output: 0.0 }
+    - name: openrouter
+      base_url: "https://openrouter.ai/api/v1"
+      api_key_env: OPENROUTER_API_KEY
+      # Same model as the nvidia primary, so failover keeps the serving model constant.
+      # Tried 2026-10-18: gemma-4-31b-it:free 429 "rate-limited upstream"; inkling:free 403 (agentic harnesses only).
+      model: "nvidia/nemotron-3.5-super-vl:free"
+      extra_body: { reasoning: { enabled: false } }
+      rpm_limit: 20             # V12: :free models, 20 RPM
+      rpd_limit: 50             # V12: 50/day without a credit purchase (operator: stay free)
+      timeout_s: 75             # NVIDIA-hosted too, so its failures correlate with the primary
+      supports_vision: true
+      usd_per_mtok: { input: 0.0, output: 0.0 }
+    - name: gemini
+      base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"  # verified in QH trading_graph.py
+      api_key_env: GEMINI_API_KEY
+      model: "gemini-3.5-flash-lite"
+      # AI Studio free tier (operator screenshot 2026-10-18): 3.5 Flash Lite 15 RPM / 250K TPM / 500 RPD.
+      # 3.8 Flash is only 5 RPM / 20 RPD (~3 decisions/day); 2.5 Flash is 404 for new users.
+      rpm_limit: 15
+      rpd_limit: 500
+      timeout_s: 90
+      flatten_tool_history: true  # Gemini 3 rejects tool-call turns it didn't sign (thought_signature)
+      supports_vision: true
+      usd_per_mtok: { input: 0.0, output: 0.0 }
+  monthly_cap_usd: 40
+  max_retries: 2
+
+prefilter:
+  enabled: false              # turn on if Phase 1 shows free-tier caps are too tight
+  atr_mult: 1.0
+  volume_mult: 1.5
+
+risk:
+  allow_short: false
+  flatten_eod: false
+  max_position_pct: 0.10
+  max_gross_exposure_pct: 0.60
+  max_open_positions: 5
+  max_risk_per_trade_pct: 0.01
+  daily_loss_limit_pct: 0.03
+  max_orders_per_ticker_per_day: 4
+  # Operator decision 2026-10-18 (A1): QuantHarness gives no levels.
+  # stop = entry - stop_atr_mult * ATR(stop_atr_period) on the hourly bars, clamped to
+  # [stop_min_pct, stop_max_pct] below entry. take_profit = entry + rr * (entry - stop).
+  stop_atr_period: 14
+  stop_atr_mult: 1.5
+  stop_min_pct: 0.002
+  stop_max_pct: 0.08
+  fractional: false
+  # Entries re-anchor stop/target to the live price at execution, keeping the decision's stop distance
+  # and rr; skip the entry if price moved more than this since the decision's bar close.
+  max_entry_drift_pct: 0.01
+
+telegram:
+  digests:
+    pre_open_minutes_before: 30
+    post_close_minutes_after: 30
+  trade_alerts: false
+  operator_tz_display: Asia/Singapore   # display only; all logic runs in America/New_York
+
+watchlist_engine:
+  mode: shadow                # shadow | live (live not allowed in month 1)
+  top_n: 10
+  min_price: 10
+  min_avg_dollar_volume: 500000000
+  atr_pct_band: [0.01, 0.06]
+  exclude_earnings_within_days: 2
+
+journal:
+  # MongoDB (TRADING_MONGO_URL / TRADING_MONGO_DB in .env). Bar windows are embedded in each decision;
+  # charts are not stored (QuantHarness renders them deterministically from the bars).
+  save_bars: true
