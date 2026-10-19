@@ -179,3 +179,26 @@ def test_journal_control_and_alert_queue(journal):
     assert [str(r["_id"]) for r in journal.pending_alerts()] == [aid]
     journal.mark_alert_sent(aid)
     assert journal.pending_alerts() == []
+
+
+def test_lease_lock_single_holder_and_expiry(journal):
+    assert journal.acquire_lock("iteration", "A", ttl_s=60)
+    assert not journal.acquire_lock("iteration", "B", ttl_s=60)       # overlapping instance is refused
+    assert journal.acquire_lock("iteration", "A", ttl_s=60)           # re-entrant for the holder
+    journal.release_lock("iteration", "B")                            # not B's to release
+    assert not journal.acquire_lock("iteration", "B", ttl_s=60)
+    journal.release_lock("iteration", "A")
+    assert journal.acquire_lock("iteration", "B", ttl_s=60)
+    journal.db.locks.update_one({"_id": "iteration"}, {"$set": {"expires": datetime(2000, 1, 1, tzinfo=NY)}})
+    assert journal.acquire_lock("iteration", "A", ttl_s=60)           # expired lease can be taken
+
+
+def test_alert_claimed_once_across_instances(journal):
+    journal.enqueue_alert("critical", "x", "one")
+    journal.enqueue_alert("critical", "y", "two")
+    a = journal.claim_pending_alert("A")
+    b = journal.claim_pending_alert("B")
+    assert a["message"] == "one" and b["message"] == "two"            # never the same alert twice
+    assert journal.claim_pending_alert("C") is None
+    journal.release_alert(a["_id"])
+    assert journal.claim_pending_alert("C")["message"] == "one"

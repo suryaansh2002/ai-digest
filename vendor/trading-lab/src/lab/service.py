@@ -21,7 +21,9 @@ import asyncio
 import hmac
 import logging
 import os
+import socket
 import sys
+import uuid
 from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -42,8 +44,13 @@ CATCH_UP_IF_OLDER_THAN = timedelta(minutes=50)
 CHILD_ENV = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
              "MALLOC_ARENA_MAX": "2", "MPLBACKEND": "Agg", "PYTHONUNBUFFERED": "1"}
 
+# Unique per process: Render runs old + new instances side by side during a deploy.
+INSTANCE_ID = f"{os.environ.get('RENDER_INSTANCE_ID') or socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
+ITERATION_LOCK = "iteration"
+QH_NOISE = ("Using precomputed", "No precomputed")
+
 app = FastAPI(title="trading-lab")
-_state: dict[str, Any] = {"ptb": None, "ops": None, "child": None, "mode": None, "started_at": None}
+_state: dict[str, Any] = {"ptb": None, "ops": None, "child": None, "mode": None, "started_at": None, "stopping": False}
 
 
 # ------------------------------------------------------------------------------------------ routes
@@ -92,6 +99,9 @@ async def run_iteration_child(reason: str) -> int | None:
     if _state["child"] is not None:
         alerts.raise_alert(ops.journal, "iteration_overrun", "Previous iteration still running; skipped this slot.", alerts.WARNING)
         return None
+    if not await asyncio.to_thread(ops.journal.acquire_lock, ITERATION_LOCK, INSTANCE_ID, ITERATION_TIMEOUT_S + 120):
+        log.info("iteration lock held by another instance (deploy overlap?); skipping (%s)", reason)
+        return None
     src_dir = str(Path(__file__).resolve().parents[1])
     env = {**os.environ, **CHILD_ENV, "PYTHONPATH": os.pathsep.join(p for p in (src_dir, os.environ.get("PYTHONPATH", "")) if p)}
     log.info("starting iteration child (%s)", reason)
@@ -103,7 +113,8 @@ async def run_iteration_child(reason: str) -> int | None:
     async def pump():
         async for raw in proc.stdout:
             line = raw.decode(errors="replace").rstrip()
-            tail.append(line)
+            if not line.startswith(QH_NOISE):
+                tail.append(line)
             log.info("[iteration] %s", line)
 
     try:
@@ -114,7 +125,11 @@ async def run_iteration_child(reason: str) -> int | None:
         alerts.raise_alert(ops.journal, "iteration_failed", f"Iteration killed after {ITERATION_TIMEOUT_S // 60} min timeout.")
     finally:
         _state["child"] = None
+        await asyncio.to_thread(ops.journal.release_lock, ITERATION_LOCK, INSTANCE_ID)
     code = proc.returncode
+    if _state["stopping"] and code in (-15, -9):
+        log.info("iteration child stopped by shutdown (deploy/restart); the next instance catches up")
+        return code
     if code not in (0, None):
         why = "killed by SIGKILL (likely out of memory)" if code == -9 else f"exit code {code}"
         alerts.raise_alert(ops.journal, "iteration_failed", f"Iteration child failed: {why}.\n" + "\n".join(list(tail)[-6:]))
@@ -141,7 +156,7 @@ async def catch_up_job(context) -> None:
         return
     # Only COMPLETED iterations count: one cut off by the restart that started us must not suppress the catch-up.
     last = await asyncio.to_thread(ops.journal.db.iterations.find_one, {"completed": True}, sort=[("ts", -1)])
-    if last is None or now - last["ts"] > CATCH_UP_IF_OLDER_THAN:
+    if (last is None or now - last["ts"] > CATCH_UP_IF_OLDER_THAN) and _state["child"] is None:
         await run_iteration_child("catch-up after start")
 
 
@@ -160,6 +175,7 @@ async def start() -> None:
     if _state["ptb"] is not None:
         return
     _state["started_at"] = datetime.now(NY)
+    _state["stopping"] = False
     load_env()
     cfg = load_config()
     token = require_env("TRADING_TELEGRAM_BOT_TOKEN")
@@ -179,13 +195,15 @@ async def start() -> None:
     ptb = builder.build()
     bot.register(ptb, ops, allowed)
     ptb.bot_data["service_state"] = _state      # lets the monitor see "iteration running" / start time
+    ptb.bot_data["instance_id"] = INSTANCE_ID   # alert claims
     jq = ptb.job_queue
     jq.run_repeating(bot.send_alerts, interval=15, first=5, name="trading_alerts")
     jq.run_repeating(bot.monitor, interval=60, first=10, name="trading_monitor")
     jq.run_custom(iteration_job, job_kwargs={"trigger": CronTrigger(day_of_week="mon-fri", hour="9-15", minute=31, timezone=NY),
                                              "max_instances": 1, "coalesce": True, "misfire_grace_time": 300},
                   name="trading_iteration")
-    jq.run_once(catch_up_job, when=60, name="trading_catch_up")
+    # Retried for 10 min: right after a deploy the old instance may still hold the iteration lock.
+    jq.run_repeating(catch_up_job, interval=120, first=60, last=660, name="trading_catch_up")
 
     await ptb.initialize()
     if public_url:
@@ -210,6 +228,7 @@ async def start() -> None:
 
 
 async def stop() -> None:
+    _state["stopping"] = True
     child, ptb = _state.get("child"), _state.get("ptb")
     if child is not None and child.returncode is None:
         child.terminate()
@@ -225,4 +244,10 @@ async def stop() -> None:
             await ptb.shutdown()
         except Exception:
             log.warning("trading bot shutdown failed", exc_info=True)
+    ops = _state.get("ops")
+    if ops is not None:
+        try:
+            await asyncio.to_thread(ops.journal.release_lock, ITERATION_LOCK, INSTANCE_ID)
+        except Exception:
+            pass
     _state.update(ptb=None, ops=None, child=None)
