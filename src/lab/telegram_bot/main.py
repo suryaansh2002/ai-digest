@@ -77,12 +77,14 @@ async def send_alerts(ctx: ContextTypes.DEFAULT_TYPE) -> None:
 async def monitor(ctx: ContextTypes.DEFAULT_TYPE) -> None:
     ops: dg.Ops = ctx.bot_data["ops"]
     now = datetime.now(NY)
+    state = ctx.bot_data.get("service_state") or {}
 
     def check() -> list[str]:
         ops.journal.heartbeat("trader")      # the service process is alive (the pinger covers its death)
         session = dg.market_session(now.date())
         last = ops.journal.db.iterations.find_one({"completed": True}, sort=[("ts", -1)])
-        problem = heartbeat_problem(now, session, now, last.get("finished_ts") if last else None)
+        problem = heartbeat_problem(now, session, now, last.get("finished_ts") if last else None,
+                                    running=state.get("child") is not None, started_at=state.get("started_at"))
         if problem:
             alerts.raise_alert(ops.journal, "heartbeat_missing", problem)
         tg = ops.cfg.telegram.digests
