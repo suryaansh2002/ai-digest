@@ -104,3 +104,15 @@ def test_no_false_alarm_after_mid_session_restart_or_while_running():
     assert heartbeat_problem(now, SESSION, now, yesterday, started_at=at(11, 51)) is None
     # 30+ min after the restart with still nothing completed and nothing running -> alert
     assert "no iteration" in heartbeat_problem(at(12, 30), SESSION, at(12, 30), yesterday, started_at=at(11, 51))
+
+
+def test_next_iteration_slot():
+    from lab.telegram_bot.monitor import next_iteration_time
+
+    nxt_day = Session(date(2026, 10, 27), datetime(2026, 10, 27, 9, 30, tzinfo=NY), datetime(2026, 10, 27, 16, 0, tzinfo=NY))
+    assert next_iteration_time(at(12, 29), [SESSION, nxt_day]) == at(12, 31)
+    assert next_iteration_time(at(12, 31), [SESSION, nxt_day]) == at(13, 31)
+    assert next_iteration_time(at(15, 40), [SESSION, nxt_day]) == datetime(2026, 10, 27, 9, 31, tzinfo=NY)
+    assert next_iteration_time(at(8, 0), [SESSION]) == at(9, 31)
+    assert next_iteration_time(at(12, 40, EARLY.day), [EARLY]) is None              # 13:31 is after the 13:00 close
+    assert next_iteration_time(at(11, 0, EARLY.day), [EARLY]) == at(11, 31, EARLY.day)

@@ -60,3 +60,19 @@ def due_digests(now: datetime, session: Session | None, sent: set[str], *, pre_m
 
 def flatten_confirm_valid(requested_at: datetime | None, now: datetime, window_s: int = 60) -> bool:
     return requested_at is not None and timedelta(0) <= now - requested_at <= timedelta(seconds=window_s)
+
+
+ITERATION_MINUTE = 31      # lab.service schedules iterations at :31 ET, 09:31-15:31, inside the session
+
+
+def next_iteration_time(now: datetime, sessions: list[Session]) -> datetime | None:
+    """Next scheduled iteration slot: the next :31 that falls inside a session (sessions in date order)."""
+    for s in sessions:
+        slot = s.open.replace(minute=ITERATION_MINUTE, second=0, microsecond=0)
+        if slot < s.open:
+            slot += timedelta(hours=1)
+        while slot < s.close:
+            if slot > now:
+                return slot
+            slot += timedelta(hours=1)
+    return None
