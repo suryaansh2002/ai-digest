@@ -21,6 +21,10 @@ and nothing else:
    on Alpaca **paper**, with its own Telegram ops bot and Mongo database. **Owner-only**. Added
    2026-10-18; see [Trading lab](#trading-lab-paper-trading--lives-in-its-own-repo-vendored-here-added-2026-10-18).
 
+5. **The WhatsApp scheduler** (`wa_scheduler/`, mounted at `/wa`) — one-off messages sent from
+   the owner's **personal** WhatsApp number at a set time. **Owner-only**. Added 2026-10-20; see
+   [WhatsApp scheduler](#whatsapp-scheduler-wa_scheduler--added-2026-10-20).
+
 They are gated, scheduled and databased independently. Do not let one's conventions leak into
 the others — in particular the digest's `APP_ENV` isolation does **not** cover the to-do bot,
 and the approver has no database at all.
@@ -506,6 +510,34 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **Local testing:** run it standalone from the trading-test-bot checkout
   (`scripts/run_service.py`, Telegram long polling). It refuses to long-poll while a webhook is
   registered, so it can't silently steal the production bot.
+
+## WhatsApp scheduler (`wa_scheduler/`) — added 2026-10-20
+One-off (never recurring) messages from the owner's own number. The owner says "message X at
+T", Claude calls `POST /wa/messages` with `x-api-key: $WA_API_KEY`
+(`{to: "+65…", text, send_at: ISO WITH offset, label?}`); `GET /wa/messages`, `DELETE
+/wa/messages/{id}`, `GET /wa/status`. Times are stored UTC and echoed in `Asia/Singapore`.
+
+- **Unofficial client, by decision.** WhatsApp has no API for personal numbers; this links as a
+  companion device (Settings > Linked devices, shown as "Scheduler") via **neonize** (Python over
+  Go's whatsmeow). It breaks WhatsApp's ToS; the owner accepted the ban risk on their main number.
+  NOT whatsapp-web.js/Puppeteer — Chromium OOMs in this 512MB container.
+- **neonize is never imported by the server.** It loads a Go runtime over FFI; a crash there
+  would kill every product in the process. The server (`main.py`) only stores messages and runs a
+  30 s poll loop; when something is due it runs `python -m wa_scheduler.send` as a child, which
+  restores the session, connects, sends, saves the session, exits. Keep it that way.
+- **The session is a SQLite file, persisted in Mongo GridFS** (`whatsapp.session`; dev:
+  `whatsapp_dev`). Render's disk is wiped on deploy. Paired LOCALLY with
+  `APP_ENV=prod .venv/bin/python -m wa_scheduler.pair` (QR, or `--phone` for a code). The DB
+  follows `APP_ENV` like the digest's, so a dev pairing is never used by prod.
+- **Never resend on doubt.** A message is claimed atomically (`pending → sending`); one stuck in
+  `sending` (child died) is marked failed and reported as "MAY have been delivered", not retried.
+  Pending messages more than `max_late_minutes` (60) overdue are failed + reported, not sent late.
+  A Mongo lease lock keeps one WhatsApp connection at a time (two kick each other off).
+- **Keepalive**: a connect every `keepalive_hours` (72) with nothing to send, so the linked device
+  isn't dropped for inactivity and a dead session is noticed before a real message is due.
+- Every send/failure is reported to the owner's chat through the DIGEST bot, plain text.
+- Runs only with `WA_ENABLED=true` (render.yaml) AND `crons_allowed_here()`; the API works anywhere.
+- Image needs `libmagic1` (neonize imports python-magic) — in the Dockerfile.
 
 ## Dev-cron guard (`app.config.crons_allowed_here`) — added 2026-09-28
 - A local server inherited `scheduler_enabled: true` and delivered the daily

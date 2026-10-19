@@ -22,6 +22,13 @@ from todo_bot import db as todo_db, reminders as todo_reminders
 # demand, so mounting it is the entire integration. ---
 from gh_approver.main import app as gh_app
 
+# --- co-hosted WhatsApp scheduler (mounted at /wa): one-off messages from the owner's own
+# number. Only the API + a poll loop live here; each send is a child process
+# (`python -m wa_scheduler.send`) because the WhatsApp client is a Go library loaded over FFI. ---
+from wa_scheduler.main import app as wa_app
+from wa_scheduler import main as wa_scheduler
+from wa_scheduler.config import settings as wa_settings
+
 # --- co-hosted job-application bot (mounted sub-app). Like the to-do bot, needs
 # its own Mongo connection started from this app's lifespan (see below); unlike
 # it, has no Telegram webhook of its own — alerts/commands route through THIS
@@ -130,12 +137,31 @@ async def _start_sibling_bots() -> None:
         except Exception:
             log.exception("[startup] trading lab failed to start — continuing without it")
 
+    # Opt-in (WA_ENABLED=true in render.yaml) AND prod-only like every other cron: a local
+    # server must never send WhatsApp messages from the owner's number on its own.
+    if not wa_settings.enabled:
+        log.info("[startup] whatsapp sender not started (WA_ENABLED unset)")
+    elif not crons_allowed_here():
+        log.warning("[startup] whatsapp sender NOT started: dev run (APP_ENV=%s)", settings.app_env)
+    else:
+        try:
+            wa_scheduler.start()
+            _sibling_tasks["whatsapp"] = wa_scheduler
+            log.info("[startup] whatsapp sender running (db %s)", wa_settings.mongo_db)
+        except Exception:
+            log.exception("[startup] whatsapp sender failed to start — continuing without it")
+
 
 _sibling_tasks: dict = {}
 
 
 async def _stop_sibling_bots() -> None:
     """Best-effort teardown of the co-hosted bot; never raises."""
+    if "whatsapp" in _sibling_tasks:
+        try:
+            await _sibling_tasks.pop("whatsapp").stop()
+        except Exception:
+            log.warning("[shutdown] whatsapp sender failed to stop", exc_info=True)
     if "trading" in _sibling_tasks:
         try:
             await _sibling_tasks.pop("trading").stop()
@@ -216,6 +242,10 @@ app.mount("/todo", todo_app)
 
 # GitHub PR auto-approver: POST /gh/approve (x-api-key), GET /gh/health.
 app.mount("/gh", gh_app)
+
+# WhatsApp scheduler: POST/GET /wa/messages, DELETE /wa/messages/{id}, GET /wa/status
+# (x-api-key = WA_API_KEY, fails closed), GET /wa/health.
+app.mount("/wa", wa_app)
 
 # Job-application bot: GET/PATCH /autoapply/api/* (Authorization: Bearer
 # AUTOAPPLY_API_KEY), GET /autoapply/api/health (unauthenticated). No webhook
