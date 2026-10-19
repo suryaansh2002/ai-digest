@@ -139,7 +139,8 @@ async def catch_up_job(context) -> None:
     session = await asyncio.to_thread(dg.market_session, now.date())
     if not session or not (session.open + timedelta(minutes=1) <= now < session.close - timedelta(minutes=5)):
         return
-    last = await asyncio.to_thread(ops.journal.db.iterations.find_one, {}, sort=[("ts", -1)])
+    # Only COMPLETED iterations count: one cut off by the restart that started us must not suppress the catch-up.
+    last = await asyncio.to_thread(ops.journal.db.iterations.find_one, {"completed": True}, sort=[("ts", -1)])
     if last is None or now - last["ts"] > CATCH_UP_IF_OLDER_THAN:
         await run_iteration_child("catch-up after start")
 
