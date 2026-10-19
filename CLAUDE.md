@@ -17,6 +17,9 @@ and nothing else:
 3. **The GitHub PR auto-approver** (`gh_approver/`, mounted at `/gh`) — one endpoint that
    approves a PR as whichever of the owner's GitHub accounts the request names. **Owner-only**,
    via a static `x-api-key`. Added 2026-09-17.
+4. **The trading lab** (`vendor/trading-lab`, mounted at `/trading`) — an LLM paper-trading bot
+   on Alpaca **paper**, with its own Telegram ops bot and Mongo database. **Owner-only**. Added
+   2026-10-18; see [Trading lab](#trading-lab-paper-trading--lives-in-its-own-repo-vendored-here-added-2026-10-18).
 
 They are gated, scheduled and databased independently. Do not let one's conventions leak into
 the others — in particular the digest's `APP_ENV` isolation does **not** cover the to-do bot,
@@ -471,6 +474,38 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **Local Telegram testing:** point ONLY the to-do bot's webhook at ngrok (set
   it directly with setWebhook; `scripts/set_webhooks.py` sets BOTH bots), and
   restore `https://ai-digest-ahn5.onrender.com/todo/telegram/webhook` afterwards.
+
+## Trading lab (paper trading) — lives in its own repo, vendored here (added 2026-10-18)
+- **Source of truth: github.com/suryaansh2002/trading-test-bot** (private), vendored with
+  `git subtree` at `vendor/trading-lab`. **Don't edit it here.** Change it there, then:
+  `git subtree pull --prefix=vendor/trading-lab https://github.com/suryaansh2002/trading-test-bot.git main --squash`.
+  Its `HANDOVER.md` and `docs/` (verification, llm_baseline, deployment) cover the design.
+- **What it is:** a multi-agent LLM (QuantHarness) trader on an Alpaca **PAPER** account. It's
+  hard-wired to paper: the code refuses to start unless `ALPACA_IS_PAPER=true`, and the
+  always-on part's Alpaca client has the paper URL as a constant. Its own Telegram bot (NOT
+  `TELEGRAM_BOT_TOKEN`), its own Mongo database (`trading_lab`; dev runs default to `trading_lab_dev`).
+- **What runs where (memory is the constraint):**
+  - The always-on part (`lab.service`) runs in THIS process: Telegram webhook at
+    `/trading/telegram/webhook`, a scheduler firing at :31 ET on trading days (Alpaca calendar),
+    a 60 s monitor + digests, and `GET /trading/health`. It's light: measured ~74 MB standalone, and
+    this whole container idles at ~88 MB with it running.
+  - Each hourly iteration is a **child process** (`python -m lab.iteration`) that loads the heavy
+    stack (LangGraph, matplotlib, TA-Lib, pandas), trades, journals and exits. Memory comes back
+    every hour, and if it's ever OOM-killed the kernel picks the child, not uvicorn.
+    QuantHarness's 600-dpi chart alone peaked at ~570 MB, so `chart_max_dpi: 150` in its
+    config.yaml is load-bearing; don't raise it.
+- **Gating:** starts only if `TRADING_ENABLED=true` (render.yaml), so dev runs of this app don't
+  register its webhook or trade. If `lab` isn't installed (a local venv without its deps),
+  `/trading` simply isn't mounted. Startup failures are logged and skipped, never fatal.
+- **Restarts/deploys:** state lives in Mongo + Alpaca. Order ids are derived from the decision bar,
+  so a re-run can't double-submit. A deploy mid-session triggers a catch-up iteration ~60 s after
+  boot if the last one is over 50 min old. Bracket stops sit at Alpaca, so they keep working while
+  this is down.
+- **Monitoring:** the in-process monitor can't report this process dying, so point an uptime monitor
+  at `/trading/health` (503 when no iteration has completed on schedule during market hours).
+- **Local testing:** run it standalone from the trading-test-bot checkout
+  (`scripts/run_service.py`, Telegram long polling). It refuses to long-poll while a webhook is
+  registered, so it can't silently steal the production bot.
 
 ## Dev-cron guard (`app.config.crons_allowed_here`) — added 2026-09-28
 - A local server inherited `scheduler_enabled: true` and delivered the daily

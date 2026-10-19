@@ -30,6 +30,15 @@ from gh_approver.main import app as gh_app
 from autoapply.main import app as autoapply_app
 from autoapply import db as autoapply_db
 
+# --- co-hosted trading lab (paper trading; vendored at vendor/trading-lab, installed by the
+# Dockerfile). Optional on purpose: a local venv without its dependencies still boots the digest.
+# Only the light always-on part lives in this process; each hourly iteration is a child process
+# (`python -m lab.iteration`) so its memory/crashes never reach this server. See CLAUDE.md. ---
+try:
+    from lab import service as trading_service
+except Exception:  # not installed locally, or broken: the digest must still start
+    trading_service = None
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -103,12 +112,31 @@ async def _start_sibling_bots() -> None:
     except Exception:
         log.exception("[startup] autoapply db failed to connect — continuing without it")
 
+    # Opt-in (TRADING_ENABLED=true is set in render.yaml): a dev run of this app must not register
+    # the trading bot's webhook or schedule paper trades.
+    if os.environ.get("TRADING_ENABLED", "").strip().lower() not in ("1", "true", "yes"):
+        log.info("[startup] trading lab not started (TRADING_ENABLED unset)")
+    elif trading_service is None:
+        log.warning("[startup] trading lab enabled but its package is not installed — skipping")
+    else:
+        try:
+            await trading_service.start()
+            _sibling_tasks["trading"] = trading_service
+            log.info("[startup] trading lab ready (mounted at /trading)")
+        except Exception:
+            log.exception("[startup] trading lab failed to start — continuing without it")
+
 
 _sibling_tasks: dict = {}
 
 
 async def _stop_sibling_bots() -> None:
     """Best-effort teardown of the co-hosted bot; never raises."""
+    if "trading" in _sibling_tasks:
+        try:
+            await _sibling_tasks.pop("trading").stop()
+        except Exception:
+            log.warning("[shutdown] trading lab failed to stop", exc_info=True)
     if "autoapply_runner" in _sibling_tasks:
         _sibling_tasks["autoapply_runner_stop"].set()
         try:
@@ -193,6 +221,11 @@ app.mount("/gh", gh_app)
 # TODO_OWNER_USER_ID — corrected 2026-09-26, this used to be wired through
 # THIS bot, which was the wrong one.
 app.mount("/autoapply", autoapply_app)
+
+# Trading lab: POST /trading/telegram/webhook (Telegram secret header), GET /trading/health
+# (503 when trading is unhealthy during market hours — point an uptime monitor at it).
+if trading_service is not None:
+    app.mount("/trading", trading_service.app)
 
 def _require_api_key(x_api_key: str | None) -> None:
     if settings.api_key and x_api_key != settings.api_key:

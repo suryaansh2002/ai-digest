@@ -11,6 +11,16 @@ COPY . .
 # github.com/suryaansh2002/autoapply-bot with git subtree; its dependencies
 # are already in requirements.txt.
 RUN pip install --no-cache-dir --no-deps ./vendor/autoapply-bot
+# Trading lab (paper trading; mounted at /trading) — vendored from
+# github.com/suryaansh2002/trading-test-bot with git subtree. Installed WITH its
+# deps (pandas, TA-Lib wheels, LangGraph...): only the hourly child process
+# `python -m lab.iteration` imports those; the always-on part inside this server
+# stays light (~30 MB on top of what this app already loads). QuantHarness is
+# downloaded at the commit pinned in vendor/trading-lab/config.yaml.
+RUN pip install --no-cache-dir ./vendor/trading-lab \
+ && python vendor/trading-lab/scripts/fetch_quantharness.py
+ENV TRADING_HOME=/app/vendor/trading-lab \
+    MPLCONFIGDIR=/tmp/matplotlib
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
