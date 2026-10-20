@@ -168,6 +168,9 @@ class Ops:
             guards.update(g["name"] for g in i["guard_results"] if not g["passed"])
         return {"directions": dict(directions), "skips": dict(skips), "guards": dict(guards)}
 
+    def hit_rates(self, day: str) -> tuple[dict, dict]:
+        return self.journal.hit_rate(day), self.journal.hit_rate()
+
     def llm_usage(self, since_day: str) -> dict:
         rows = self.journal.db.llm_calls.aggregate([
             {"$match": {"day": {"$gte": since_day}}},
@@ -214,6 +217,11 @@ def format_positions(positions: list[dict], stops: dict[str, float] | None = Non
     return "\n".join(lines)
 
 
+def format_hit_rate(rates: dict) -> str:
+    parts = [f"{k} {h}/{n} ({h / n:.0%})" for k, (h, n) in sorted(rates.items()) if n]
+    return ", ".join(parts) or "none scored yet"
+
+
 def format_headroom(headroom: list[dict]) -> str:
     return "\n".join(
         f"  {h['name']}: {h['used']} used" + (f" / {h['limit']} per day" if h["limit"] else " (no daily cap known)")
@@ -244,7 +252,7 @@ def format_pre_open(*, session: Session, acct: dict, positions: list[dict], watc
 
 def format_post_close(*, session: Session, acct: dict, spy_today: float | None, run: tuple, spy_run: float | None,
                       trades: list[dict], positions: list[dict], breakdown: dict, usage_today: dict, usage_mtd: dict,
-                      alerts: Counter, dry_run: bool) -> str:
+                      alerts: Counter, dry_run: bool, hit_today: dict | None = None, hit_all: dict | None = None) -> str:
     def counts(d: dict) -> str:
         return ", ".join(f"{k} {v}" for k, v in sorted(d.items(), key=lambda kv: -kv[1])) or "none"
 
@@ -276,6 +284,8 @@ def format_post_close(*, session: Session, acct: dict, spy_today: float | None, 
         f"Decisions: {counts(breakdown['directions'])}",
         f"Skipped: {counts(breakdown['skips'])}",
         f"Guard rejections: {counts(breakdown['guards'])}",
+        f"Calls right on the next bar - today (scored so far): {format_hit_rate(hit_today or {})}",
+        f"  to date: {format_hit_rate(hit_all or {})}",
         "",
         f"LLM today: {calls_today} calls ({counts({k: v['n'] for k, v in usage_today.items()})}), errors {errors_today}, "
         f"${sum(v['usd'] or 0 for v in usage_today.values()):.2f}; MTD ${sum(v['usd'] or 0 for v in usage_mtd.values()):.2f}",

@@ -76,7 +76,9 @@ def test_format_post_close_and_pre_open():
     usage = {"nvidia": {"n": 58, "errors": 2, "tin": 1, "tout": 1, "usd": 0.0}}
     text = dg.format_post_close(session=SESSION, acct=acct, spy_today=0.003, run=(45.2, 0.00452), spy_run=0.01,
                                 trades=trades, positions=pos, breakdown=breakdown, usage_today=usage, usage_mtd=usage,
-                                alerts=Counter({"broker_error": 1}), dry_run=False)
+                                alerts=Counter({"broker_error": 1}), dry_run=False,
+                                hit_today={"LONG": (3, 4), "SHORT": (0, 0)}, hit_all={})
+    assert "today (scored so far): LONG 3/4 (75%)" in text and "to date: none scored yet" in text
     assert "Day P&L +$45.20 (+0.45%)  |  SPY +0.30%" in text
     assert "BUY AAPL x9 @ 343.39 - MACD crossover with RSI recovery" in text
     assert "LONG 3" in text and "market_hours 1" in text and "58 calls" in text and "[DRY RUN]" not in text
