@@ -40,11 +40,12 @@ def build_post_close(ops: dg.Ops, day: date) -> str:
     now = datetime.now(NY)
     session = dg.market_session(day) or dg.Session(day, now, now.replace(hour=16, minute=0))
     d = f"{day}"
+    hit_today, hit_all = ops.hit_rates(d)
     return dg.format_post_close(
         session=session, acct=ops.account(), spy_today=ops.spy_return(None), run=ops.equity_change(None),
         spy_run=ops.spy_return(ops.cfg.run.window.start), trades=ops.trades(d), positions=ops.positions(),
         breakdown=ops.decision_breakdown(d), usage_today=ops.llm_usage(d), usage_mtd=ops.llm_usage(f"{day:%Y-%m-01}"),
-        alerts=ops.alerts_today(d), dry_run=ops.broker.dry_run,
+        alerts=ops.alerts_today(d), dry_run=ops.broker.dry_run, hit_today=hit_today, hit_all=hit_all,
     )
 
 

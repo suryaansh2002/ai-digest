@@ -202,3 +202,28 @@ def test_alert_claimed_once_across_instances(journal):
     assert journal.claim_pending_alert("C") is None
     journal.release_alert(a["_id"])
     assert journal.claim_pending_alert("C")["message"] == "one"
+
+
+def test_past_calls_scored_on_next_bar(journal):
+    idx = pd.date_range("2026-10-23 09:30", periods=4, freq="60min", tz=NY)
+    df = pd.DataFrame({"open": 100.0, "high": 101.0, "low": 99.0, "close": [100.0, 101.0, 100.5, 100.5], "volume": 1000}, index=idx)
+    df["bar_end"] = idx + pd.Timedelta(hours=1)
+    ends = [e.to_pydatetime() for e in df["bar_end"]]
+    db = journal.db.decisions
+    db.insert_many([
+        {"ticker": "SPY", "direction": "LONG", "bar_close_ts": ends[0], "day": "2026-10-23"},    # +1.0%: right
+        {"ticker": "SPY", "direction": "LONG", "bar_close_ts": ends[1], "day": "2026-10-23"},    # -0.5%: wrong
+        {"ticker": "SPY", "direction": "SHORT", "bar_close_ts": ends[1], "day": "2026-10-23"},   # -0.5%: right
+        {"ticker": "SPY", "direction": "SHORT", "bar_close_ts": ends[2], "day": "2026-10-23"},   # flat: wrong
+        {"ticker": "SPY", "direction": "LONG", "bar_close_ts": ends[3], "day": "2026-10-23"},    # no next bar yet
+        {"ticker": "SPY", "direction": "NONE", "bar_close_ts": ends[0], "day": "2026-10-23"},    # not a call
+    ])
+    core = make_core(journal, cfg(["SPY"]), FakeAdapter({"SPY": "NONE"}), FakeBroker())
+    core.fetch_bars = lambda t, n, feed: df
+    core._score_past_decisions("SPY", df)
+    docs = list(db.find(sort=[("bar_close_ts", 1)]))
+    assert docs[0]["outcome"]["hit"] is True and docs[0]["outcome"]["ret"] == pytest.approx(0.01)
+    assert "outcome" not in docs[-1] and sum("outcome" in d for d in docs) == 4
+    assert journal.hit_rate("2026-10-23") == {"LONG": (1, 2), "SHORT": (1, 2)}
+    core._score_past_decisions("SPY", df)                    # idempotent: already-scored calls untouched
+    assert journal.hit_rate() == {"LONG": (1, 2), "SHORT": (1, 2)}

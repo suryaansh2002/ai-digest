@@ -153,7 +153,9 @@ async def cmd_decisions(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         levels = f" entry {r['entry']:.2f} stop {r['sl']:.2f} tp {r['tp']:.2f}" if r["direction"] == "LONG" and r["sl"] else ""
         why = (r["rationale"] or r["raw_output"] or "")[:110].replace("\n", " ")
         when = r["bar_close_ts"].astimezone(NY).strftime("%m-%d %H:%M") if r.get("bar_close_ts") else "?"
-        lines.append(f"{when} {r['ticker']} {r['direction']}{levels} [{(r.get('model') or '').split('/')[-1]}]\n  {why}")
+        out = r.get("outcome") or {}
+        scored = f" | next bar {out['ret']:+.2%} {'right' if out['hit'] else 'wrong'}" if "ret" in out else ""
+        lines.append(f"{when} {r['ticker']} {r['direction']}{levels} [{(r.get('model') or '').split('/')[-1]}]{scored}\n  {why}")
     await _reply(update, "\n".join(lines))
 
 

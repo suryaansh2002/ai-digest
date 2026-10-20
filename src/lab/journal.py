@@ -125,6 +125,25 @@ class Journal:
             raw_output=d.raw, parse_ok=bool(d.parse_ok), reports=d.reports, latency_s=round(latency_s, 1), bars=bar_rows,
         )
 
+    def unscored_decisions(self, ticker: str, before: datetime, lookback_days: int = 10) -> list[dict]:
+        """LONG/SHORT calls on `ticker` whose bar closed before `before` and have no outcome yet."""
+        return list(self.db.decisions.find(
+            {"ticker": ticker, "direction": {"$in": ["LONG", "SHORT"]}, "outcome": None,
+             "bar_close_ts": {"$lt": before, "$gte": before - timedelta(days=lookback_days)}},
+            {"bar_close_ts": 1, "direction": 1}))
+
+    def set_decision_outcome(self, decision_id: Any, outcome: dict) -> None:
+        self.db.decisions.update_one({"_id": decision_id}, {"$set": {"outcome": outcome}})
+
+    def hit_rate(self, day: str | None = None) -> dict[str, tuple[int, int]]:
+        """{direction: (right, scored)} for scored calls (one day, or everything in the journal)."""
+        match = {"outcome.hit": {"$ne": None}, **({"day": day} if day else {})}
+        rows = self.db.decisions.aggregate([
+            {"$match": match},
+            {"$group": {"_id": "$direction", "n": {"$sum": 1}, "hit": {"$sum": {"$cond": ["$outcome.hit", 1, 0]}}}},
+        ])
+        return {r["_id"]: (r["hit"], r["n"]) for r in rows}
+
     def record_llm_calls(self, decision_id: str | None, records: list) -> None:
         docs = []
         for r in records:

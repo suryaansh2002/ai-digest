@@ -7,6 +7,7 @@ the others; everything is journaled with a reason.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import replace
 from datetime import datetime
@@ -20,6 +21,7 @@ from lab.risk_guards import AccountSnapshot
 from lab.sizing import size_long
 
 PARSE_FAILURE_STREAK = 5
+log = logging.getLogger(__name__)
 
 
 class TradingCore:
@@ -95,6 +97,7 @@ class TradingCore:
     def _process_ticker(self, it: int, ticker: str, acct: AccountSnapshot) -> tuple[AccountSnapshot, bool]:
         cfg, j = self.cfg, self.journal
         bars = self.fetch_bars(ticker, int(cfg.run.bars), feed=cfg.run.data_feed)
+        self._score_past_decisions(ticker, bars)
         held = acct.positions.get(ticker, 0)
 
         ok, why = prefilter.should_analyze(bars, cfg.prefilter, has_position=held > 0)
@@ -129,6 +132,31 @@ class TradingCore:
         if intent.final_action in ("BUY", "CLOSE"):
             acct = self._execute(intent_id, intent, acct, decision.ts)
         return acct, True
+
+    def _score_past_decisions(self, ticker: str, bars: Any) -> None:
+        """Label earlier LONG/SHORT calls with what the next bar did (bar close to next bar close).
+
+        Measures call quality independent of stops/targets/sizing, and of whether the call was traded
+        (SHORT is never traded long-only). The last call of a day is scored by the next day's first bar.
+        Uses the bars this iteration already fetched; best effort, never blocks trading.
+        """
+        if len(bars) < 2:
+            return
+        try:
+            ends = [e.to_pydatetime() for e in bars["bar_end"]]
+            closes = [float(c) for c in bars["close"]]
+            pos = {int(e.timestamp()): i for i, e in enumerate(ends)}
+            for d in self.journal.unscored_decisions(ticker, ends[-1]):
+                i = pos.get(int(d["bar_close_ts"].timestamp()))
+                if i is None or i + 1 >= len(ends):
+                    continue
+                ret = closes[i + 1] / closes[i] - 1
+                self.journal.set_decision_outcome(d["_id"], {
+                    "horizon": "next_bar", "bar_end": ends[i + 1], "close": closes[i], "next_close": closes[i + 1],
+                    "ret": round(ret, 6), "hit": ret > 0 if d["direction"] == "LONG" else ret < 0,
+                })
+        except Exception as exc:
+            log.warning("scoring %s failed: %s: %s", ticker, type(exc).__name__, exc)
 
     def _prepare_entry(self, intent: OrderIntent, decision: Any, acct: AccountSnapshot) -> OrderIntent:
         r = self.cfg.risk
