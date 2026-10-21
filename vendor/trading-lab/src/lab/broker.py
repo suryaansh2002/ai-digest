@@ -18,6 +18,7 @@ from lab.risk_guards import AccountSnapshot
 CLOSE_PREFIX = "lab-close-"
 ENTRY_PREFIX = "lab-entry-"
 CANCEL_WAIT_S = 15
+LIVE_LEG_STATUSES = {"new", "held", "accepted", "pending_new", "partially_filled", "pending_replace"}
 
 
 @dataclass
@@ -96,27 +97,51 @@ class PaperBroker:
         return self._submit(req, client_order_id)
 
     def close_position(self, ticker: str, qty: int, client_order_id: str) -> OrderResult:
-        """Cancel the ticker's open orders (bracket legs reserve the shares), wait, then market-sell."""
+        """Cancel the ticker's exit orders, wait until Alpaca frees the shares, then market-sell.
+
+        A bracket's stop leg sits in status "held" and is not returned by open-order queries, yet it
+        reserves the shares; so we cancel legs found via the parent orders too, and wait on the
+        position's qty_available rather than on the open-order list.
+        """
         if self.dry_run:
             return OrderResult(True, "dry_run", client_order_id=client_order_id)
-        from alpaca.trading.enums import OrderSide, QueryOrderStatus, TimeInForce
-        from alpaca.trading.requests import GetOrdersRequest, MarketOrderRequest
-
-        def open_for_ticker():
-            return self.trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[ticker], nested=False))
+        from alpaca.trading.enums import OrderSide, TimeInForce
+        from alpaca.trading.requests import MarketOrderRequest
 
         try:
-            for o in open_for_ticker():
-                self.trading.cancel_order_by_id(o.id)
+            self._cancel_exit_orders(ticker)
             deadline = time.monotonic() + CANCEL_WAIT_S
-            while open_for_ticker():
+            while self._qty_available(ticker) < qty:
                 if time.monotonic() > deadline:
-                    return OrderResult(False, "error", client_order_id=client_order_id, error="open orders did not cancel in time")
+                    return OrderResult(False, "error", client_order_id=client_order_id,
+                                       error="shares still reserved after cancelling exit orders; position may have no stop, check Alpaca")
                 time.sleep(0.5)
         except Exception as exc:
-            return OrderResult(False, "error", client_order_id=client_order_id, error=f"cancel failed: {type(exc).__name__}: {exc}"[:300])
+            return OrderResult(False, "error", client_order_id=client_order_id,
+                               error=f"cancel failed ({type(exc).__name__}: {exc}); position may have no stop, check Alpaca"[:300])
         req = MarketOrderRequest(symbol=ticker, qty=qty, side=OrderSide.SELL, time_in_force=TimeInForce.DAY, client_order_id=client_order_id)
         return self._submit(req, client_order_id)
+
+    def _cancel_exit_orders(self, ticker: str) -> None:
+        from alpaca.trading.enums import QueryOrderStatus
+        from alpaca.trading.requests import GetOrdersRequest
+
+        ids = {o.id for o in self.trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[ticker], nested=False))}
+        recent = self.trading.get_orders(GetOrdersRequest(status=QueryOrderStatus.ALL, symbols=[ticker], nested=True, limit=50))
+        for o in recent:
+            for leg in getattr(o, "legs", None) or []:
+                if str(getattr(leg.status, "value", leg.status)) in LIVE_LEG_STATUSES:
+                    ids.add(leg.id)
+        for order_id in ids:
+            try:
+                self.trading.cancel_order_by_id(order_id)
+            except Exception:
+                pass      # already cancelled as the OCO sibling of another leg, or already done
+
+    def _qty_available(self, ticker: str) -> float:
+        p = self.trading.get_open_position(ticker)
+        available = getattr(p, "qty_available", None)
+        return float(available if available is not None else p.qty)
 
     def flatten_all(self) -> list[dict]:
         """Cancel everything and close all positions (Telegram /flatten). Ignores DRY_RUN on purpose:
