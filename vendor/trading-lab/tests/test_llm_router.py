@@ -192,3 +192,33 @@ def test_flatten_tool_history_for_flagged_provider():
     router, _ = make_router((pc("g", flatten_tool_history=True), Capture(["ok"])))
     router.invoke(history)
     assert not any(isinstance(m, ToolMessage) for m in seen[0])
+
+
+def test_hard_deadline_beats_keepalive_stalls():
+    import time as _time
+
+    import openai
+    import pytest
+
+    from lab.llm_router import invoke_with_deadline
+
+    class Slow:
+        def invoke(self, messages, **kw):
+            _time.sleep(5)
+            return "late"
+
+    class Fast:
+        def invoke(self, messages, **kw):
+            return "ok"
+
+    class Broken:
+        def invoke(self, messages, **kw):
+            raise ValueError("bad request")
+
+    t0 = _time.monotonic()
+    with pytest.raises(openai.APITimeoutError):
+        invoke_with_deadline(Slow(), [], 0.2)
+    assert _time.monotonic() - t0 < 1
+    assert invoke_with_deadline(Fast(), [], 1) == "ok"
+    with pytest.raises(ValueError):
+        invoke_with_deadline(Broken(), [], 1)
