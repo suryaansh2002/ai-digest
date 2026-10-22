@@ -51,3 +51,12 @@ def test_close_does_not_sell_while_shares_reserved(monkeypatch):
     monkeypatch.setattr(broker_mod, "CANCEL_WAIT_S", 0.6)
     res = make(t).close_position("IWM", 3, "lab-close-IWM-x")
     assert not res.ok and "may have no stop" in res.error and not t.submitted
+
+
+def test_close_when_position_already_gone_is_not_an_error():
+    t = FakeTrading()
+    def gone(ticker):
+        raise RuntimeError('{"code":40410000,"message":"position does not exist"}')
+    t.get_open_position = gone
+    res = make(t).close_position("IWM", 3, "lab-close-IWM-x")
+    assert res.ok and res.status == "already_flat" and not t.cancelled and not t.submitted

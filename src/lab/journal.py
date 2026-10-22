@@ -25,7 +25,7 @@ from pymongo.errors import DuplicateKeyError
 from lab.config import NY
 
 DEFAULT_DB = "trading_lab_dev"
-FINAL_ORDER_STATUSES = ["filled", "canceled", "expired", "rejected", "replaced", "done_for_day", "dry_run", "error"]
+FINAL_ORDER_STATUSES = ["filled", "canceled", "expired", "rejected", "replaced", "done_for_day", "dry_run", "error", "already_flat"]
 
 
 def now_ny() -> datetime:
@@ -171,7 +171,7 @@ class Journal:
 
     def orders_today(self, day: str) -> dict[str, int]:
         rows = self.db.orders.aggregate([
-            {"$match": {"day": day, "status": {"$ne": "error"}}},
+            {"$match": {"day": day, "status": {"$nin": ["error", "already_flat"]}}},
             {"$group": {"_id": "$ticker", "n": {"$sum": 1}}},
         ])
         return {r["_id"]: r["n"] for r in rows}

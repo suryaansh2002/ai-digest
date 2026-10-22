@@ -21,6 +21,7 @@ THROTTLE_MINUTES = {
     "unauthorized": 60,
     "trader_stopped": None,
     "flatten": None,
+    "earnings_unavailable": 24 * 60,
 }
 
 

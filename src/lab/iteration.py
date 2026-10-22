@@ -19,6 +19,7 @@ def build_core(cfg, *, dry_run: bool):
     from alpaca.data.historical import StockHistoricalDataClient
 
     from lab.broker import PaperBroker
+    from lab.earnings import EarningsCalendar
     from lab.config import paper_trading_client, require_paper_env
     from lab.journal import Journal
     from lab.llm_router import LLMRouter
@@ -34,6 +35,7 @@ def build_core(cfg, *, dry_run: bool):
         cfg, journal, router, adapter, broker,
         fetch_bars=lambda t, n, feed: fetch_bars(t, n, feed=feed, client=data_client),
         expected_bar_end=expected_last_bar_end,
+        earnings=lambda today: EarningsCalendar.load(journal.db, today),
     )
 
 

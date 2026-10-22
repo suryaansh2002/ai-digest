@@ -43,7 +43,8 @@ def _g(name: str, passed: bool, detail: str = "") -> GuardResult:
     return GuardResult(name, bool(passed), detail)
 
 
-def apply(intent: OrderIntent, acct: AccountSnapshot, risk: Any, *, last_bar_end: datetime | None, expected_bar_end: datetime | None) -> OrderIntent:
+def apply(intent: OrderIntent, acct: AccountSnapshot, risk: Any, *, last_bar_end: datetime | None, expected_bar_end: datetime | None,
+          earnings_block: str | None = None) -> OrderIntent:
     """Return a copy of the intent with guard_results and final_action filled in."""
     results: list[GuardResult] = []
     t = intent.ticker
@@ -91,6 +92,7 @@ def apply(intent: OrderIntent, acct: AccountSnapshot, risk: Any, *, last_bar_end
         results.append(_g("max_orders_per_ticker_per_day", acct.orders_today.get(t, 0) < risk.max_orders_per_ticker_per_day,
                           f"{acct.orders_today.get(t, 0)} today"))
         results.append(_g("not_already_long", acct.positions.get(t, 0) <= 0, "position exists"))
+        results.append(_g("earnings_window", earnings_block is None, earnings_block or ""))
 
     final = intent.action if all(g.passed for g in results) else "REJECTED"
     return replace(intent, guard_results=results, final_action=final)
