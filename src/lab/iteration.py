@@ -3,7 +3,8 @@
 The always-on service (lab.service) spawns this hourly. Running the heavy stack (LangGraph agents,
 matplotlib charts, TA-Lib) in a child keeps the long-lived web process small, returns the memory to
 the OS after every iteration, and means an out-of-memory kill or a crash hits this process, not the
-ai-digest server it is co-hosted with. Prints one JSON line with the result; exit code 0 = completed.
+ai-digest server it is co-hosted with. Prints one JSON line with the result. Exit code 0 = the iteration ran (completed or cut short by its
+deadline, which journals and alerts on its own); non-zero = it crashed.
 
 Paper only (require_paper_env + endpoint assertion in PaperBroker). DRY_RUN unless TRADING_DRY_RUN=false.
 """
@@ -53,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     core.journal.heartbeat("trader_iteration")
     result = core.run_iteration()
     print(json.dumps({**result, "dry_run": core.dry_run, "providers": core.router.provider_names}), flush=True)
-    return 0 if result["completed"] else 1
+    return 0
 
 
 if __name__ == "__main__":

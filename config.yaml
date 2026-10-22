@@ -50,7 +50,7 @@ llm:
       extra_body: { chat_template_kwargs: { enable_thinking: false } }
       rpm_limit: 35             # NVIDIA staff (forum): ~40 RPM, no daily cap; keep margin
       rpd_limit: 0
-      timeout_s: 75             # normal calls <= 35 s; a timeout fails over immediately (no same-provider retry)
+      timeout_s: 75             # hard wall-clock limit; ok calls p95 56 s / p99 72 s (Oct 19-22); a timeout fails over at once
       supports_vision: true
       usd_per_mtok: { input: 0.0, output: 0.0 }
     - name: openrouter
@@ -62,7 +62,9 @@ llm:
       extra_body: { reasoning: { enabled: false } }
       rpm_limit: 20             # V12: :free models, 20 RPM
       rpd_limit: 50             # V12: 50/day without a credit purchase (operator: stay free)
-      timeout_s: 75             # NVIDIA-hosted too, so its failures correlate with the primary
+      # Hard wall-clock limit (keep-alive whitespace used to stretch calls to 246 s). ok calls p50 33 s / p90 105 s.
+      # NVIDIA-hosted too, so its failures correlate with the primary.
+      timeout_s: 120
       supports_vision: true
       usd_per_mtok: { input: 0.0, output: 0.0 }
     - name: gemini

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -99,6 +100,34 @@ class ProviderConfig:
         if self.extra_body:
             kwargs["extra_body"] = self.extra_body
         return ChatOpenAI(**kwargs)
+
+
+def invoke_with_deadline(client: Any, messages: Any, timeout_s: float, **kwargs) -> Any:
+    """client.invoke with a hard wall-clock limit.
+
+    The SDK timeout is per socket read, and OpenRouter keeps slow requests alive by sending whitespace,
+    which resets it: calls were measured taking up to 246 s against a 75 s timeout. The call runs in a
+    daemon thread; on the deadline it is abandoned (it can't block process exit) and a timeout is raised,
+    which the router treats like any timeout (fail over, no same-provider retry).
+    """
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["msg"] = client.invoke(messages, **kwargs)
+        except BaseException as exc:  # re-raised in the caller's thread
+            box["exc"] = exc
+
+    t = threading.Thread(target=run, name="llm-call", daemon=True)
+    t.start()
+    t.join(timeout_s)
+    if t.is_alive():
+        import httpx
+
+        raise openai.APITimeoutError(request=httpx.Request("POST", "https://llm-deadline.invalid"))
+    if "exc" in box:
+        raise box["exc"]
+    return box["msg"]
 
 
 def _namespace_to_dict(ns: Any) -> Any:
@@ -292,7 +321,7 @@ class LLMRouter(BaseChatModel):
             t0 = self._clock()
             try:
                 send = flatten_tool_history(messages) if p.cfg.flatten_tool_history else messages
-                msg = p.client.invoke(send, **kwargs)
+                msg = invoke_with_deadline(p.client, send, p.cfg.timeout_s, **kwargs)
             except RETRYABLE as exc:
                 is_429 = isinstance(exc, openai.RateLimitError)
                 self._record(p, "429" if is_429 else "error", t0, images, error=_short(exc))
