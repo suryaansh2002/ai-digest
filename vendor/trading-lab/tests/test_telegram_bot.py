@@ -118,3 +118,17 @@ def test_next_iteration_slot():
     assert next_iteration_time(at(8, 0), [SESSION]) == at(9, 31)
     assert next_iteration_time(at(12, 40, EARLY.day), [EARLY]) is None              # 13:31 is after the 13:00 close
     assert next_iteration_time(at(11, 0, EARLY.day), [EARLY]) == at(11, 31, EARLY.day)
+
+
+def test_pre_open_earnings_lines():
+    import mongomock
+    from types import SimpleNamespace
+    from lab.journal import Journal
+    j = Journal(mongomock.MongoClient(tz_aware=True)["t"])
+    j.db.cache.insert_one({"_id": "earnings_calendar", "fetched_day": "2026-10-22",
+                           "rows": [["MSFT", "2026-10-28", "post-market"], ["JPM", "2027-01-14", ""]]})
+    ops = dg.Ops(SimpleNamespace(), j, None)
+    reports = ops.upcoming_earnings(date(2026, 10, 22), ["MSFT", "JPM", "MSFT"])
+    assert [r.ticker for r in reports] == ["MSFT"]
+    assert dg.format_earnings(reports) == "  MSFT Wed 28 Oct post-market: no entries from Tue 27 Oct, held shares sold Wed 28 Oct"
+    assert dg.format_earnings([]) == "  none in the next 14 days"

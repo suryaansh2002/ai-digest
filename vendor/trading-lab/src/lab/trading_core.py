@@ -17,6 +17,7 @@ from lab import alerts, prefilter, risk_guards
 from lab.broker import CLOSE_PREFIX, ENTRY_PREFIX, client_order_id
 from lab.config import NY
 from lab.decision import OrderIntent, map_decision, reanchor_long_levels
+from lab.earnings import Report, sessions_until
 from lab.risk_guards import AccountSnapshot
 from lab.sizing import size_long
 
@@ -27,7 +28,8 @@ log = logging.getLogger(__name__)
 class TradingCore:
     def __init__(self, cfg: Any, journal: Any, router: Any, adapter: Any, broker: Any, *,
                  fetch_bars: Callable[..., Any], expected_bar_end: Callable[[datetime], datetime | None],
-                 clock: Callable[[], datetime] = lambda: datetime.now(NY)):
+                 clock: Callable[[], datetime] = lambda: datetime.now(NY),
+                 earnings: Callable[[Any], tuple[Any, str | None]] | None = None):
         self.cfg = cfg
         self.journal = journal
         self.router = router
@@ -37,6 +39,8 @@ class TradingCore:
         self.expected_bar_end = expected_bar_end
         self.clock = clock
         self.parse_failures = 0
+        self.earnings_loader = earnings
+        self.calendar = None
 
     @property
     def dry_run(self) -> bool:
@@ -67,6 +71,14 @@ class TradingCore:
             j.finish_iteration(it, analyzed=0, skipped=len(tickers), duration_s=time.monotonic() - t0, completed=False, note="broker error")
             return {"iteration_id": it, "analyzed": 0, "skipped": len(tickers), "completed": False}
 
+        if self.earnings_loader is not None:
+            try:
+                self.calendar, problem = self.earnings_loader(now.date())
+            except Exception as exc:
+                self.calendar, problem = None, f"Earnings calendar failed: {type(exc).__name__}: {exc}"[:300]
+            if problem:
+                alerts.raise_alert(j, "earnings_unavailable", problem, alerts.WARNING)
+
         j.record_equity(equity=acct.equity, cash=acct.cash, gross_exposure=acct.gross_exposure, positions=acct.positions)
         if risk_guards.daily_loss_limit_hit(acct, cfg.risk):
             alerts.raise_alert(j, "daily_loss_limit", f"Daily loss limit hit: day P&L {acct.daily_pnl_pct:.2%}. No new entries today.")
@@ -81,6 +93,7 @@ class TradingCore:
                 completed = False
                 alerts.raise_alert(j, "iteration_overrun", f"Iteration ran past {deadline_s / 60:.0f} min; skipped {', '.join(tickers[i:])}.", alerts.WARNING)
                 break
+            acct = self._fresh_snapshot(acct)
             try:
                 acct, did_analyze = self._process_ticker(it, ticker, acct)
             except Exception as exc:  # never let one ticker kill the iteration
@@ -99,6 +112,20 @@ class TradingCore:
         bars = self.fetch_bars(ticker, int(cfg.run.bars), feed=cfg.run.data_feed)
         self._score_past_decisions(ticker, bars)
         held = acct.positions.get(ticker, 0)
+        today = acct.now.date()
+        report = self._upcoming_report(ticker, today)
+        last_bar_end = bars["bar_end"].iloc[-1].to_pydatetime() if len(bars) else None
+
+        if held > 0 and report and getattr(cfg.risk, "earnings_exit", True) and sessions_until(today, report.event_session) <= 0:
+            # Last session before the report: exit regardless of the model (no LLM call needed).
+            intent = OrderIntent(ticker, "CLOSE", qty=int(held),
+                                 reason=f"earnings {report.date} {report.when or 'time n/a'}: exit before the report")
+            intent = risk_guards.apply(intent, acct, cfg.risk, last_bar_end=last_bar_end,
+                                       expected_bar_end=self.expected_bar_end(acct.now))
+            intent_id = j.record_intent(None, intent)
+            if intent.final_action == "CLOSE":
+                acct = self._execute(intent_id, intent, acct, last_bar_end or acct.now)
+            return acct, True
 
         ok, why = prefilter.should_analyze(bars, cfg.prefilter, has_position=held > 0)
         if not ok:
@@ -124,14 +151,42 @@ class TradingCore:
         intent = map_decision(decision, held)
         if intent.action == "BUY":
             intent = self._prepare_entry(intent, decision, acct)
-        last_bar_end = bars["bar_end"].iloc[-1].to_pydatetime() if len(bars) else None
+        block = None
+        if intent.action == "BUY" and report and sessions_until(today, report.event_session) < int(getattr(cfg.risk, "earnings_block_sessions", 2)):
+            block = f"earnings {report.date} {report.when or 'time n/a'}"
         intent = risk_guards.apply(intent, acct, cfg.risk, last_bar_end=last_bar_end,
-                                   expected_bar_end=self.expected_bar_end(acct.now))
+                                   expected_bar_end=self.expected_bar_end(acct.now), earnings_block=block)
         intent_id = j.record_intent(decision_id, intent)
 
         if intent.final_action in ("BUY", "CLOSE"):
             acct = self._execute(intent_id, intent, acct, decision.ts)
         return acct, True
+
+    def _fresh_snapshot(self, acct: AccountSnapshot) -> AccountSnapshot:
+        """Re-read the account before each ticker: an iteration takes ~20 min, during which stops and
+        targets fill (e.g. a gap-down open), so the snapshot from the start goes stale. Keeps the old
+        one if the broker call fails (the start-of-iteration read already succeeded once)."""
+        try:
+            now = self.clock()
+            fresh = self.broker.snapshot(now, self.journal.orders_today(f"{now:%Y-%m-%d}"))
+        except Exception:
+            return acct
+        # An entry placed this iteration that hasn't filled yet isn't a position at Alpaca: keep counting it.
+        unfilled = [t for t in fresh.pending_orders if t in acct.positions and t not in fresh.positions]
+        if not unfilled:
+            return fresh
+        return replace(fresh, cash=fresh.cash - sum(acct.market_values.get(t, 0.0) for t in unfilled),
+                       positions={**fresh.positions, **{t: acct.positions[t] for t in unfilled}},
+                       market_values={**fresh.market_values, **{t: acct.market_values.get(t, 0.0) for t in unfilled}})
+
+    def _upcoming_report(self, ticker: str, today: Any) -> Report | None:
+        """The ticker's next report if it hasn't happened yet (a pre-market report today already has)."""
+        if self.calendar is None:
+            return None
+        r = self.calendar.next_report(ticker, today)
+        if r is None or (r.date == today and r.when != "post-market"):
+            return None
+        return r
 
     def _score_past_decisions(self, ticker: str, bars: Any) -> None:
         """Label earlier LONG/SHORT calls with what the next bar did (bar close to next bar close).

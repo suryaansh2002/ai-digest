@@ -105,6 +105,12 @@ risk:
   # Entries re-anchor stop/target to the live price at execution, keeping the decision's stop distance
   # and rr; skip the entry if price moved more than this since the decision's bar close.
   max_entry_drift_pct: 0.01
+  # Earnings gap risk (overnight holds are allowed). Alpha Vantage calendar (ALPHAVANTAGE_API_KEY).
+  # The "event session" is the last session before the report (the report day if post-market).
+  # No new entries when the event session is fewer than this many sessions away (2 = that day and the one before)...
+  earnings_block_sessions: 2
+  # ...and close any held position at the first iteration of its event session.
+  earnings_exit: true
 
 telegram:
   digests:

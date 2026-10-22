@@ -29,8 +29,11 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 # ------------------------------------------------------------------------------------------ digests
 def build_pre_open(ops: dg.Ops, session) -> str:
+    positions = ops.positions()
+    tickers = list(ops.cfg.watchlist) + [p["ticker"] for p in positions]
+    earnings = dg.format_earnings(ops.upcoming_earnings(session.day, tickers), int(getattr(ops.cfg.risk, "earnings_block_sessions", 2)))
     return dg.format_pre_open(
-        session=session, acct=ops.account(), positions=ops.positions(), watchlist=list(ops.cfg.watchlist),
+        session=session, acct=ops.account(), positions=positions, watchlist=list(ops.cfg.watchlist), earnings=earnings,
         shadow=ops.shadow_list(), headroom=ops.provider_headroom(f"{session.day}"), paused=ops.journal.is_paused(),
         dry_run=ops.broker.dry_run, operator_tz=ops.cfg.telegram.operator_tz_display,
     )

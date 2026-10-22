@@ -60,29 +60,37 @@ class FakeRouter:
 
 
 class FakeBroker:
-    def __init__(self, positions=None, live=100.2, fail=False, equity=10_000):
+    def __init__(self, positions=None, live=100.2, fail=False, equity=10_000, fills=True):
         self.dry_run = True
         self.positions = positions or {}
-        self.live, self.fail, self.equity = live, fail, equity
+        self.live, self.fail, self.equity, self.fills = live, fail, equity, fills
+        self.pending = set()
         self.submitted = []
 
     def refresh_orders(self, journal):
         return 0
 
     def snapshot(self, now, orders_today):
-        return AccountSnapshot(now=now, equity=self.equity, cash=self.equity, start_of_day_equity=10_000,
-                               positions=dict(self.positions), market_values={t: q * 100 for t, q in self.positions.items()},
-                               orders_today=orders_today)
+        mv = {t: q * 100 for t, q in self.positions.items()}
+        return AccountSnapshot(now=now, equity=self.equity, cash=self.equity - sum(mv.values()), start_of_day_equity=10_000,
+                               positions=dict(self.positions), market_values=mv, orders_today=orders_today,
+                               pending_orders=frozenset(self.pending))
 
     def latest_price(self, ticker):
         return self.live
 
     def submit_bracket(self, ticker, qty, stop, tp, coid):
         self.submitted.append(("BUY", ticker, qty, stop, tp))
+        if not self.fail:
+            if self.fills:
+                self.positions[ticker] = qty          # market entry fills at once, like Alpaca paper
+            else:
+                self.pending.add(ticker)
         return OrderResult(False, "error", error="boom") if self.fail else OrderResult(True, "dry_run", client_order_id=coid)
 
     def close_position(self, ticker, qty, coid):
         self.submitted.append(("CLOSE", ticker, qty))
+        self.positions.pop(ticker, None)
         return OrderResult(True, "dry_run", client_order_id=coid)
 
 
@@ -227,3 +235,74 @@ def test_past_calls_scored_on_next_bar(journal):
     assert journal.hit_rate("2026-10-23") == {"LONG": (1, 2), "SHORT": (1, 2)}
     core._score_past_decisions("SPY", df)                    # idempotent: already-scored calls untouched
     assert journal.hit_rate() == {"LONG": (1, 2), "SHORT": (1, 2)}
+
+
+def calendar(rows):
+    from lab.earnings import EarningsCalendar
+    return lambda today: (EarningsCalendar(rows), None)
+
+
+def test_earnings_blocks_entry_inside_window(journal):
+    # NOW is Mon 2026-10-26; AAPL reports Tue post-market -> event session is 1 away (< 2): blocked.
+    # MSFT reports Fri post-market -> 4 sessions away: allowed.
+    c = cfg(["AAPL", "MSFT"])
+    c.risk.earnings_block_sessions, c.risk.earnings_exit = 2, True
+    core = make_core(journal, c, FakeAdapter({"AAPL": "LONG", "MSFT": "LONG"}), FakeBroker())
+    core.earnings_loader = calendar([["AAPL", "2026-10-27", "post-market"], ["MSFT", "2026-10-30", "post-market"]])
+    core.run_iteration()
+    by = {i["ticker"]: i for i in journal.db.intents.find()}
+    assert by["AAPL"]["final_action"] == "REJECTED"
+    assert [g["name"] for g in by["AAPL"]["guard_results"] if not g["passed"]] == ["earnings_window"]
+    assert by["MSFT"]["final_action"] == "BUY"
+
+
+def test_earnings_exit_closes_held_position_without_llm(journal):
+    # Held MSFT reports Tue pre-market -> event session is today (Mon): close at this iteration.
+    c = cfg(["MSFT"])
+    c.risk.earnings_block_sessions, c.risk.earnings_exit = 2, True
+    broker = FakeBroker(positions={"MSFT": 3})
+    adapter = FakeAdapter({"MSFT": RuntimeError("LLM must not be called")})
+    core = make_core(journal, c, adapter, broker)
+    core.earnings_loader = calendar([["MSFT", "2026-10-27", "pre-market"]])
+    core.run_iteration()
+    intent = journal.db.intents.find_one()
+    assert intent["final_action"] == "CLOSE" and intent["qty"] == 3 and "exit before the report" in intent["reason"]
+    assert journal.db.decisions.count_documents({}) == 0
+
+
+def test_earnings_unavailable_warns_but_trades(journal):
+    core = make_core(journal, cfg(["MSFT"]), FakeAdapter({"MSFT": "LONG"}), FakeBroker())
+    from lab.earnings import EarningsCalendar
+    core.earnings_loader = lambda today: (EarningsCalendar(None), "Earnings calendar unavailable (x)")
+    core.run_iteration()
+    assert journal.db.intents.find_one()["final_action"] == "BUY"
+    assert journal.db.alerts.find_one({"type": "earnings_unavailable"})
+
+
+def test_snapshot_refreshed_per_ticker(journal):
+    # A stop fills mid-iteration (QQQ gone at Alpaca): later tickers must see it flat and the freed slot.
+    c = cfg(["SPY", "QQQ"], max_open_positions=2)
+    broker = FakeBroker(positions={"QQQ": 1, "IWM": 3})
+    adapter = FakeAdapter({"SPY": "LONG", "QQQ": "SHORT"})
+    orig = adapter.decide
+    def decide(ticker, b):
+        if ticker == "SPY":
+            broker.positions.pop("QQQ")             # QQQ's stop fills while SPY is being analysed
+        return orig(ticker, b)
+    adapter.decide = decide
+    core = make_core(journal, c, adapter, broker)
+    core.run_iteration()
+    by = {i["ticker"]: i["final_action"] for i in journal.db.intents.find()}
+    assert by["SPY"] == "REJECTED"          # decided while 2 were held
+    assert by["QQQ"] == "NONE"              # flat by now: no CLOSE against a missing position
+    assert ("CLOSE", "QQQ", 1) not in broker.submitted
+
+
+def test_unfilled_entry_still_counts_after_refresh(journal):
+    c = cfg(["SPY", "QQQ"], max_open_positions=1)
+    broker = FakeBroker(fills=False)
+    core = make_core(journal, c, FakeAdapter({"SPY": "LONG", "QQQ": "LONG"}), broker)
+    core.run_iteration()
+    by = {i["ticker"]: i for i in journal.db.intents.find()}
+    assert by["SPY"]["final_action"] == "BUY"
+    assert by["QQQ"]["final_action"] == "REJECTED" and "max_open_positions" in [g["name"] for g in by["QQQ"]["guard_results"] if not g["passed"]]

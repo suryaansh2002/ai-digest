@@ -109,6 +109,9 @@ class PaperBroker:
         from alpaca.trading.requests import MarketOrderRequest
 
         try:
+            if self._position_gone(ticker):
+                # Already flat (e.g. the stop filled earlier in this iteration): nothing to sell, nothing exposed.
+                return OrderResult(True, "already_flat", client_order_id=client_order_id)
             self._cancel_exit_orders(ticker)
             deadline = time.monotonic() + CANCEL_WAIT_S
             while self._qty_available(ticker) < qty:
@@ -137,6 +140,15 @@ class PaperBroker:
                 self.trading.cancel_order_by_id(order_id)
             except Exception:
                 pass      # already cancelled as the OCO sibling of another leg, or already done
+
+    def _position_gone(self, ticker: str) -> bool:
+        try:
+            self.trading.get_open_position(ticker)
+            return False
+        except Exception as exc:
+            if "position does not exist" in str(exc) or "40410000" in str(exc):
+                return True
+            raise
 
     def _qty_available(self, ticker: str) -> float:
         p = self.trading.get_open_position(ticker)

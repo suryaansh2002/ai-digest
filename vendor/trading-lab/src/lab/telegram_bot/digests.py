@@ -171,6 +171,17 @@ class Ops:
     def hit_rates(self, day: str) -> tuple[dict, dict]:
         return self.journal.hit_rate(day), self.journal.hit_rate()
 
+    def upcoming_earnings(self, today: date, tickers: list[str], days: int = 14) -> list:
+        """Reports in the next `days` for these tickers, from the trader's cached calendar (no API call)."""
+        from lab.earnings import CACHE_ID, EarningsCalendar
+
+        doc = self.journal.db.cache.find_one({"_id": CACHE_ID})
+        if not doc:
+            return []
+        cal = EarningsCalendar(doc["rows"])
+        reports = [cal.next_report(t, today) for t in dict.fromkeys(tickers)]
+        return sorted((r for r in reports if r and (r.date - today).days <= days), key=lambda r: r.date)
+
     def llm_usage(self, since_day: str) -> dict:
         rows = self.journal.db.llm_calls.aggregate([
             {"$match": {"day": {"$gte": since_day}}},
@@ -229,8 +240,21 @@ def format_headroom(headroom: list[dict]) -> str:
     )
 
 
+def format_earnings(reports: list, block_sessions: int = 2) -> str:
+    from lab.earnings import prev_weekday
+
+    lines = []
+    for r in reports:
+        first_block = r.event_session
+        for _ in range(max(block_sessions - 1, 0)):
+            first_block = prev_weekday(first_block)
+        lines.append(f"  {r.ticker} {r.date:%a %d %b} {r.when or 'time n/a'}: no entries from {first_block:%a %d %b}, "
+                     f"held shares sold {r.event_session:%a %d %b}")
+    return "\n".join(lines) or "  none in the next 14 days"
+
+
 def format_pre_open(*, session: Session, acct: dict, positions: list[dict], watchlist: list[str], shadow: list[str],
-                    headroom: list[dict], paused: bool, dry_run: bool, operator_tz: str) -> str:
+                    headroom: list[dict], paused: bool, dry_run: bool, operator_tz: str, earnings: str | None = None) -> str:
     lines = [
         f"Pre-open digest - {session.day:%a %d %b}{dry_tag(dry_run)}",
         f"Open {both_times(session.open, operator_tz)}, close {both_times(session.close, operator_tz)}"
@@ -243,6 +267,7 @@ def format_pre_open(*, session: Session, acct: dict, positions: list[dict], watc
         "",
         f"Watchlist: {' '.join(watchlist)}",
         f"Shadow list: {' '.join(shadow) if shadow else 'not available yet (Phase 8)'}",
+        *(["Earnings ahead:", earnings] if earnings else []),
         "",
         "LLM headroom today:",
         format_headroom(headroom),
