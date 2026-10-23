@@ -19,7 +19,10 @@ import sys
 def build_core(cfg, *, dry_run: bool):
     from alpaca.data.historical import StockHistoricalDataClient
 
+    from datetime import datetime
+
     from lab.broker import PaperBroker
+    from lab.config import NY
     from lab.earnings import EarningsCalendar
     from lab.config import paper_trading_client, require_paper_env
     from lab.journal import Journal
@@ -30,6 +33,8 @@ def build_core(cfg, *, dry_run: bool):
     data_client = StockHistoricalDataClient(*require_paper_env())
     journal = Journal.from_env()
     router = LLMRouter.from_config(cfg.llm)
+    today = datetime.now(NY)
+    router.set_spend_baseline(journal.llm_spend(f"{today:%Y-%m-%d}"), journal.llm_spend(f"{today:%Y-%m-01}"))
     adapter = QHAdapter(cfg, router)
     broker = PaperBroker(paper_trading_client(), data_client, dry_run=dry_run, feed=cfg.run.data_feed)
     return TradingCore(

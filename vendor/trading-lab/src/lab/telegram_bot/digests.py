@@ -103,10 +103,17 @@ class Ops:
         return self.broker.position_details()
 
     def open_orders(self) -> list[dict]:
+        """Open orders plus held bracket stop legs (Alpaca's open-order list leaves those out)."""
+        orders = {o["id"]: o for o in self.rest.open_orders()}
+        try:
+            for leg in self.rest.exit_legs():
+                orders.setdefault(leg["id"], leg)
+        except Exception:
+            pass
         return [{"ticker": o["symbol"], "side": o["side"], "qty": float(o.get("qty") or 0), "type": o["type"],
                  "limit": float(o["limit_price"]) if o.get("limit_price") else None,
                  "stop": float(o["stop_price"]) if o.get("stop_price") else None}
-                for o in self.rest.open_orders()]
+                for o in sorted(orders.values(), key=lambda o: (o["symbol"], o["type"]))]
 
     def stop_levels(self) -> dict[str, float]:
         return {o["ticker"]: o["stop"] for o in self.open_orders() if o["side"] == "sell" and o["stop"]}

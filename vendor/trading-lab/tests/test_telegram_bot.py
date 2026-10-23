@@ -28,7 +28,7 @@ def test_heartbeat_rules():
     assert "heartbeat missing" in heartbeat_problem(now, SESSION, now - timedelta(minutes=6), at(11, 31))
     assert "heartbeat missing" in heartbeat_problem(now, SESSION, None, None)
     assert "no iteration" in heartbeat_problem(now, SESSION, now, at(15, 31, date(2026, 10, 23)))
-    assert "No completed iteration" in heartbeat_problem(at(14, 0), SESSION, at(14, 0), at(11, 31))
+    assert "No iteration has run" in heartbeat_problem(at(14, 0), SESSION, at(14, 0), at(11, 31))
     # outside hours, before open+5 min, and holidays: silent
     assert heartbeat_problem(at(9, 33), SESSION, None, None) is None
     assert heartbeat_problem(at(17, 0), SESSION, None, None) is None
@@ -132,3 +132,20 @@ def test_pre_open_earnings_lines():
     assert [r.ticker for r in reports] == ["MSFT"]
     assert dg.format_earnings(reports) == "  MSFT Wed 28 Oct post-market: no entries from Tue 27 Oct, held shares sold Wed 28 Oct"
     assert dg.format_earnings([]) == "  none in the next 14 days"
+
+
+def test_open_orders_include_held_stop_legs():
+    from types import SimpleNamespace
+
+    class Rest:
+        def open_orders(self):
+            return [{"id": "tp1", "symbol": "AAPL", "side": "sell", "qty": "2", "type": "limit", "limit_price": "350.27"}]
+
+        def exit_legs(self):
+            return [{"id": "tp1", "symbol": "AAPL", "side": "sell", "qty": "2", "type": "limit", "limit_price": "350.27"},
+                    {"id": "sl1", "symbol": "AAPL", "side": "sell", "qty": "2", "type": "stop", "stop_price": "340.85"}]
+
+    ops = dg.Ops(SimpleNamespace(), None, SimpleNamespace(rest=Rest()))
+    ops.__dict__["rest"] = Rest()
+    assert ops.stop_levels() == {"AAPL": 340.85}
+    assert [o["type"] for o in ops.open_orders()] == ["limit", "stop"]

@@ -25,6 +25,15 @@ PARSE_FAILURE_STREAK = 5
 log = logging.getLogger(__name__)
 
 
+def order_tickers(watchlist: list[str], positions: dict, rotation: int) -> list[str]:
+    """Held tickers first (exits matter most if the round runs short), then the rest rotated by
+    `rotation` so deadline skips don't always land on the same names."""
+    held = [t for t in watchlist if positions.get(t, 0) > 0]
+    rest = [t for t in watchlist if t not in held]
+    k = rotation % len(rest) if rest else 0
+    return held + rest[k:] + rest[:k]
+
+
 class TradingCore:
     def __init__(self, cfg: Any, journal: Any, router: Any, adapter: Any, broker: Any, *,
                  fetch_bars: Callable[..., Any], expected_bar_end: Callable[[datetime], datetime | None],
@@ -79,14 +88,27 @@ class TradingCore:
             if problem:
                 alerts.raise_alert(j, "earnings_unavailable", problem, alerts.WARNING)
 
+        ensure = getattr(self.broker, "ensure_long_only", None)
+        if ensure is not None:
+            try:
+                if not ensure():
+                    alerts.raise_alert(j, "broker_error", "Could not set the account to long-only (no_shorting).")
+            except Exception as exc:
+                alerts.raise_alert(j, "broker_error", f"Long-only check failed: {type(exc).__name__}: {exc}"[:300])
+
         j.record_equity(equity=acct.equity, cash=acct.cash, gross_exposure=acct.gross_exposure, positions=acct.positions)
         if risk_guards.daily_loss_limit_hit(acct, cfg.risk):
             alerts.raise_alert(j, "daily_loss_limit", f"Daily loss limit hit: day P&L {acct.daily_pnl_pct:.2%}. No new entries today.")
 
+        tickers = order_tickers(tickers, acct.positions, now.hour if getattr(cfg.run, "rotate_tickers", True) else 0)
         deadline_s = 60 * float(getattr(cfg.run, "iteration_deadline_minutes", 50))
         completed = True
+        durations: list[float] = []
         for i, ticker in enumerate(tickers):
-            if time.monotonic() - t0 > deadline_s:
+            # Don't start a ticker that probably can't finish before the deadline (a slow LLM hour makes
+            # one ticker take 7+ min; the service kills the child at 55).
+            projected = 1.25 * max(durations) if durations else 0.0
+            if time.monotonic() - t0 + projected > deadline_s:
                 for rest in tickers[i:]:
                     j.skip(it, rest, "iteration_deadline")
                 skipped += len(tickers) - i
@@ -94,6 +116,7 @@ class TradingCore:
                 alerts.raise_alert(j, "iteration_overrun", f"Iteration ran past {deadline_s / 60:.0f} min; skipped {', '.join(tickers[i:])}.", alerts.WARNING)
                 break
             acct = self._fresh_snapshot(acct)
+            t_ticker = time.monotonic()
             try:
                 acct, did_analyze = self._process_ticker(it, ticker, acct)
             except Exception as exc:  # never let one ticker kill the iteration
@@ -101,9 +124,14 @@ class TradingCore:
                 did_analyze = False
             analyzed += did_analyze
             skipped += not did_analyze
+            if did_analyze:
+                durations.append(time.monotonic() - t_ticker)
 
         j.finish_iteration(it, analyzed=analyzed, skipped=skipped, duration_s=time.monotonic() - t0, completed=completed)
         j.heartbeat("trader_iteration")
+        if getattr(self.router, "cap_hit", False):
+            alerts.raise_alert(j, "budget_cap", f"LLM spend cap reached (daily ${cfg.llm.daily_cap_usd:g} / monthly "
+                                                f"${cfg.llm.monthly_cap_usd:g}): paid model skipped, free fallbacks only.", alerts.WARNING)
         return {"iteration_id": it, "analyzed": analyzed, "skipped": skipped, "completed": completed}
 
     # ----------------------------------------------------------------------------------------------

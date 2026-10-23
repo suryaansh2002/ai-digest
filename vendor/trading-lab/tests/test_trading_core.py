@@ -23,7 +23,7 @@ def cfg(watchlist, **risk_overrides):
     risk.update(risk_overrides)
     return SimpleNamespace(
         watchlist=watchlist, risk=SimpleNamespace(**risk),
-        run=SimpleNamespace(bars=45, data_feed="iex", iteration_deadline_minutes=50),
+        run=SimpleNamespace(bars=45, data_feed="iex", iteration_deadline_minutes=50, rotate_tickers=False),
         prefilter=SimpleNamespace(enabled=False), journal=SimpleNamespace(save_bars=True),
     )
 
@@ -109,10 +109,9 @@ def test_full_iteration_buy_none_close(journal):
     core = make_core(journal, cfg(["AAPL", "SPY", "MSFT"]), FakeAdapter({"AAPL": "LONG", "SPY": "SHORT", "MSFT": "SHORT"}), broker)
     result = core.run_iteration()
     assert {k: result[k] for k in ("analyzed", "skipped", "completed")} == {"analyzed": 3, "skipped": 0, "completed": True}
-    buy = broker.submitted[0]
-    # re-anchored to live 100.2: stop keeps the 1.5 distance, tp = 1.5R; qty = min(1000/100.2, 100/1.5)
-    assert buy == ("BUY", "AAPL", 9, 98.7, 102.45)
-    assert broker.submitted[1] == ("CLOSE", "MSFT", 4)
+    # held MSFT goes first; AAPL re-anchored to live 100.2: stop keeps the 1.5 distance, tp = 1.5R;
+    # qty = min(1000/100.2, 100/1.5)
+    assert broker.submitted == [("CLOSE", "MSFT", 4), ("BUY", "AAPL", 9, 98.7, 102.45)]
     intents = {r["ticker"]: r["final_action"] for r in journal.db.intents.find()}
     assert intents == {"AAPL": "BUY", "SPY": "NONE", "MSFT": "CLOSE"}
     assert journal.db.orders.count_documents({"status": "dry_run"}) == 2
@@ -281,20 +280,21 @@ def test_earnings_unavailable_warns_but_trades(journal):
 
 def test_snapshot_refreshed_per_ticker(journal):
     # A stop fills mid-iteration (QQQ gone at Alpaca): later tickers must see it flat and the freed slot.
-    c = cfg(["SPY", "QQQ"], max_open_positions=2)
+    c = cfg(["IWM", "QQQ", "SPY"], max_open_positions=2)
     broker = FakeBroker(positions={"QQQ": 1, "IWM": 3})
-    adapter = FakeAdapter({"SPY": "LONG", "QQQ": "SHORT"})
+    adapter = FakeAdapter({"IWM": "LONG", "QQQ": "SHORT", "SPY": "LONG"})
     orig = adapter.decide
     def decide(ticker, b):
-        if ticker == "SPY":
-            broker.positions.pop("QQQ")             # QQQ's stop fills while SPY is being analysed
+        if ticker == "IWM":
+            broker.positions.pop("QQQ")             # QQQ's stop fills while IWM is being analysed
         return orig(ticker, b)
     adapter.decide = decide
     core = make_core(journal, c, adapter, broker)
     core.run_iteration()
     by = {i["ticker"]: i["final_action"] for i in journal.db.intents.find()}
-    assert by["SPY"] == "REJECTED"          # decided while 2 were held
+    assert by["IWM"] == "HOLD"
     assert by["QQQ"] == "NONE"              # flat by now: no CLOSE against a missing position
+    assert by["SPY"] == "BUY"               # QQQ's slot is free again
     assert ("CLOSE", "QQQ", 1) not in broker.submitted
 
 
@@ -306,3 +306,52 @@ def test_unfilled_entry_still_counts_after_refresh(journal):
     by = {i["ticker"]: i for i in journal.db.intents.find()}
     assert by["SPY"]["final_action"] == "BUY"
     assert by["QQQ"]["final_action"] == "REJECTED" and "max_open_positions" in [g["name"] for g in by["QQQ"]["guard_results"] if not g["passed"]]
+
+
+def test_order_tickers_held_first_then_rotated():
+    from lab.trading_core import order_tickers
+    wl = ["SPY", "QQQ", "IWM", "AAPL", "XOM"]
+    assert order_tickers(wl, {"IWM": 3, "XOM": 0}, 0) == ["IWM", "SPY", "QQQ", "AAPL", "XOM"]
+    assert order_tickers(wl, {"IWM": 3}, 1) == ["IWM", "QQQ", "AAPL", "XOM", "SPY"]
+    assert order_tickers(wl, {}, 7) == ["IWM", "AAPL", "XOM", "SPY", "QQQ"]
+    assert order_tickers([], {}, 3) == []
+
+
+def test_slow_round_does_not_start_a_ticker_it_cannot_finish(journal):
+    import lab.trading_core as tc
+    c = cfg(["A", "B", "C"])
+    c.run.iteration_deadline_minutes = 10
+    clock = {"t": 0.0}
+    adapter = FakeAdapter({t: "NONE" for t in "ABC"})
+    orig = adapter.decide
+    def slow(ticker, b):
+        clock["t"] += 7 * 60                   # each ticker takes 7 min
+        return orig(ticker, b)
+    adapter.decide = slow
+    real = tc.time.monotonic
+    tc.time.monotonic = lambda: clock["t"]
+    try:
+        result = make_core(journal, c, adapter, FakeBroker()).run_iteration()
+    finally:
+        tc.time.monotonic = real
+    # after A (7 min), 7 + 1.25*7 > 10: B and C are skipped instead of running to minute 21
+    assert result["analyzed"] == 1 and result["completed"] is False
+    assert sorted(s["ticker"] for s in journal.db.skips.find()) == ["B", "C"]
+
+
+def test_long_only_enforced_each_round(journal):
+    broker = FakeBroker()
+    calls = []
+    broker.ensure_long_only = lambda: calls.append(1) or False      # account refuses
+    make_core(journal, cfg(["SPY"]), FakeAdapter({"SPY": "NONE"}), broker).run_iteration()
+    assert calls == [1]
+    assert "long-only" in journal.db.alerts.find_one({"type": "broker_error"})["message"]
+
+
+def test_last_ran_iteration_counts_deadline_cut_rounds(journal):
+    a = journal.start_iteration(False)
+    journal.finish_iteration(a, analyzed=10, skipped=0, duration_s=1, completed=True)
+    b = journal.start_iteration(False)
+    journal.finish_iteration(b, analyzed=8, skipped=2, duration_s=1, completed=False)      # cut by deadline: ran
+    journal.start_iteration(False)                                                          # killed: never finished
+    assert str(journal.last_ran_iteration()["_id"]) == b

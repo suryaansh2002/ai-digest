@@ -41,6 +41,13 @@ class AlpacaPaperRest:
     def open_orders(self) -> list[dict]:
         return self._json(self.trading.get("/v2/orders", params={"status": "open", "limit": 100, "nested": "false"}))
 
+    def exit_legs(self) -> list[dict]:
+        """Live bracket exit legs, including the stop leg in status "held", which open-order queries omit."""
+        legs = []
+        for o in self._json(self.trading.get("/v2/orders", params={"status": "all", "nested": "true", "limit": 200})) or []:
+            legs += [leg for leg in o.get("legs") or [] if leg.get("status") in ("new", "held", "accepted", "pending_new", "partially_filled")]
+        return legs
+
     def clock(self) -> dict:
         return self._json(self.trading.get("/v2/clock"))
 

@@ -82,7 +82,7 @@ def _health_status(ops) -> tuple[dict, int]:
     from lab.telegram_bot.monitor import heartbeat_problem
 
     now = datetime.now(NY)
-    last = ops.journal.db.iterations.find_one({"completed": True}, sort=[("ts", -1)])
+    last = ops.journal.last_ran_iteration()
     finished = last.get("finished_ts") if last else None
     problem = heartbeat_problem(now, dg.market_session(now.date()), now, finished,
                                 running=_state["child"] is not None, started_at=_state["started_at"])
@@ -117,9 +117,11 @@ async def run_iteration_child(reason: str) -> int | None:
                 tail.append(line)
             log.info("[iteration] %s", line)
 
+    timed_out = False
     try:
         await asyncio.wait_for(asyncio.gather(pump(), proc.wait()), timeout=ITERATION_TIMEOUT_S)
     except asyncio.TimeoutError:
+        timed_out = True
         proc.kill()
         await proc.wait()
         alerts.raise_alert(ops.journal, "iteration_failed", f"Iteration killed after {ITERATION_TIMEOUT_S // 60} min timeout.")
@@ -130,7 +132,7 @@ async def run_iteration_child(reason: str) -> int | None:
     if _state["stopping"] and code in (-15, -9):
         log.info("iteration child stopped by shutdown (deploy/restart); the next instance catches up")
         return code
-    if code not in (0, None):
+    if code not in (0, None) and not timed_out:
         why = "killed by SIGKILL (likely out of memory)" if code == -9 else f"exit code {code}"
         alerts.raise_alert(ops.journal, "iteration_failed", f"Iteration child failed: {why}.\n" + "\n".join(list(tail)[-6:]))
     return code

@@ -207,6 +207,7 @@ class LLMRouter(BaseChatModel):
 
     max_retries: int = 2
     allow_paid: bool = False
+    daily_cap_usd: float = 0.0         # 0 = no daily cap
     monthly_cap_usd: float = 40.0
 
     _providers: list = PrivateAttr(default_factory=list)
@@ -214,7 +215,10 @@ class LLMRouter(BaseChatModel):
     _sleep: Callable[[float], None] = PrivateAttr(default_factory=lambda: time.sleep)
     _clock: Callable[[], float] = PrivateAttr(default_factory=lambda: time.monotonic)
     _today: Callable[[], date] = PrivateAttr(default_factory=lambda: _ny_today)
-    _spent_usd: float = PrivateAttr(default=0.0)
+    _spent_usd: float = PrivateAttr(default=0.0)       # this process
+    _base_today_usd: float = PrivateAttr(default=0.0)  # spent earlier today / this month by other processes (journal)
+    _base_month_usd: float = PrivateAttr(default=0.0)
+    _cap_hit: bool = PrivateAttr(default=False)
     _records: list = PrivateAttr(default_factory=list)
 
     @classmethod
@@ -226,6 +230,7 @@ class LLMRouter(BaseChatModel):
         router = cls(
             max_retries=int(getattr(llm_cfg, "max_retries", 2)),
             allow_paid=bool(getattr(llm_cfg, "allow_paid", False)),
+            daily_cap_usd=float(getattr(llm_cfg, "daily_cap_usd", 0) or 0),
             monthly_cap_usd=float(getattr(llm_cfg, "monthly_cap_usd", 40)),
         )
         router.set_providers([(p, p.make_client()) for p in providers])
@@ -257,8 +262,25 @@ class LLMRouter(BaseChatModel):
     def provider_names(self) -> list[str]:
         return [p.cfg.name for p in self._providers]
 
+    def set_spend_baseline(self, today_usd: float, month_usd: float) -> None:
+        """What other processes already spent (from the journal), so the caps hold across iterations."""
+        self._base_today_usd, self._base_month_usd = float(today_usd or 0), float(month_usd or 0)
+
+    @property
+    def cap_hit(self) -> bool:
+        return self._cap_hit
+
+    def _paid_ok(self) -> bool:
+        if not self.allow_paid:
+            return False
+        over = (self.daily_cap_usd and self._base_today_usd + self._spent_usd >= self.daily_cap_usd) or \
+               (self._base_month_usd + self._spent_usd >= self.monthly_cap_usd)
+        if over:
+            self._cap_hit = True
+        return not over
+
     def _usable(self, p: _ProviderState) -> bool:
-        if not p.cfg.is_free and (not self.allow_paid or self._spent_usd >= self.monthly_cap_usd):
+        if not p.cfg.is_free and not self._paid_ok():
             return False
         return p.day_remaining(self._today()) > 0 and self._clock() >= p.benched_until
 
@@ -266,7 +288,7 @@ class LLMRouter(BaseChatModel):
         """True if some provider can still serve roughly one full decision today."""
         today = self._today()
         for p in self._providers:
-            if not p.cfg.is_free and (not self.allow_paid or self._spent_usd >= self.monthly_cap_usd):
+            if not p.cfg.is_free and not self._paid_ok():
                 continue
             if p.day_remaining(today) >= calls_needed:
                 return True
