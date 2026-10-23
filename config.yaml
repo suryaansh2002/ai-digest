@@ -19,6 +19,7 @@ run:
   bar_alignment: session      # 60-min bars anchored at 09:30 ET, RTH only, in-progress bar dropped
   # Skip the remaining tickers (and alert) if an iteration runs this long; leaves slack before the next.
   iteration_deadline_minutes: 50
+  rotate_tickers: true        # held tickers first, the rest rotated each round so deadline skips vary
   start_equity: 10000
   window: { start: 2026-10-26, end: 2026-11-25 }
 
@@ -35,8 +36,11 @@ qh:
 
 llm:
   # Operator decision 2026-10-18: free tiers only (no paid fallback, no OpenRouter credit
-  # purchase). NVIDIA is primary. Models and limits are measured in Phase 1.
+  # purchase). NVIDIA is primary. (An OpenAI primary was tested on 2026-10-22 and withdrawn:
+  # that key may not be used for this project.)
   allow_paid: false
+  daily_cap_usd: 5            # only matters if allow_paid is ever true; counted from the journal
+  monthly_cap_usd: 40
   # Priority: same model first (nvidia, then openrouter's copy of it), Gemini last because it
   # changes the serving model; decisions served by >1 model are tagged mixed:... for analysis.
   providers:                  # priority order
@@ -79,7 +83,6 @@ llm:
       flatten_tool_history: true  # Gemini 3 rejects tool-call turns it didn't sign (thought_signature)
       supports_vision: true
       usd_per_mtok: { input: 0.0, output: 0.0 }
-  monthly_cap_usd: 40
   max_retries: 2
 
 prefilter:

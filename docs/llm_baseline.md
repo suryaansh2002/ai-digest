@@ -105,3 +105,18 @@ The harness is `scripts/eval_thinking.py`. Both arms used identical Friday bar w
 - OFF's 5 trend misses were AAPL and JPM, where it called a mild uptrend "sideways".
 
 ON also costs about 3× the time, which puts 10 tickers at ~40 min against the 50-min iteration deadline, and it is markedly less reliable on NVIDIA's free endpoint. Re-run the harness if the primary model changes.
+
+## 2026-10-22: OpenAI gpt-5.4-mini test (WITHDRAWN: the key may not be used; NVIDIA stays primary)
+
+Tested after NVIDIA failed 30-50% of calls on Oct 22 (3 rounds hit the 50-min deadline).
+`scripts/smoke_qh.py --provider openai` on live bars, all 10 tickers, OpenAI only (no fallback):
+
+| | gpt-5.4-mini-2026-03-17 (reasoning none) | NVIDIA nemotron (Oct 19-22) |
+|---|---|---|
+| parsed | 10/10, 0 errors | ~25% of calls failed |
+| seconds/decision | 21.7 | ~2-12 min on degraded hours |
+| tokens/decision | 18.1K in / 3.0K out | 27K in / 5K out |
+| cost/decision | ~$0.027 | $0 |
+
+Projected: ~70 decisions/day = ~$1.90/day, ~$40/month. Caps: `daily_cap_usd: 5`, `monthly_cap_usd: 100`,
+counted from the journal across iterations; past a cap the router uses the free fallbacks and alerts `budget_cap`.

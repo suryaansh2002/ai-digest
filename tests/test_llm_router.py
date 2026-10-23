@@ -222,3 +222,30 @@ def test_hard_deadline_beats_keepalive_stalls():
     assert invoke_with_deadline(Fast(), [], 1) == "ok"
     with pytest.raises(ValueError):
         invoke_with_deadline(Broken(), [], 1)
+
+
+def test_spend_caps_count_other_processes_and_fall_back_to_free():
+    paid = pc("paid", usd_per_mtok_in=1.0, usd_per_mtok_out=1.0)
+    free_client = FakeClient(["free"])
+    router, _ = make_router((paid, FakeClient(["paid"])), (pc("free"), free_client), allow_paid=True)
+    router.daily_cap_usd, router.monthly_cap_usd = 5.0, 100.0
+    router.set_spend_baseline(today_usd=4.0, month_usd=50.0)
+    assert router.invoke(TEXT_MSG).content == "paid" and not router.cap_hit
+    router.set_spend_baseline(today_usd=5.0, month_usd=50.0)           # today's cap reached elsewhere
+    assert router.invoke(TEXT_MSG).content == "free" and router.cap_hit
+    assert router.records[-1].provider == "free"
+    router2, _ = make_router((paid, FakeClient([])), allow_paid=True)
+    router2.monthly_cap_usd = 100.0
+    router2.set_spend_baseline(today_usd=0.0, month_usd=100.0)         # month cap
+    with pytest.raises(LLMUnavailable):
+        router2.invoke(TEXT_MSG)
+    assert router2.cap_hit
+
+
+def test_journal_llm_spend():
+    import mongomock
+    from lab.journal import Journal
+    j = Journal(mongomock.MongoClient(tz_aware=True)["t"])
+    j.db.llm_calls.insert_many([{"day": "2026-10-01", "usd": 1.5}, {"day": "2026-10-22", "usd": 0.25}, {"day": "2026-09-30", "usd": 9}])
+    assert j.llm_spend("2026-10-22") == pytest.approx(0.25) and j.llm_spend("2026-10-01") == pytest.approx(1.75)
+    assert j.llm_spend("2026-11-01") == 0.0

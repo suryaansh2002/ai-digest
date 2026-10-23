@@ -104,6 +104,11 @@ class Journal:
             "tickers_analyzed": analyzed, "tickers_skipped": skipped, "duration_s": round(duration_s, 1),
             "completed": completed, "note": note, "finished_ts": now_ny()}})
 
+    def last_ran_iteration(self) -> dict | None:
+        """Last iteration that finished having analyzed at least one ticker (complete or cut by its deadline)."""
+        return self.db.iterations.find_one({"finished_ts": {"$ne": None}, "tickers_analyzed": {"$gt": 0}},
+                                         sort=[("ts", -1), ("_id", -1)])
+
     def last_iteration(self) -> dict | None:
         return self.db.iterations.find_one(sort=[("ts", DESCENDING)])
 
@@ -143,6 +148,11 @@ class Journal:
             {"$group": {"_id": "$direction", "n": {"$sum": 1}, "hit": {"$sum": {"$cond": ["$outcome.hit", 1, 0]}}}},
         ])
         return {r["_id"]: (r["hit"], r["n"]) for r in rows}
+
+    def llm_spend(self, since_day: str) -> float:
+        rows = list(self.db.llm_calls.aggregate([{"$match": {"day": {"$gte": since_day}}},
+                                                 {"$group": {"_id": None, "usd": {"$sum": "$usd"}}}]))
+        return float(rows[0]["usd"] or 0) if rows else 0.0
 
     def record_llm_calls(self, decision_id: str | None, records: list) -> None:
         docs = []
