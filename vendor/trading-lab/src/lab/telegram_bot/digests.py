@@ -182,10 +182,11 @@ class Ops:
         """Reports in the next `days` for these tickers, from the trader's cached calendar (no API call)."""
         from lab.earnings import CACHE_ID, EarningsCalendar
 
-        doc = self.journal.db.cache.find_one({"_id": CACHE_ID})
-        if not doc:
+        try:
+            doc = self.journal.db.cache.find_one({"_id": CACHE_ID})
+            cal = EarningsCalendar(doc["rows"] if doc else [])
+        except Exception:
             return []
-        cal = EarningsCalendar(doc["rows"])
         reports = [cal.next_report(t, today) for t in dict.fromkeys(tickers)]
         return sorted((r for r in reports if r and (r.date - today).days <= days), key=lambda r: r.date)
 

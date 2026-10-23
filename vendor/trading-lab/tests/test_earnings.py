@@ -7,12 +7,13 @@ from lab import earnings as E
 from lab.config import NY
 from lab.earnings import EarningsCalendar, Report, parse_calendar, sessions_until
 
-CSV = """symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay
-MSFT,MICROSOFT,2026-10-28,2026-09-30,4.71,USD,post-market
+HEADER = "symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay\n"
+FILLER = "".join(f"Z{i:03d},FILLER,2026-12-01,2026-09-30,,USD,\n" for i in range(120))   # a real calendar is ~4,400 rows
+CSV = HEADER + """MSFT,MICROSOFT,2026-10-28,2026-09-30,4.71,USD,post-market
 XOM,EXXON,2026-10-30,2026-09-30,3.93,USD,pre-market
 XOM,EXXON,2027-01-29,2026-12-31,,USD,pre-market
 AAPL,APPLE,2026-11-02,2026-09-30,2.0,USD,
-"""
+""" + FILLER
 
 
 def test_parse_keeps_earliest_and_rejects_error_payloads():
@@ -20,6 +21,20 @@ def test_parse_keeps_earliest_and_rejects_error_payloads():
     assert rows["XOM"] == ["XOM", "2026-10-30", "pre-market"] and rows["AAPL"][2] == ""
     with pytest.raises(RuntimeError):
         parse_calendar('{"Information": "rate limit"}')
+    # Seen in production 2026-10-22: the CSV header followed by a notice split one character per field.
+    with pytest.raises(RuntimeError):
+        parse_calendar(HEADER + ",".join("Information: rate limit reached") + "\n")
+    with pytest.raises(RuntimeError):
+        parse_calendar(HEADER)                                          # header only
+
+
+def test_bad_cached_rows_are_ignored_and_refetched(monkeypatch):
+    db = mongomock.MongoClient().db
+    db.cache.insert_one({"_id": E.CACHE_ID, "fetched_day": "2026-10-22", "rows": [["I", "f", "a"]]})
+    assert EarningsCalendar([["I", "f", "a"], ["MSFT", "2026-10-28", "post-market"]]).reports.keys() == {"MSFT"}
+    monkeypatch.setattr(E, "fetch_calendar", lambda key: parse_calendar(CSV))
+    cal, problem = EarningsCalendar.load(db, date(2026, 10, 22), "k")     # same day, but junk: refetch
+    assert problem is None and cal.next_report("MSFT", date(2026, 10, 22))
 
 
 def test_event_session_and_weekday_counting():

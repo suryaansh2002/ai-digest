@@ -31,7 +31,10 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 def build_pre_open(ops: dg.Ops, session) -> str:
     positions = ops.positions()
     tickers = list(ops.cfg.watchlist) + [p["ticker"] for p in positions]
-    earnings = dg.format_earnings(ops.upcoming_earnings(session.day, tickers), int(getattr(ops.cfg.risk, "earnings_block_sessions", 2)))
+    try:      # optional section: never let it block the digest
+        earnings = dg.format_earnings(ops.upcoming_earnings(session.day, tickers), int(getattr(ops.cfg.risk, "earnings_block_sessions", 2)))
+    except Exception as exc:
+        earnings = f"  unavailable ({type(exc).__name__})"
     return dg.format_pre_open(
         session=session, acct=ops.account(), positions=positions, watchlist=list(ops.cfg.watchlist), earnings=earnings,
         shadow=ops.shadow_list(), headroom=ops.provider_headroom(f"{session.day}"), paused=ops.journal.is_paused(),
