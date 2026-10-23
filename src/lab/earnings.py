@@ -1,8 +1,9 @@
 """Upcoming earnings dates, so overnight holds don't run into a report (HANDOVER Section 11, V14).
 
-Source: Alpha Vantage EARNINGS_CALENDAR (free, 25 calls/day). One call returns every US symbol for the
-next 3 months as CSV; it is fetched at most once per NY day and cached in Mongo, so the hourly child
-processes share one call. If the API fails, the latest cache up to MAX_CACHE_AGE days old is used;
+Sources: Alpha Vantage EARNINGS_CALENDAR (free; one call returns every US symbol for 3 months as CSV),
+then Nasdaq's public calendar (no key; one call per weekday, NASDAQ_DAYS ahead) as fallback, because
+Alpha Vantage answers requests from Render's shared egress IPs with a rate-limit notice. Fetched at most
+once per NY day (the service prefetches at 08:00 ET) and cached in Mongo for the hourly child processes. If the API fails, the latest cache up to MAX_CACHE_AGE days old is used;
 past that, the trader runs without earnings data and raises a warning (fail open: this is a gap-risk
 filter, not a safety interlock; stops still apply).
 
@@ -25,6 +26,10 @@ from typing import Any
 import httpx
 
 URL = "https://www.alphavantage.co/query"
+NASDAQ_URL = "https://api.nasdaq.com/api/calendar/earnings"
+NASDAQ_HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", "Accept": "application/json"}
+NASDAQ_TIME = {"time-pre-market": "pre-market", "time-after-hours": "post-market"}
+NASDAQ_DAYS = 21
 MAX_CACHE_AGE = timedelta(days=7)
 CACHE_ID = "earnings_calendar"
 MIN_ROWS = 100              # the 3-month US calendar has ~4,400 symbols; far fewer means a bad response
@@ -90,6 +95,24 @@ def fetch_calendar(api_key: str, timeout_s: float = 30) -> list[list[str]]:
     return parse_calendar(r.text)
 
 
+def fetch_nasdaq(today: date, days: int = NASDAQ_DAYS, timeout_s: float = 20) -> list[list[str]]:
+    best: dict[str, list[str]] = {}
+    with httpx.Client(headers=NASDAQ_HEADERS, timeout=timeout_s) as client:
+        for i in range(days):
+            d = today + timedelta(days=i)
+            if d.weekday() >= 5:
+                continue
+            r = client.get(NASDAQ_URL, params={"date": d.isoformat()})
+            r.raise_for_status()
+            for row in (r.json().get("data") or {}).get("rows") or []:
+                item = [(row.get("symbol") or "").strip().upper(), d.isoformat(), NASDAQ_TIME.get(row.get("time"), "")]
+                if valid_row(item) and item[0] not in best:
+                    best[item[0]] = item
+    if len(best) < MIN_ROWS:
+        raise RuntimeError(f"Nasdaq calendar has only {len(best)} valid rows")
+    return list(best.values())
+
+
 class EarningsCalendar:
     def __init__(self, rows: list[list[str]] | None):
         self.available = rows is not None
@@ -107,14 +130,18 @@ class EarningsCalendar:
         cached_ok = bool(cached) and sum(valid_row(r) for r in cached.get("rows") or []) >= MIN_ROWS
         if cached_ok and cached.get("fetched_day") == f"{today}":
             return cls(cached["rows"]), None
-        error = "ALPHAVANTAGE_API_KEY is not set"
-        if api_key:
+        errors = [] if api_key else ["alphavantage: ALPHAVANTAGE_API_KEY is not set"]
+        sources = ([("alphavantage", lambda: fetch_calendar(api_key))] if api_key else []) + [("nasdaq", lambda: fetch_nasdaq(today))]
+        for name, fetch in sources:
             try:
-                rows = fetch_calendar(api_key)
-                db.cache.update_one({"_id": CACHE_ID}, {"$set": {"fetched_day": f"{today}", "rows": rows}}, upsert=True)
-                return cls(rows), None
+                rows = fetch()
             except Exception as exc:
-                error = f"{type(exc).__name__}: {exc}"[:200]
+                errors.append(f"{name}: {type(exc).__name__}: {exc}"[:160])
+                continue
+            db.cache.update_one({"_id": CACHE_ID}, {"$set": {"fetched_day": f"{today}", "rows": rows, "source": name,
+                                                             "errors": errors}}, upsert=True)
+            return cls(rows), None
+        error = "; ".join(errors)
         if cached_ok and today - date.fromisoformat(cached["fetched_day"]) <= MAX_CACHE_AGE:
             return cls(cached["rows"]), None
         return cls(None), f"Earnings calendar unavailable ({error}); trading without the earnings filter."

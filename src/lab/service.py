@@ -148,6 +148,19 @@ async def iteration_job(context) -> None:
     await run_iteration_child("scheduled")
 
 
+async def earnings_job(context) -> None:
+    """Prefetch today's earnings calendar so the 09:31 child and the pre-open digest find it cached."""
+    from lab.earnings import CACHE_ID, EarningsCalendar
+
+    ops = _state["ops"]
+    try:
+        _cal, problem = await asyncio.to_thread(EarningsCalendar.load, ops.journal.db, datetime.now(NY).date())
+        doc = await asyncio.to_thread(ops.journal.db.cache.find_one, {"_id": CACHE_ID}, {"source": 1, "errors": 1, "fetched_day": 1})
+        log.info("earnings calendar: %s", problem or f"ok ({doc})")
+    except Exception as exc:
+        log.warning("earnings prefetch failed: %s: %s", type(exc).__name__, exc)
+
+
 async def catch_up_job(context) -> None:
     """After a restart mid-session (e.g. a Render deploy), run now instead of waiting for the next :31."""
     from lab.telegram_bot import digests as dg
@@ -204,6 +217,9 @@ async def start() -> None:
     jq.run_custom(iteration_job, job_kwargs={"trigger": CronTrigger(day_of_week="mon-fri", hour="9-15", minute=31, timezone=NY),
                                              "max_instances": 1, "coalesce": True, "misfire_grace_time": 300},
                   name="trading_iteration")
+    jq.run_custom(earnings_job, job_kwargs={"trigger": CronTrigger(day_of_week="mon-fri", hour=8, minute=0, timezone=NY),
+                                            "coalesce": True, "misfire_grace_time": 3600}, name="trading_earnings")
+    jq.run_once(earnings_job, when=90, name="trading_earnings_start")
     # Retried for 10 min: right after a deploy the old instance may still hold the iteration lock.
     jq.run_repeating(catch_up_job, interval=120, first=60, last=660, name="trading_catch_up")
 
