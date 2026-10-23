@@ -33,6 +33,7 @@ def test_bad_cached_rows_are_ignored_and_refetched(monkeypatch):
     db.cache.insert_one({"_id": E.CACHE_ID, "fetched_day": "2026-10-22", "rows": [["I", "f", "a"]]})
     assert EarningsCalendar([["I", "f", "a"], ["MSFT", "2026-10-28", "post-market"]]).reports.keys() == {"MSFT"}
     monkeypatch.setattr(E, "fetch_calendar", lambda key: parse_calendar(CSV))
+    monkeypatch.setattr(E, "fetch_nasdaq", lambda today: [])
     cal, problem = EarningsCalendar.load(db, date(2026, 10, 22), "k")     # same day, but junk: refetch
     assert problem is None and cal.next_report("MSFT", date(2026, 10, 22))
 
@@ -49,6 +50,9 @@ def test_event_session_and_weekday_counting():
 def test_load_caches_per_day_and_falls_back(monkeypatch):
     db = mongomock.MongoClient().db
     calls = []
+    def no_nasdaq(today):
+        raise RuntimeError("nasdaq down")
+    monkeypatch.setattr(E, "fetch_nasdaq", no_nasdaq)
     monkeypatch.setattr(E, "fetch_calendar", lambda key: calls.append(key) or parse_calendar(CSV))
     cal, problem = EarningsCalendar.load(db, date(2026, 10, 22), "k")
     assert problem is None and cal.next_report("MSFT", date(2026, 10, 22)).date == date(2026, 10, 28)
@@ -63,4 +67,32 @@ def test_load_caches_per_day_and_falls_back(monkeypatch):
     cal, problem = EarningsCalendar.load(db, date(2026, 11, 5), "k")        # too old: run without, warn
     assert not cal.available and "unavailable" in problem
     cal, problem = EarningsCalendar.load(mongomock.MongoClient().db, date(2026, 10, 22), "")
-    assert "ALPHAVANTAGE_API_KEY" in problem
+    assert "ALPHAVANTAGE_API_KEY" in problem and "nasdaq down" in problem
+
+
+def test_nasdaq_fallback_when_alphavantage_throttled(monkeypatch):
+    db = mongomock.MongoClient().db
+    def throttled(key):
+        return parse_calendar(HEADER + ",".join("Information: rate limit") + "\n")
+    monkeypatch.setattr(E, "fetch_calendar", throttled)
+    monkeypatch.setattr(E, "fetch_nasdaq", lambda today: parse_calendar(CSV))
+    cal, problem = EarningsCalendar.load(db, date(2026, 10, 23), "k")
+    assert problem is None and cal.next_report("MSFT", date(2026, 10, 23)).when == "post-market"
+    doc = db.cache.find_one({"_id": E.CACHE_ID})
+    assert doc["source"] == "nasdaq" and "alphavantage" in doc["errors"][0]
+
+
+def test_fetch_nasdaq_parses_rows(monkeypatch):
+    import httpx
+
+    def handler(request):
+        d = request.url.params["date"]
+        rows = [{"symbol": "MSFT", "time": "time-after-hours"}] if d == "2026-10-28" else []
+        rows += [{"symbol": f"Z{d[-2:]}{i:02d}", "time": "time-not-supplied"} for i in range(10)]
+        return httpx.Response(200, json={"data": {"rows": rows}})
+
+    real = httpx.Client
+    monkeypatch.setattr(E.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    rows = {r[0]: r for r in E.fetch_nasdaq(date(2026, 10, 23))}
+    assert rows["MSFT"] == ["MSFT", "2026-10-28", "post-market"]
+    assert all(date.fromisoformat(r[1]).weekday() < 5 for r in rows.values())
