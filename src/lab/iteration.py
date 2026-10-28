@@ -24,13 +24,13 @@ def build_core(cfg, *, dry_run: bool):
     from lab.broker import PaperBroker
     from lab.config import NY
     from lab.earnings import EarningsCalendar
-    from lab.config import paper_trading_client, require_paper_env
+    from lab.config import paper_trading_client, require_paper_env, with_http_timeout
     from lab.journal import Journal
     from lab.llm_router import LLMRouter
     from lab.qh_adapter import QHAdapter, expected_last_bar_end, fetch_bars
     from lab.trading_core import TradingCore
 
-    data_client = StockHistoricalDataClient(*require_paper_env())
+    data_client = with_http_timeout(StockHistoricalDataClient(*require_paper_env()))
     journal = Journal.from_env()
     router = LLMRouter.from_config(cfg.llm)
     today = datetime.now(NY)

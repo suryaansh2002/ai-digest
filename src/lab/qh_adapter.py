@@ -116,9 +116,9 @@ def fetch_bars(ticker: str, n_bars: int, *, feed: str = "iex", now: datetime | N
     if client is None:
         from alpaca.data.historical import StockHistoricalDataClient
 
-        from lab.config import require_paper_env
+        from lab.config import require_paper_env, with_http_timeout
 
-        client = StockHistoricalDataClient(*require_paper_env())
+        client = with_http_timeout(StockHistoricalDataClient(*require_paper_env()))
     start = now - timedelta(days=LOOKBACK_DAYS)
     request = StockBarsRequest(
         symbol_or_symbols=ticker, timeframe=TimeFrame(SUB_BAR_MINUTES, TimeFrameUnit.Minute), start=start, end=now,
