@@ -47,3 +47,20 @@ def test_config_loads():
     assert len(cfg.watchlist) == 10
     assert len(cfg.qh.repo_commit) == 40
     assert cfg.risk.allow_short is False
+
+
+def test_with_http_timeout_gives_every_request_a_timeout():
+    from lab.config import HTTP_TIMEOUT_S, with_http_timeout
+
+    seen = {}
+
+    class Session:
+        def request(self, method, url, **kw):
+            seen.update(kw)
+
+    class Client:
+        _session = Session()
+
+    client = with_http_timeout(Client())
+    client._session.request("GET", "http://x")
+    assert seen["timeout"] == HTTP_TIMEOUT_S

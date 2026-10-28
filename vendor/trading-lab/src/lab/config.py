@@ -87,10 +87,23 @@ def assert_paper_client(client: Any) -> None:
         raise LiveTradingRefused(f"Alpaca trading endpoint is {base!r}, expected {PAPER_TRADING_URL}")
 
 
+HTTP_TIMEOUT_S = 20.0
+
+
+def with_http_timeout(client, timeout_s: float = HTTP_TIMEOUT_S):
+    """alpaca-py's requests session has no timeout, so a stalled socket blocks the caller forever
+    (it stalled a whole round on 2026-10-27). Give every request one; a timeout raises like any other error."""
+    from functools import partial
+
+    session = client._session
+    session.request = partial(session.request, timeout=timeout_s)
+    return client
+
+
 def paper_trading_client():
     from alpaca.trading.client import TradingClient
 
     key, secret = require_paper_env()
-    client = TradingClient(key, secret, paper=True)
+    client = with_http_timeout(TradingClient(key, secret, paper=True))
     assert_paper_client(client)
     return client
