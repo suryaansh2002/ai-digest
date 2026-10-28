@@ -550,6 +550,64 @@ T", Claude calls `POST /wa/messages` with `x-api-key: $WA_API_KEY`
 - The local to-do bot serves real prod data whenever its webhook points at a
   local tunnel.
 
+## Digest LLM backend switched from Groq to free providers — 2026-10-28
+`GROQ_API_KEY` stopped being valid, taking the whole digest down (scoring,
+summarizing, `/ask`, deep-read all go through `app/digest/pipeline.py`'s one
+`_chat()` entry point). Replaced with the three-provider free fallback the
+trading lab (`vendor/trading-lab`) already runs for its own daily job:
+**NVIDIA -> OpenRouter -> Gemini**, all OpenAI-compatible, all free.
+
+- **`_PROVIDERS` in `pipeline.py`** holds the ordered list (base URL, settings
+  attr for the key, model, `extra_body` to disable "thinking" so a reasoning
+  model doesn't burn its whole output budget on it, a hard wall-clock timeout
+  via `asyncio.wait_for` — SDK timeouts alone don't catch OpenRouter's
+  keep-alive whitespace — and a daily cap).
+- **Never retry the same provider.** A provider's failures cluster (the
+  lab's own data: ~20-50% of calls fail for a while after the first failure),
+  so any error — including a timeout — moves on to the next provider
+  immediately. The one exception: a response that looks like a rejected
+  JSON-mode response gets ONE same-provider retry without `response_format`
+  (same shape as the old Groq-specific `json_validate_failed` handling,
+  generalized since not every provider degrades as strictly as Groq did).
+  An empty completion (e.g. thinking still ate the budget) is also treated
+  as that provider's failure, not a successful empty answer.
+- **Quota is shared with the trading lab.** NVIDIA has no cap; OpenRouter
+  (50/day total) and Gemini (500/day total) are split, and this project's
+  slice is the `daily_cap` in `_PROVIDERS` (5 / 400) — conservative, since
+  the trading lab's own daily job uses most of the shared pool. Calls are
+  counted in the new `provider_usage` collection (`app/db.py`), keyed
+  `"<provider>:<UTC date>"`, incremented BEFORE the call (so an attempt
+  counts against the slice even if it fails) and checked before any capped
+  provider is tried. The reset boundary is approximated as UTC midnight for
+  both providers, even though Gemini's real reset is midnight Pacific — a
+  few hours of slop, not worth modeling precisely for a 5-400 call budget.
+- **No per-call pricing any more** — `GROQ_PRICING`/`_est_cost` are gone;
+  `llm_usage.est_cost_usd` is just `0.0` since every current provider is a
+  free tier. `model` in that collection is now `"<provider>/<model>"` (e.g.
+  `nvidia/nemotron-3.5-super-vl-120b-a12b`) so a day's usage is still
+  attributable per provider.
+- **The `model=` kwarg to `_chat()` is now vestigial.** The two reasoning
+  call sites (`/ask`, `/summarisemath`) still pass `model=_reasoning_model()`
+  but `_chat` ignores it — the free providers have one fixed model each, no
+  bigger/reasoning-vs-default split to choose between. Left in place rather
+  than touched, since removing it would mean editing both call sites for no
+  behavior change.
+- **Groq itself is untouched everywhere else** — `todo_bot/` still uses
+  `GROQ_API_KEY`/`TODO_GROQ_API_KEY` for intent parsing and transcription via
+  its own client (`groq` package). Only the digest's `_chat()` moved off it.
+  `requirements.txt` now has both `groq` (todo_bot) and `openai` (digest).
+- **Not yet done: the actual key values.** `NVIDIA_API_KEY`/
+  `OPENROUTER_API_KEY`/`GEMINI_API_KEY` are new `Settings` fields (optional —
+  the app starts fine without them, `_chat` just has fewer providers to try
+  and will raise "all LLM providers failed" once none are configured or all
+  fail). The keys themselves live in `.env.shared-llm` (not in this repo, not
+  pasted into any prompt) — add them to this repo's local `.env` AND to the
+  Render dashboard (`sync:false`, same as the other secrets) before the next
+  scheduled run needs them. Tests (`tests/test_resilience.py`) cover the
+  fallback/cap/retry logic with `_call_provider` mocked — no real key or
+  network needed to verify the LOGIC, but nothing will actually score or
+  summarize a real digest until real keys are in place.
+
 ## Known gaps / TODO
 - **All three scrape sources are probably IP-blocked on Render, muted not fixed (2026-09-16).**
   Anthropic/Meta AI/Mistral all built a dead-feed streak on Render within days of each other,

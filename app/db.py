@@ -9,6 +9,11 @@ articles = db["articles"]
 digests = db["digests"]
 llm_usage = db["llm_usage"]
 
+# Daily call counters for the free LLM providers (`_PROVIDERS` in app/digest/pipeline.py),
+# keyed by "<provider>:<YYYY-MM-DD UTC>" so this project stays inside its slice of a quota
+# shared with the trading lab. No extra indexes needed (keyed by _id).
+provider_usage = db["provider_usage"]
+
 # Legacy: the "AI for Professionals" edition had its own collections until the two dailies
 # merged (2026-09-05). Nothing writes these any more — `articles_business` is still READ by
 # /ask and search so months of already-scored items stay answerable.

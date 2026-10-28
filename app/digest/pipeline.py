@@ -1,22 +1,17 @@
 import asyncio
 import json
 import logging
-import random
 import re
 from datetime import datetime, timedelta, timezone
 
 import yaml
-from groq import (
-    APIConnectionError,
-    APITimeoutError,
-    AsyncGroq,
-)
+from openai import AsyncOpenAI
 from pymongo import UpdateOne
 from pymongo.errors import DuplicateKeyError
 
 from app.bot import telegram
 from app.config import CONFIG_DIR, local_now, local_today, settings
-from app.db import articles, digests, llm_usage, runs, source_health
+from app.db import articles, digests, llm_usage, provider_usage, runs, source_health
 from app.digest.sources import (
     fetch_article_text,
     fetch_arxiv,
@@ -40,8 +35,6 @@ class PipelineAbort(Exception):
 
 # --- resilience tuning -------------------------------------------------------
 SOURCE_FETCH_TIMEOUT = 25       # seconds; one hung feed can't stall the run
-GROQ_MAX_RETRIES = 3            # bounded retries on transient Groq errors
-_RETRYABLE_STATUS = {408, 409, 429, 500, 502, 503, 504}
 MIN_SCORE_COVERAGE = 0.5        # below this fraction of items scored -> abort (API failure)
 RUN_LOCK_LEASE_SECONDS = 1800   # a run holds its (edition, date) lock this long
 DEAD_FEED_DAYS = 3              # alert when a source returns 0 items this many runs running
@@ -93,27 +86,39 @@ def _load_sources() -> dict:
     return merged
 
 
-# --- Groq call wrapper: usage logging + cost estimate + reasoning model -------
-
-# Estimated USD per 1M tokens (input, output). Update to match Groq's current
-# published rates: https://groq.com/pricing. Free tier bills $0, so these are
-# notional figures for tracking what the workload *would* cost.
-GROQ_PRICING: dict[str, tuple[float, float]] = {
-    "openai/gpt-oss-120b": (0.15, 0.60),
-    "openai/gpt-oss-20b": (0.10, 0.40),
-    "qwen/qwen3.8-27b": (0.29, 0.59),
-}
-_DEFAULT_PRICE = (0.60, 0.80)
+# --- Free multi-provider LLM fallback -----------------------------------------
+# Groq's key stopped working 2026-10-28. Replaced with the three free OpenAI-compatible
+# providers the trading lab (vendor/trading-lab) already uses for its own daily job, tried
+# in order: NVIDIA -> OpenRouter -> Gemini. All three are free; no paid key is configured
+# and nothing falls back to one, so usage is logged at $0 cost. Shared quota: NVIDIA has no
+# daily cap, but OpenRouter (50/day total) and Gemini (500/day total) are split with the
+# trading lab — this project's slice is the `daily_cap` below. See the handover doc (not in
+# this repo) for the full fallback-logic rationale; the short version: never retry the SAME
+# provider, since a failure usually means the next 1-2 calls to it fail too — move on at once.
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+# name, base_url, settings attr holding the key, model, extra_body (disables "thinking" so
+# the reasoning models don't burn their whole budget on it), wall-clock timeout (s, enforced
+# with asyncio.wait_for — SDK timeouts alone don't catch OpenRouter's keep-alive whitespace),
+# daily_cap (None = uncapped).
+_PROVIDERS: list[tuple[str, str, str, str, dict, int, int | None]] = [
+    ("nvidia", "https://integrate.api.nvidia.com/v1", "nvidia_api_key",
+     "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     {"chat_template_kwargs": {"enable_thinking": False}}, 75, None),
+    ("openrouter", "https://openrouter.ai/api/v1", "openrouter_api_key",
+     "nvidia/nemotron-3.5-super-vl:free",
+     {"reasoning": {"enabled": False}}, 120, 5),
+    ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini_api_key",
+     "gemini-3.5-flash-lite", {}, 90, 400),
+]
 
 
 def _reasoning_model() -> str:
+    """Vestigial: the free providers have one fixed model each, so there is no
+    bigger/reasoning-vs-default split to choose between any more. Kept so the two
+    `/ask` and `/summarisemath` call sites don't need their own special-casing;
+    `_chat` accepts (and ignores) the `model` kwarg they pass."""
     return settings.groq_model_reasoning or settings.groq_model
-
-
-def _est_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    in_rate, out_rate = GROQ_PRICING.get(model, _DEFAULT_PRICE)
-    return round((prompt_tokens / 1e6) * in_rate + (completion_tokens / 1e6) * out_rate, 6)
 
 
 async def _record_usage(task: str, model: str, usage, user=None) -> None:
@@ -131,7 +136,7 @@ async def _record_usage(task: str, model: str, usage, user=None) -> None:
                 "prompt_tokens": pt,
                 "completion_tokens": ct,
                 "total_tokens": tt,
-                "est_cost_usd": _est_cost(model, pt, ct),
+                "est_cost_usd": 0.0,   # all current providers are free tiers
                 # chat_id of the user who triggered this call, for interactive commands
                 # (/ask, /summarise…) — the one unbounded per-user cost. None for system tasks.
                 "user": user,
@@ -141,28 +146,18 @@ async def _record_usage(task: str, model: str, usage, user=None) -> None:
         log.warning("usage log failed for %s: %s", task, e)
 
 
-async def _completion_with_retry(client: AsyncGroq, kwargs: dict, *, task: str):
-    """Call Groq with bounded exponential backoff + jitter on TRANSIENT errors
-    (timeouts, connection drops, 429/5xx). Non-transient errors (e.g. 400) raise
-    immediately. The SDK's own retries are disabled (max_retries=0) so this is the
-    single, predictable retry path."""
-    for attempt in range(GROQ_MAX_RETRIES + 1):
-        try:
-            return await client.chat.completions.create(**kwargs)
-        except Exception as e:
-            status = getattr(e, "status_code", None)
-            transient = (
-                isinstance(e, (APIConnectionError, APITimeoutError))
-                or status in _RETRYABLE_STATUS
-            )
-            if not transient or attempt >= GROQ_MAX_RETRIES:
-                raise
-            sleep_s = (2 ** attempt) + random.uniform(0, 0.5)
-            log.warning(
-                "groq %s call failed (%s); retry %d/%d in %.1fs",
-                task, e, attempt + 1, GROQ_MAX_RETRIES, sleep_s,
-            )
-            await asyncio.sleep(sleep_s)
+async def _provider_calls_today(name: str) -> int:
+    key = f"{name}:{datetime.now(timezone.utc).date().isoformat()}"
+    doc = await provider_usage.find_one({"_id": key})
+    return (doc or {}).get("count", 0)
+
+
+async def _record_provider_call(name: str) -> None:
+    key = f"{name}:{datetime.now(timezone.utc).date().isoformat()}"
+    try:
+        await provider_usage.update_one({"_id": key}, {"$inc": {"count": 1}}, upsert=True)
+    except Exception as e:
+        log.warning("provider usage counter failed for %s: %s", name, e)
 
 
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
@@ -183,6 +178,15 @@ def _extract_json(text: str) -> str:
     return text[i:j + 1] if 0 <= i < j else text
 
 
+async def _call_provider(base_url: str, api_key: str, model: str, extra_body: dict,
+                          timeout: int, messages: list[dict], call_kwargs: dict):
+    client = AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0)
+    kwargs = {"model": model, "messages": messages, **call_kwargs}
+    if extra_body:
+        kwargs["extra_body"] = extra_body
+    return await asyncio.wait_for(client.chat.completions.create(**kwargs), timeout=timeout)
+
+
 async def _chat(
     messages: list[dict],
     *,
@@ -192,48 +196,56 @@ async def _chat(
     temperature: float = 0.3,
     user=None,
 ) -> str:
-    """Single entry point for all Groq chat calls. Records token usage/cost,
-    strips <think> blocks from reasoning models, retries transient failures with
-    backoff, and falls back to the default model if a non-default (e.g. reasoning)
-    model errors."""
-    primary = model or settings.groq_model
-    client = AsyncGroq(api_key=settings.groq_api_key, max_retries=0)
-    kwargs: dict = {"model": primary, "messages": messages, "temperature": temperature}
+    """Single entry point for all LLM chat calls. Tries each configured free provider
+    in order (NVIDIA -> OpenRouter -> Gemini), moving on immediately on any failure —
+    including a timeout — rather than retrying the same provider (failures cluster).
+    Records usage, strips <think> blocks, and extracts JSON defensively since not every
+    provider's `response_format` support is as strict as Groq's was."""
+    call_kwargs: dict = {"temperature": temperature}
     if response_format:
-        kwargs["response_format"] = response_format
+        call_kwargs["response_format"] = response_format
 
-    try:
-        resp = await _completion_with_retry(client, kwargs, task=task)
-    except Exception as e:
-        # Groq's strict JSON mode rejects the WHOLE response with json_validate_failed (and an
-        # empty failed_generation) when the model runs out of output budget mid-object. The model
-        # usually still writes valid JSON without the strict wrapper, so drop response_format and
-        # try once more rather than losing every item in the call. _extract_json handles fences.
-        if response_format and "json_validate_failed" in str(e):
-            log.warning("json mode rejected for %s (%s); retrying without response_format", task, e)
-            retry_kwargs = {k: v for k, v in kwargs.items() if k != "response_format"}
-            try:
-                resp = await _completion_with_retry(client, retry_kwargs, task=task)
-                await _record_usage(task, primary, getattr(resp, "usage", None), user=user)
-                content = resp.choices[0].message.content or ""
-                return _extract_json(_THINK_RE.sub("", content).strip())
-            except Exception as e2:
-                log.warning("json-mode fallback also failed for %s: %s", task, e2)
-                raise
-        if primary != settings.groq_model:
-            log.warning(
-                "model %s failed for %s (%s); falling back to %s",
-                primary, task, e, settings.groq_model,
-            )
-            primary = settings.groq_model
-            kwargs["model"] = primary
-            resp = await _completion_with_retry(client, kwargs, task=task)
-        else:
-            raise
+    errors: list[str] = []
+    for name, base_url, key_attr, prov_model, extra_body, timeout, cap in _PROVIDERS:
+        api_key = getattr(settings, key_attr, None)
+        if not api_key:
+            continue
+        if cap is not None and await _provider_calls_today(name) >= cap:
+            log.info("skipping %s for %s: daily cap (%d) reached", name, task, cap)
+            continue
 
-    await _record_usage(task, primary, getattr(resp, "usage", None), user=user)
-    content = resp.choices[0].message.content or ""
-    return _THINK_RE.sub("", content).strip()
+        await _record_provider_call(name)
+        try:
+            resp = await _call_provider(base_url, api_key, prov_model, extra_body,
+                                        timeout, messages, call_kwargs)
+        except Exception as e:
+            # One deterministic extra attempt, same provider, WITHOUT response_format —
+            # some of these providers reject the whole response rather than degrading
+            # gracefully when the model runs out of budget mid-object (Groq used to do
+            # this too). Anything else moves on to the next provider immediately.
+            if response_format and "json" in str(e).lower():
+                try:
+                    retry_kwargs = {k: v for k, v in call_kwargs.items()
+                                     if k != "response_format"}
+                    resp = await _call_provider(base_url, api_key, prov_model, extra_body,
+                                                timeout, messages, retry_kwargs)
+                except Exception as e2:
+                    errors.append(f"{name}: {e2}")
+                    continue
+            else:
+                errors.append(f"{name}: {e}")
+                continue
+
+        content = (resp.choices[0].message.content or "").strip()
+        if not content:
+            errors.append(f"{name}: empty response")
+            continue
+        model_label = prov_model if prov_model.startswith(f"{name}/") else f"{name}/{prov_model}"
+        await _record_usage(task, model_label, getattr(resp, "usage", None), user=user)
+        content = _THINK_RE.sub("", content).strip()
+        return _extract_json(content) if response_format else content
+
+    raise RuntimeError(f"all LLM providers failed for {task}: " + "; ".join(errors))
 
 
 async def _fetch_with_timeout(coro, label: str, errored: set | None = None) -> list[dict]:
@@ -1323,7 +1335,7 @@ async def _read_body(url: str, fallback_art: dict | None = None) -> str | None:
     return None
 
 
-async def _groq_breakdown(
+async def _llm_breakdown(
     title: str, source: str, url: str, prompt: str, *, task: str,
     model: str | None = None, user=None,
 ) -> str:
@@ -1333,7 +1345,7 @@ async def _groq_breakdown(
             temperature=0.3, user=user,
         )
     except Exception as e:
-        log.warning("Groq breakdown failed for %s: %s", url, e)
+        log.warning("LLM breakdown failed for %s: %s", url, e)
         return f"{_header(title or url, source, url)}\n\n<i>Failed — try again in a moment.</i>"
     return f"{_header(title or url, source, url)}\n\n{_md_to_tg_html(text)}"
 
@@ -1382,7 +1394,7 @@ async def summarise_digest_item(n: int = 1, user=None) -> str:
         return (f"{_header(title or url, source, url)}\n\n"
                 "<i>Couldn't read the full article and no excerpt is available.</i>")
     prompt = f"{_SUMMARY_PROMPT}TITLE: {title}\nSOURCE: {source}\nARTICLE TEXT:\n{body}"
-    return await _groq_breakdown(title, source, url, prompt, task="summarise", user=user)
+    return await _llm_breakdown(title, source, url, prompt, task="summarise", user=user)
 
 
 async def deepread_digest_item(date: str, n: int, user=None) -> str:
@@ -1411,7 +1423,7 @@ async def deepread_digest_item(date: str, n: int, user=None) -> str:
     if not body:
         return f"{_header(title, source, url)}\n\n<i>Couldn't read the full article.</i>"
     prompt = f"{_SUMMARY_PROMPT}TITLE: {title}\nSOURCE: {source}\nARTICLE TEXT:\n{body}"
-    result = await _groq_breakdown(title, source, url, prompt, task="summarise", user=user)
+    result = await _llm_breakdown(title, source, url, prompt, task="summarise", user=user)
     if "Failed — try again" not in result:   # don't cache a transient LLM failure
         try:
             await deepreads.update_one(
@@ -1448,7 +1460,7 @@ async def summarise_url(url: str, user=None) -> str:
     if not body:
         return _unreadable_msg(url)
     prompt = f"{_SUMMARY_PROMPT}URL: {url}\nARTICLE TEXT:\n{body}"
-    return await _groq_breakdown("", "", url, prompt, task="summariseurl", user=user)
+    return await _llm_breakdown("", "", url, prompt, task="summariseurl", user=user)
 
 
 async def summarise_math(arg: str | int, user=None) -> str:
@@ -1462,7 +1474,7 @@ async def summarise_math(arg: str | int, user=None) -> str:
     if not body:
         return f"{_header(title or url, source, url)}\n\n<i>Couldn't read that source.</i>"
     prompt = f"{_MATH_PROMPT}TITLE: {title}\nSOURCE: {source}\nTEXT:\n{body}"
-    return await _groq_breakdown(
+    return await _llm_breakdown(
         title, source, url, prompt, task="summarisemath", model=_reasoning_model(), user=user
     )
 
@@ -1573,7 +1585,7 @@ async def answer_question(question: str, user=None) -> str:
             user=user,
         )
     except Exception as e:
-        log.warning("answer_question Groq call failed: %s", e)
+        log.warning("answer_question LLM call failed: %s", e)
         return "<i>Couldn't answer right now — try again in a moment.</i>"
 
     # Append a compact source list for the citations.
