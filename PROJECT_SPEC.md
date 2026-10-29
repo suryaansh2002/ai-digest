@@ -1,0 +1,949 @@
+# PROJECT SPEC: A Shared Pixel Room for Two (PWA)
+
+> **For Claude Code:** Read this whole document before writing any code. Then follow Section 0 ("Working agreement") exactly. Build phase by phase (Section 15). Stop at the end of each phase for the human to test.
+
+---
+
+## 0. Working agreement (how you, Claude Code, should work)
+
+1. **Build in the phases in Section 15, in order.** Do not jump ahead. After each phase: summarise what you built, list how to test it, commit, and **stop and wait for the human** to confirm before starting the next phase.
+2. **Ask before deviating.** If something in this spec is wrong, impossible, or you see a clearly better option, say so and propose the change. Do not silently swap technologies.
+3. **Never invent or guess secrets.** Never ask the human to paste keys, passwords, or tokens into chat or into any committed file. Secrets and keys go only in `.env.local` / `server/.env` (git-ignored) or in the Vercel, Render, and GitHub Actions secret settings. See Section 3.
+4. **Use current documentation, not memory,** for fast-moving libraries (Phaser, Supabase JS, vite-plugin-pwa, Tailwind, Vite). Install the latest stable versions and check their docs for the current API before using it.
+5. **Keep the code approachable.** One of the two builders is not a daily coder. Prefer clear names, small files, short comments explaining the *why*, and a `README.md` that explains setup and how to add furniture/pets/quests.
+6. **Create a `CLAUDE.md`** in the repo root during Phase 0 summarising: stack, folder layout, commands, conventions, and the current phase. Keep it updated.
+7. **Commit often** with clear messages. One commit per logical step, at least one tag per finished phase (`phase-0-done`, etc.).
+8. **Original art only from licensed sources.** Do not copy art, text, code, or branding from the app "Peeps" or any other app. We use free asset packs (Section 18) and our own code. The Peeps App Store screenshots may be used purely as a **mood/layout reference**.
+
+---
+
+## 1. Project overview
+
+A private, cozy, pixel-art "online home" for **exactly two people** (a couple). It is inspired by the idea of the app *Peeps - Live with Friends*, but it is a personal project, not a commercial product. No public users, no payments, no moderation, no ads.
+
+**Core idea:** both people open the app and appear together in a shared pixel room. They can walk around, decorate it, send each other daily photo "quests", look after shared pets, and earn coins.
+
+**Platforms:** a **responsive web app installed as a PWA**. Both people use iPhones (iOS Safari, Add to Home Screen). One uses a Mac, the other a Windows PC for development. It must also work well in a laptop/desktop browser.
+
+**Non-goals (v1):** App Store release, native widgets, mini-games, text chat, more than 2 users per room, monetization, multiple languages.
+
+---
+
+## 2. Decisions already made
+
+| Topic | Decision |
+|---|---|
+| App type | PWA (installable website), responsive phone + laptop |
+| Frontend | React + TypeScript + Vite |
+| Room engine | Phaser 3 (canvas), embedded inside the React app |
+| Backend (data) | Supabase (Auth, Postgres, Realtime, Storage), free tier |
+| Backend (server) | **FastAPI (Python) on Render free tier**, kept awake by UptimeRobot. Used for server-side extras (push notifications, scheduled jobs, webhooks), **not** for core gameplay. See Section 9b |
+| Frontend hosting | **Vercel** (Hobby, free). Repo stays **private** |
+| Frontend framework | Vite + React (deliberately not Next.js: the app is 100% client-side, so Next adds complexity without benefit) |
+| Camera view | 3/4 top-down (RPG style: wall along the top, floor viewed from above) |
+| Art | LimeZu Modern Interiors (16x16) for rooms/furniture/characters, inkBubi's CC0 animal sample for pets, Kenney CC0 as fallback. Already researched, see Section 18 |
+| Users | Exactly 2, one shared room, one shared coin wallet |
+| v1 features | Shared live room with both avatars, furniture + wall decorating, daily photo quests + shared feed, pets + coins |
+| Not in v1 | Mini-games, push notifications, widgets, layered avatar customization, whiteboard (all in Backlog, Section 17) |
+| Budget | **Zero for hosting and services.** No paid Apple developer account. The only optional spend is a few dollars for the full LimeZu art pack (Section 18) |
+
+---
+
+## 3. What the human must provide
+
+Claude Code: **ask the human for these at the start of Phase 0 if the blanks below are not filled in.** Do not proceed with placeholders silently where a real value is needed.
+
+### 3.1 Fill-in values
+
+Values marked **(suggested)** are defaults proposed for the human. Claude Code: confirm them with the human before using them, and ask for anything still blank.
+
+```
+APP_NAME:            Pocket Home                     (chosen; 11 characters, check it isn't cut off under the iPhone icon, else use short_name "PocketHome")
+APP_TAGLINE:         A tiny home for two, in your pocket.  (suggested)
+PERSON_A_DISPLAY:    Suryaansh                       (the human; can be changed later in Settings)
+PERSON_B_DISPLAY:    Aishwarya                       (her; can be changed later in Settings)
+ROOM_NAME_DEFAULT:   Our Nook                        (suggested; she can rename it in the app)
+TIMEZONE (IANA):     Asia/Singapore                  (suggested; change if either of you lives in a different timezone. This decides when the daily quest rolls over)
+GITHUB_REPO_NAME:    pocket-home                     (suggested; lowercase, no spaces; keep the repo private)
+GITHUB_USERNAME:     suryaansh2002
+```
+
+For the Supabase project, pick the region closest to both of you (for Singapore, the Southeast Asia / Singapore region).
+
+### 3.2 Accounts and setup the human does themselves
+
+- A **GitHub** account and an empty **private** repo (private because of asset licences; Vercel supports this on its free plan, check current terms).
+- A **Vercel** account connected to GitHub (frontend hosting).
+- A **Render** account (FastAPI hosting) and an **UptimeRobot** account (keep-alive pings). **Tell Claude Code what else already runs in your Render workspace**, because of the free-hours limit explained in Section 9b.
+- A **Supabase** account with one new project (free tier). Region: the closest to the two users.
+- In the Supabase dashboard, the human will copy two values into `.env.local`:
+  - `VITE_SUPABASE_URL` (Project URL)
+  - `VITE_SUPABASE_ANON_KEY` (the "anon" key, which newer dashboards may label "publishable")
+- **Never** use or request the `service_role` / "secret" key anywhere in the client or repo. It may exist only as an environment variable on the Render server, and only if a server endpoint genuinely needs it.
+
+### 3.3 Environment files
+
+Create `.env.example` (committed) and tell the human to copy it to `.env.local` (git-ignored):
+
+```
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+VITE_ROOM_TIMEZONE=
+VITE_API_BASE_URL=            (the Render URL; http://localhost:8000 in dev)
+```
+
+The server has its own `server/.env.example` (see Section 9b). Real values go in the Render dashboard, and in `server/.env` (git-ignored) for local development.
+
+Make sure `.gitignore` excludes `.env.local`, `.env*.local`, `node_modules`, `dist`, `server/.env`, `server/.venv`, `__pycache__`, and `art/raw/` (raw downloaded asset packs may have licenses forbidding redistribution; see Section 18).
+
+---
+
+## 4. Tech stack
+
+Use the **latest stable** of each. Verify current docs.
+
+- **Vite + React + TypeScript** (strict mode on)
+- **Phaser 3** for the room scene
+- **Zustand** for app state
+- **@supabase/supabase-js** v2
+- **vite-plugin-pwa** (Workbox) for manifest + service worker
+- **Tailwind CSS** for UI styling, with a small set of custom pixel-style components
+- **EasyStar.js** (or similar small A* library) for tap-to-walk pathfinding
+- **idb-keyval** for tiny offline caches
+- **Vitest** for unit tests of pure logic
+- **ESLint + Prettier**
+- Self-hosted fonts via `@fontsource/*` (no Google Fonts CDN, so the app works offline)
+- **Server (in `server/`):** Python (latest stable that Render supports), FastAPI, Uvicorn, Pydantic v2, httpx, PyJWT (or the verification method Supabase currently recommends), pytest, ruff; `pywebpush` arrives in Phase 7. See Section 9b.
+
+### Architecture principle
+**React owns all UI** (menus, feed, shop, bottom sheets, forms). **Phaser owns only the room canvas.** They communicate through a small, typed event bus + Zustand store. Phaser never fetches from Supabase directly; a data layer (`src/data/`) does, and pushes state in.
+
+**The client talks to two backends:** Supabase (everything core) and FastAPI (server-side extras only). The split is defined in Section 9b. Core gameplay must keep working even if the FastAPI service is asleep or down.
+
+---
+
+## 5. Repository structure
+
+```
+/
+├─ CLAUDE.md
+├─ README.md
+├─ PROJECT_SPEC.md              (this file)
+├─ .env.example
+├─ vercel.json                  (SPA rewrite + no-cache header for sw.js)
+├─ .github/workflows/ci.yml     (lint, tests, build for web and server; later the scheduled job calls)
+├─ docs/
+│  ├─ reference/                (human drops Peeps screenshots here; mood reference only)
+│  └─ ASSETS.md                 (every asset pack used: name, author, URL, license)
+├─ art/
+│  └─ raw/                      (git-ignored: original downloaded packs)
+├─ public/
+│  ├─ icons/                    (192, 512, maskable-512, apple-touch-180)
+│  └─ assets/                   (processed sprites/atlases actually used by the game)
+├─ supabase/
+│  ├─ migrations/0001_init.sql
+│  └─ seed_catalog.sql          (generated, see 8.5)
+├─ scripts/
+│  └─ generate-catalog-sql.ts
+├─ server/                      (FastAPI service, deployed to Render; see Section 9b)
+├─ src/
+│  ├─ main.tsx
+│  ├─ app/                      (shell, routing/tabs, layout, providers)
+│  ├─ ui/                       (reusable pixel-style components)
+│  ├─ features/
+│  │  ├─ auth/
+│  │  ├─ pairing/
+│  │  ├─ room/                  (React wrapper around Phaser + HUD)
+│  │  ├─ decorate/              (edit mode UI, inventory, shop)
+│  │  ├─ quests/                (today's quest, camera/upload, feed, reactions)
+│  │  ├─ pets/
+│  │  └─ settings/
+│  ├─ game/                     (Phaser: scenes, entities, grid, pathfinding, input)
+│  │  ├─ config.ts              (TILE_SIZE, ROOM_COLS, ROOM_ROWS, etc.)
+│  │  ├─ catalog.ts             (SOURCE OF TRUTH for items; see 8.5)
+│  │  ├─ scenes/
+│  │  └─ entities/
+│  ├─ data/                     (Supabase client, queries, RPC wrappers, realtime)
+│  ├─ lib/                      (date/timezone helpers, image compress, streak logic)
+│  └─ styles/
+└─ tests/
+```
+
+---
+
+## 6. Visual design and responsive layout
+
+### 6.1 Mood
+Cozy, warm, soft, chunky pixel UI. Calm, not busy. Think "a tiny apartment at dusk". The human will save Peeps screenshots in `docs/reference/`; **look at them** for layout and mood and tell the human how you interpreted them before styling in earnest. These tokens are the defaults until told otherwise:
+
+| Token | Hex | Use |
+|---|---|---|
+| `dusk` | `#2A2145` | App background / chrome |
+| `ink` | `#3A2E4F` | Text on light panels, borders |
+| `mist` | `#F3EEFF` | Panel surfaces |
+| `berry` | `#E8527A` | Primary accent, important buttons |
+| `mint` | `#7FD6B2` | Success, "online", valid placement |
+| `sky` | `#8CC8FF` | Secondary accent, info |
+| `butter` | `#FFD86B` | Coins, streak flame |
+| `blush` | `#FF8FA3` | Reactions, hearts, invalid placement |
+
+Define them as CSS variables and Tailwind theme tokens. Do not scatter raw hex values in components.
+
+### 6.2 Type
+- A pixel display font (e.g. `Pixelify Sans`, via `@fontsource`) for headings, labels, and numbers in the HUD.
+- A clean, readable sans for body text, captions, and inputs (not pixel; readability matters).
+- All text inputs: **font-size at least 16px** (prevents iOS Safari auto-zoom on focus).
+
+### 6.3 Pixel-crisp rendering
+- Canvas and any sprite images: `image-rendering: pixelated`.
+- Phaser config: `pixelArt: true`, `roundPixels: true`, no antialiasing.
+- UI borders: chunky 2px dark borders with a 2px inner highlight; slightly stepped corners. Keep it simple and consistent.
+
+### 6.4 Breakpoints and layouts
+
+**Phone portrait (< 640px), the primary target**
+```
+┌──────────────────────┐
+│ HUD: coins · streak ·│  (safe-area top padding)
+│ partner online dot   │
+├──────────────────────┤
+│                      │
+│   ROOM CANVAS        │  (fit to width, keep aspect)
+│                      │
+├──────────────────────┤
+│  (context area /     │
+│   bottom sheet)      │
+├──────────────────────┤
+│ Room Quests Feed Pets│  bottom tab bar (safe-area bottom padding)
+│        Shop          │
+└──────────────────────┘
+```
+Panels (shop, inventory, quest camera, pet details) open as **bottom sheets** that slide up and can be dragged/tapped down.
+
+**Tablet / phone landscape (640 to 1023px):** room canvas on the left, a collapsible side panel on the right, tab bar becomes a slim vertical rail.
+
+**Desktop (>= 1024px)**
+```
+┌────┬───────────────────────┬──────────────┐
+│Nav │   ROOM CANVAS         │ Context panel│
+│rail│   (centered, scaled   │ (feed /      │
+│    │    to fit, max width) │  quests /    │
+│    │                       │  shop)       │
+└────┴───────────────────────┴──────────────┘
+```
+
+### 6.5 Responsive and touch rules (important)
+- Use `100dvh` (not `100vh`). The layout must never scroll the page body; only inner panels scroll.
+- Honour safe areas: `padding: env(safe-area-inset-*)`. Set `viewport-fit=cover`.
+- `overscroll-behavior: none` on the app root to stop pull-to-refresh and rubber-banding.
+- Canvas: `touch-action: none`. UI elsewhere: `touch-action: manipulation` (kills double-tap zoom). Do **not** disable pinch zoom globally in the viewport meta (accessibility).
+- All tap targets at least 44x44 CSS px.
+- `user-select: none` on game UI; allow selection in text inputs and captions.
+- Phaser scale: scale the canvas to fit its container with preserved aspect ratio; re-fit on resize/orientation change; the camera zoom is derived from container width / room pixel width. Non-integer zoom is acceptable with nearest-neighbour filtering.
+- Respect `prefers-reduced-motion` (disable non-essential animation, e.g. screen shake, bouncing UI).
+- Keyboard: all main actions reachable; visible focus rings on every interactive element.
+
+### 6.6 Copy and tone
+Plain, friendly, short. Sentence case. Buttons say exactly what they do ("Take photo", "Place item", "Save layout"). Errors say what went wrong and what to do. Empty states invite an action ("No photos yet. Today's quest is waiting.").
+
+---
+
+## 7. Room and game specification
+
+### 7.1 Grid and constants (`src/game/config.ts`)
+- `TILE_SIZE`: match the chosen asset pack (16 or 32). Single constant; never hard-code.
+- `ROOM_COLS = 16`, `ROOM_ROWS = 12` (tweak after seeing the art).
+- The top `WALL_ROWS = 3` rows are the **wall band** (wall art, windows, posters). The rest is **floor** (walkable, furniture goes here).
+- Anything placeable has: `placement: 'floor' | 'wall' | 'rug'`, `footprint: {w, h}` in tiles, `blocksWalking: boolean`.
+  - `floor` items occupy tiles and usually block walking.
+  - `rug` items sit on the floor but do **not** block walking and render under everything.
+  - `wall` items snap only to the wall band.
+
+### 7.2 Rendering and depth
+- Entities (avatars, pets, furniture) are depth-sorted by the **bottom edge y** of their sprite so walking behind a sofa looks right.
+- Wall and floor are drawn as tiled layers chosen by `rooms.wall_key` and `rooms.floor_key`.
+
+### 7.3 Avatars and movement
+- Each player has a character sprite (from `profiles.character_key`), 4-direction walk animation + idle.
+- **Controls**
+  - Touch / mouse: **tap or click a floor tile to walk there** (A* over the walkable grid; recompute when furniture changes).
+  - Keyboard (desktop): **WASD / arrow keys** for free movement with collision against blocking tiles.
+- Own avatar moves locally immediately (no waiting on the network). Remote avatar is **interpolated** toward received positions.
+- Show a small name label above each avatar and a coloured ring using `profiles.accent_color`.
+- Remote avatar disappears (or greys out) when the partner is offline; show an "online" dot in the HUD from Presence.
+
+### 7.4 Edit (decorate) mode
+- Toggle with an "Edit room" button. In edit mode, normal walking is disabled.
+- Tap/click a placed item to select it. Selected item shows: **Move** (drag), **Flip**, **Store** (return to inventory).
+- Dragging snaps to the grid. Show a ghost preview: **mint** tint if the position is valid, **blush** tint if invalid (overlap, outside bounds, wrong placement type, or would trap an avatar / block all paths to the door area).
+- "Inventory" sheet lists unplaced items; tap one to enter placing mode.
+- Changes are saved on "Done" (single batched write) **or** per drop; choose per drop with optimistic update + rollback on error. The partner sees changes live.
+- **Conflict rule:** last write wins. If the partner moves an item you're dragging, cancel your drag gracefully.
+
+### 7.5 Pets in the room
+- Pets wander randomly on walkable tiles, pause, idle-animate, and occasionally "sleep" in a spot.
+- **Sync approach:** to avoid both clients simulating different paths, the **pet host** is the online user with the lexicographically smaller `user_id`. The host simulates and broadcasts pet positions at ~2 Hz; the other client interpolates. If a user is alone, they simulate locally. Persisting pet positions to the DB is **not** required; pets can start at a default tile on load.
+- Tapping a pet opens the pet sheet (name, species, rarity, fullness, feed button).
+
+---
+
+## 8. Data model (Supabase / Postgres)
+
+Put everything below in `supabase/migrations/0001_init.sql` (split into sensible migrations if preferred). The human runs it in the Supabase SQL editor (or via the Supabase CLI if you set that up). **Review and fix any syntax issues when you test it; the SQL below is the intended design.**
+
+### 8.1 Tables
+
+```sql
+-- ============ PROFILES ============
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default 'Me',
+  character_key text not null default 'char_01',
+  accent_color text not null default '#E8527A',
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', 'Me'));
+  return new;
+end $$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ============ ROOMS ============
+create table public.rooms (
+  id uuid primary key default gen_random_uuid(),
+  name text not null default 'Our room',
+  invite_code text not null unique,
+  timezone text not null default 'UTC',
+  wall_key text not null default 'wall_default',
+  floor_key text not null default 'floor_default',
+  coins integer not null default 100 check (coins >= 0),
+  streak_count integer not null default 0,
+  best_streak integer not null default 0,
+  last_streak_date date,
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+create table public.room_members (
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (room_id, user_id)
+);
+create unique index room_members_one_room_per_user on public.room_members(user_id);
+
+-- ============ CATALOG (what can be bought/placed) ============
+create table public.catalog (
+  key text primary key,
+  kind text not null check (kind in ('furniture','decor','wall','floor','food','egg')),
+  name text not null,
+  price integer not null default 0 check (price >= 0),
+  purchasable boolean not null default true
+);
+
+-- ============ OWNED ITEMS (one row per owned instance) ============
+create table public.items (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  item_key text not null references public.catalog(key),
+  is_placed boolean not null default false,
+  tile_x smallint,
+  tile_y smallint,
+  flipped boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index items_room_idx on public.items(room_id);
+
+-- ============ PETS ============
+create table public.pet_species (
+  key text primary key,
+  display_name text not null,
+  rarity text not null check (rarity in ('common','uncommon','rare')),
+  weight integer not null check (weight > 0)
+);
+
+create table public.pets (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  species_key text not null references public.pet_species(key),
+  name text not null,
+  fullness smallint not null default 100 check (fullness between 0 and 100),
+  last_fed_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+create table public.eggs (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  egg_key text not null default 'egg_basic',
+  hatches_at timestamptz not null,
+  hatched boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- ============ QUESTS ============
+create table public.quest_posts (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  user_id uuid not null references auth.users(id),
+  quest_date date not null,
+  prompt_key text not null,
+  photo_path text not null,
+  thumb_path text,
+  caption text check (char_length(caption) <= 200),
+  created_at timestamptz not null default now(),
+  unique (room_id, user_id, quest_date)
+);
+
+create table public.reactions (
+  post_id uuid not null references public.quest_posts(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  emoji text not null check (emoji in ('❤️','😂','😮','🥹','🔥')),
+  primary key (post_id, user_id)
+);
+```
+
+### 8.2 Helper functions and RLS
+
+```sql
+create or replace function public.is_room_member(rid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from room_members where room_id = rid and user_id = auth.uid());
+$$;
+
+create or replace function public.shares_room_with(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from room_members a join room_members b on a.room_id = b.room_id
+    where a.user_id = auth.uid() and b.user_id = uid
+  );
+$$;
+
+alter table public.profiles     enable row level security;
+alter table public.rooms        enable row level security;
+alter table public.room_members enable row level security;
+alter table public.catalog      enable row level security;
+alter table public.items        enable row level security;
+alter table public.pet_species  enable row level security;
+alter table public.pets         enable row level security;
+alter table public.eggs         enable row level security;
+alter table public.quest_posts  enable row level security;
+alter table public.reactions    enable row level security;
+
+-- profiles
+create policy "read self or roommate" on public.profiles for select to authenticated
+  using (id = auth.uid() or public.shares_room_with(id));
+create policy "update own profile" on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+-- rooms (clients may only edit name/wall/floor; coins & streaks only change via server functions)
+create policy "members read room" on public.rooms for select to authenticated
+  using (public.is_room_member(id));
+create policy "members update room" on public.rooms for update to authenticated
+  using (public.is_room_member(id)) with check (public.is_room_member(id));
+revoke update on public.rooms from authenticated;
+grant update (name, wall_key, floor_key) on public.rooms to authenticated;
+
+-- room_members (read only; writes via RPC)
+create policy "members read members" on public.room_members for select to authenticated
+  using (public.is_room_member(room_id));
+
+-- catalog / species (read only)
+create policy "read catalog" on public.catalog for select to authenticated using (true);
+create policy "read species" on public.pet_species for select to authenticated using (true);
+
+-- items (client may only move/flip/store; buying is via RPC)
+create policy "members read items" on public.items for select to authenticated
+  using (public.is_room_member(room_id));
+create policy "members update items" on public.items for update to authenticated
+  using (public.is_room_member(room_id)) with check (public.is_room_member(room_id));
+revoke update on public.items from authenticated;
+grant update (is_placed, tile_x, tile_y, flipped) on public.items to authenticated;
+
+-- pets / eggs (read; rename pets only)
+create policy "members read pets" on public.pets for select to authenticated
+  using (public.is_room_member(room_id));
+create policy "members update pets" on public.pets for update to authenticated
+  using (public.is_room_member(room_id)) with check (public.is_room_member(room_id));
+revoke update on public.pets from authenticated;
+grant update (name) on public.pets to authenticated;
+create policy "members read eggs" on public.eggs for select to authenticated
+  using (public.is_room_member(room_id));
+
+-- quest posts
+create policy "members read posts" on public.quest_posts for select to authenticated
+  using (public.is_room_member(room_id));
+create policy "post as self" on public.quest_posts for insert to authenticated
+  with check (user_id = auth.uid() and public.is_room_member(room_id));
+
+-- reactions
+create policy "members read reactions" on public.reactions for select to authenticated
+  using (exists (select 1 from public.quest_posts p
+                 where p.id = post_id and public.is_room_member(p.room_id)));
+create policy "react as self" on public.reactions for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.quest_posts p
+                 where p.id = post_id and public.is_room_member(p.room_id)));
+create policy "change own reaction" on public.reactions for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "remove own reaction" on public.reactions for delete to authenticated
+  using (user_id = auth.uid());
+```
+
+### 8.3 Server functions (RPC)
+
+All are `security definer`, `set search_path = public`, and must check `auth.uid()`.
+
+```sql
+-- Create a room and become its first member. Returns the room (incl. invite_code).
+create or replace function public.create_room(p_name text, p_timezone text)
+returns public.rooms language plpgsql security definer set search_path = public as $$
+declare r public.rooms; code text;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  if exists (select 1 from room_members where user_id = auth.uid()) then
+    raise exception 'already in a room';
+  end if;
+  loop
+    code := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+    exit when not exists (select 1 from rooms where invite_code = code);
+  end loop;
+  insert into rooms (name, timezone, invite_code, created_by)
+    values (coalesce(nullif(trim(p_name), ''), 'Our room'), p_timezone, code, auth.uid())
+    returning * into r;
+  insert into room_members (room_id, user_id) values (r.id, auth.uid());
+  -- TODO (Claude Code): insert starter items for this room (a few free pieces of
+  -- furniture, already placed at sensible tiles) using catalog keys marked as starter.
+  return r;
+end $$;
+
+-- Join with an invite code. Max 2 members per room.
+create or replace function public.join_room(p_code text)
+returns public.rooms language plpgsql security definer set search_path = public as $$
+declare r public.rooms;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+  select * into r from rooms where invite_code = upper(trim(p_code));
+  if not found then raise exception 'invalid invite code'; end if;
+  if exists (select 1 from room_members where user_id = auth.uid()) then
+    raise exception 'already in a room';
+  end if;
+  if (select count(*) from room_members where room_id = r.id) >= 2 then
+    raise exception 'room is full';
+  end if;
+  insert into room_members (room_id, user_id) values (r.id, auth.uid());
+  return r;
+end $$;
+
+-- Buy an item with room coins.
+create or replace function public.buy_item(p_room uuid, p_item_key text)
+returns public.items language plpgsql security definer set search_path = public as $$
+declare v_price int; it public.items;
+begin
+  if not public.is_room_member(p_room) then raise exception 'not a member'; end if;
+  select c.price into v_price from catalog c where c.key = p_item_key and c.purchasable;
+  if v_price is null then raise exception 'item not available'; end if;
+  update rooms set coins = coins - v_price where id = p_room and coins >= v_price;
+  if not found then raise exception 'not enough coins'; end if;
+  insert into items (room_id, item_key) values (p_room, p_item_key) returning * into it;
+  return it;
+end $$;
+```
+
+**Claude Code must also write these RPCs, following the same pattern** (membership check, atomic coin spend, clear error messages):
+
+- `buy_egg(p_room uuid)`: spends coins (price from `catalog` where `kind='egg'`), inserts an `eggs` row with `hatches_at = now() + interval '30 minutes'`.
+- `hatch_egg(p_egg uuid)`: verifies membership, `hatches_at <= now()`, `hatched = false`; picks a species by **weighted random** from `pet_species`; inserts a `pets` row (default name = species display name); marks the egg hatched; returns the pet. Randomness must be server-side.
+- `feed_pet(p_pet uuid, p_item uuid)`: verifies membership, that `p_item` is an unplaced `food` item in the same room; deletes that item; sets `fullness = least(100, current_fullness_now + food_value)` and `last_fed_at = now()`.
+- `set_wall_floor(p_room uuid, p_wall text, p_floor text)` is optional; plain updates to `rooms` already work via the column grant.
+
+### 8.4 Quest rewards and streak (database triggers, so clients can't cheat)
+
+```sql
+-- Block posts for any date except "today" in the room's timezone.
+create or replace function public.quest_post_before() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare tz text;
+begin
+  select timezone into tz from rooms where id = new.room_id;
+  if new.quest_date <> (now() at time zone tz)::date then
+    raise exception 'quest_date must be today in the room timezone';
+  end if;
+  return new;
+end $$;
+create trigger quest_post_before_ins before insert on public.quest_posts
+  for each row execute function public.quest_post_before();
+
+-- Rewards: +10 coins per post; when BOTH have posted that day: +20 bonus, streak +1,
+-- and a +50 bonus every 7th streak day.
+create or replace function public.quest_post_after() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r public.rooms; done int; new_streak int; bonus int := 10;
+begin
+  select * into r from rooms where id = new.room_id for update;
+  select count(distinct user_id) into done from quest_posts
+    where room_id = new.room_id and quest_date = new.quest_date;
+  if done = 2 then
+    new_streak := case when r.last_streak_date = new.quest_date - 1 then r.streak_count + 1 else 1 end;
+    bonus := bonus + 20 + case when new_streak % 7 = 0 then 50 else 0 end;
+    update rooms set coins = coins + bonus, streak_count = new_streak,
+      best_streak = greatest(r.best_streak, new_streak), last_streak_date = new.quest_date
+      where id = new.room_id;
+  else
+    update rooms set coins = coins + bonus where id = new.room_id;
+  end if;
+  return new;
+end $$;
+create trigger quest_post_after_ins after insert on public.quest_posts
+  for each row execute function public.quest_post_after();
+```
+
+Client-side rule for *displaying* the streak: if `today (room tz) > last_streak_date + 1 day`, show the streak as 0 (it is broken) until the next both-complete day.
+
+### 8.5 Catalog is defined in code, then synced to the DB
+
+- `src/game/catalog.ts` is the **single source of truth**. Each entry: `key`, `kind`, `name`, `price`, `placement`, `footprint`, `blocksWalking`, `sprite` (atlas frame), `starter` (bool), `purchasable`.
+- `scripts/generate-catalog-sql.ts` reads it and writes `supabase/seed_catalog.sql` (`insert ... on conflict (key) do update`). Add an npm script `catalog:sync`. The human runs the generated SQL in Supabase after adding items.
+- Walls and floors cost 0 and are freely switchable in v1.
+- Initial `pet_species` seed: build it from the animals that actually exist in the chosen pet sprite pack (see 18.3, currently inkBubi's 5-animal CC0 sample), plus **colour-variant rows** for extra variety. Suggested weights: common about 70 total, uncommon about 25 total, rare about 5 total. Rows whose sprite doesn't exist yet must not be hatchable.
+
+### 8.6 Realtime and Storage setup
+
+```sql
+-- Realtime change feeds (RLS still applies)
+alter publication supabase_realtime add table
+  public.items, public.pets, public.eggs, public.quest_posts, public.reactions, public.rooms;
+
+-- Private photo bucket. Path convention: {room_id}/{user_id}/{quest_date}-{uuid}.jpg
+insert into storage.buckets (id, name, public)
+  values ('quest-photos', 'quest-photos', false) on conflict (id) do nothing;
+
+create policy "members read photos" on storage.objects for select to authenticated
+  using (bucket_id = 'quest-photos'
+         and public.is_room_member(((storage.foldername(name))[1])::uuid));
+
+create policy "members upload own photos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'quest-photos'
+         and public.is_room_member(((storage.foldername(name))[1])::uuid)
+         and (storage.foldername(name))[2] = auth.uid()::text);
+```
+
+---
+
+## 9. Realtime design
+
+- One channel per room: `room:{roomId}`.
+- **Presence:** each client tracks `{ user_id, display_name, character_key }`. Used for the online dot and for choosing the pet host.
+- **Broadcast event `move`:** `{ user_id, x, y, dir, anim, t }`. Send at most ~10 per second, and only when the position/animation changed. Receivers interpolate (lerp) toward the latest target; drop out-of-order packets using `t`.
+- **Broadcast event `pets`:** `{ pets: [{id, x, y, anim}], t }` at ~2 Hz from the pet host only.
+- **Postgres changes** (subscribe filtered by `room_id`) for `items`, `pets`, `eggs`, `quest_posts`, `reactions`, and the `rooms` row (coins, streak, wall/floor).
+- On app launch **and** whenever the app returns to the foreground (`visibilitychange`), re-fetch the full room state, then (re)subscribe. iOS suspends sockets when the PWA is backgrounded, so never assume the connection survived.
+- Show a subtle "Reconnecting..." chip when the channel drops; auto-retry with backoff.
+
+---
+
+## 9b. Backend: FastAPI service (Render) and how it fits with Supabase
+
+### 9b.1 Principle: what lives where
+
+| Concern | Lives in |
+|---|---|
+| Login and sessions | Supabase Auth |
+| Data, row-level security, and the coin/streak/purchase logic | Supabase Postgres (RPCs and triggers from Section 8) |
+| Live avatar movement, presence, and data-change feeds | Supabase Realtime |
+| Photos | Supabase Storage (the client uploads directly) |
+| Anything that needs a trusted server, Python, or a secret key: push notifications, scheduled jobs, webhooks, third-party API calls, future mini-game rules | **FastAPI** |
+
+Rules:
+1. **Core gameplay must never depend on FastAPI.** Walking, decorating, shopping, posting a quest, reactions, and pets all work with only Supabase. If Render is asleep or down, the app still works; only server extras (push, reminders) are delayed.
+2. **Economy logic stays in Postgres** (RPCs and triggers). One source of truth, real transactions. Do not re-implement it in FastAPI.
+3. The client calls FastAPI only for extras, sending the user's Supabase access token as `Authorization: Bearer <token>`.
+
+### 9b.2 Layout
+
+```
+server/
+├─ app/
+│  ├─ main.py          (app factory, CORS, routers)
+│  ├─ config.py        (pydantic-settings; reads env vars)
+│  ├─ auth.py          (verify the Supabase JWT, expose a CurrentUser dependency)
+│  ├─ routers/         (health.py, me.py; Phase 7: push.py, hooks.py, jobs.py)
+│  ├─ services/        (Supabase admin client, push sender)
+│  └─ models.py
+├─ tests/
+├─ requirements.txt
+├─ .env.example
+└─ README.md
+```
+
+### 9b.3 Endpoints
+- `GET /health` and `HEAD /health`: returns `{"status":"ok","version":"<build>"}`. No auth, no database calls, instant. UptimeRobot hits this.
+- `GET /v1/me`: requires a Bearer token; returns `{ user_id, email }`. It exists to prove the full auth chain works (Phase 0 acceptance).
+- Phase 7: `POST /v1/push/subscribe` and `DELETE /v1/push/subscribe` store or remove the caller's Web Push subscription (table `push_subscriptions`, RLS: own rows only).
+- Phase 7: `POST /v1/hooks/quest-posted`, called by a Supabase **Database Webhook** on `quest_posts` insert. Validates a shared-secret header, then pushes a notification to the partner.
+- Phase 7: `POST /v1/jobs/daily-reminder`, protected by a shared-secret header and called by a **scheduled GitHub Actions workflow** (cron). Sends "Today's quest is waiting" to whoever hasn't posted yet (room-timezone aware).
+
+Be upfront with the human: in v1 the server is intentionally thin (health, auth check, groundwork). It earns its keep in Phase 7 and in the Backlog (mini-game rules, word lists, anything needing secrets).
+
+### 9b.4 Auth
+- Validate the Supabase access token on every `/v1/*` route. Depending on the project, Supabase signs tokens with asymmetric keys (verify via the project's JWKS) or a legacy shared secret. **Check the current Supabase docs and use whatever this project actually uses.** A simple always-correct fallback is to call Supabase's `/auth/v1/user` endpoint with the token (slightly slower).
+- Never trust a `user_id` in a request body; use the verified token's subject.
+- The Supabase service-role/secret key, if needed at all, exists only as a Render env var, is used only inside `services/`, and is never logged or returned.
+
+### 9b.5 Config and CORS
+- Allow only the Vercel production domain (plus `http://localhost:5173` in dev) through a `CORS_ORIGINS` env var. No wildcard origins.
+- Env vars (set in the Render dashboard; listed in `server/.env.example`): `SUPABASE_URL`, `SUPABASE_JWKS_URL` (or the equivalent for the current method), `SUPABASE_SERVICE_ROLE_KEY` (only if required), `CORS_ORIGINS`, `WEBHOOK_SECRET`, and from Phase 7 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`.
+
+### 9b.6 Render free tier + UptimeRobot (put this in the README)
+- Free Render web services spin down after 15 minutes without inbound traffic, and the first request afterwards takes about a minute. UptimeRobot's free plan checks every 5 minutes, so a monitor on `/health` keeps the service awake. UptimeRobot's free plan is limited to personal, non-commercial use, which fits this project.
+- **Watch the free-hours budget.** A Render workspace gets 750 free instance hours per month, shared across all its free web services. One always-awake service is about 744 hours in a 31-day month, so it just fits. **A second always-awake free service in the same workspace would exceed the budget and suspend all free services until the month resets.** Ask the human what else runs there before enabling the keep-alive.
+- Free instances are small (512 MB RAM, a fraction of a CPU). Keep the service light: no heavy image processing, no large in-memory caches.
+- Client behaviour for FastAPI calls: 8 second timeout, one retry, a gentle "Waking the server..." hint if slow, and **never** block the room or feed from loading because of it.
+- Re-check Render's and UptimeRobot's current free-tier terms when setting up; they change.
+
+---
+
+## 10. Feature specs
+
+### 10.1 Auth and pairing
+- **Email + password** only. Do **not** use magic links: on iOS, a magic link opens in Safari, not in the installed PWA, and the PWA's storage is separate, so the user ends up signed in in the wrong place.
+- Sign-up collects: display name, email, password.
+- After sign-in, if the user has no room, show two options: **Create our room** (shows a 6-character invite code with a copy button) or **Join with a code**.
+- After both people have joined, the human should **turn off public sign-ups** in the Supabase dashboard (Auth settings). Add a line about this in the README and show a one-time reminder in Settings once the room has 2 members.
+- Suggest to the human they turn off email confirmation for simplicity (two known users), noting that Supabase's default email sending is heavily rate-limited.
+- Session must persist across app restarts (supabase-js default storage is fine). Handle token refresh failures by returning to the sign-in screen with a clear message.
+- Settings screen: edit display name, accent colour, character; sign out.
+
+### 10.2 Room tab
+- Phaser room + HUD: coins, streak (flame icon), partner online dot, Edit button.
+- Loading state: pixel-style skeleton, never a blank white flash.
+- Show a toast when the partner does something notable (posts a quest, buys a pet), via the realtime feeds.
+
+### 10.3 Decorating, inventory and shop
+- **Shop sheet** (tabs: Furniture, Decor, Walls, Floors, Food, Eggs). Cards show sprite, name, price in coins, and a Buy button (disabled with reason if not enough coins). Buying calls `buy_item` / `buy_egg`.
+- **Inventory sheet:** unplaced items (grouped by item key with counts). Tap to place.
+- Wall and floor selectors apply immediately for both players.
+- Starter state: 100 coins and a few free starter pieces already placed (bed/sofa/table/plant-style items, depending on the pack).
+
+### 10.4 Daily photo quests and feed
+- **Daily prompt:** chosen deterministically from a prompt list by the date (room timezone), so both people always get the same prompt with no server work. Store the prompt key in `quest_posts.prompt_key`. Starter list of 30 (put in `src/features/quests/prompts.ts`, easy to edit):
+  1. Your breakfast (or first snack)  2. Your view right now  3. Something that made you smile today  4. Your commute or walk  5. Something blue  6. Your desk or workspace  7. What you're drinking  8. Your shoes today  9. The sky  10. Something you're reading or watching  11. A cozy corner  12. Something green  13. Your hands doing something  14. A snack you're craving  15. The messiest spot near you  16. Something you're grateful for  17. Your lunch  18. A shadow or reflection  19. Something old  20. Something that reminds you of us  21. Your outfit  22. A tiny thing you noticed  23. What's in your bag  24. Something yellow  25. Where you're sitting  26. Something you made  27. A sign or poster  28. Your evening  29. Something round  30. Your favourite object nearby
+- **Capture:** `<input type="file" accept="image/*" capture="environment">`. On iOS this offers camera or library. Optional caption (max 200 chars).
+- **Image pipeline (client-side, before upload):**
+  1. Decode with `createImageBitmap(file, { imageOrientation: 'from-image' })` so EXIF rotation is respected.
+  2. Draw to a canvas, longest edge max **1600px**, export JPEG quality ~0.8. This also strips EXIF/location metadata.
+  3. Also create a **400px thumbnail** JPEG.
+  4. Upload both to `quest-photos` at `{room_id}/{user_id}/{quest_date}-{uuid}.jpg` (and `-thumb.jpg`).
+  5. Insert the `quest_posts` row. The DB trigger awards coins/streak. Show a small coin-gain animation and refresh the HUD from the realtime `rooms` update.
+- **Display:** photos load through **signed URLs** (about 1 hour expiry), requested in batches and cached in memory. Show blur/skeleton placeholders.
+- **Feed tab:** reverse-chronological list of posts from both people, grouped by day. Each post: photo (thumb in list, full-screen viewer on tap), prompt, caption, who/when, reaction bar (❤️ 😂 😮 🥹 🔥; one reaction per person per post, tap again to remove).
+- **Today card** at the top of the Quests tab: today's prompt, your status, partner's status ("waiting for you" / "posted"), current streak.
+- Config flag `REVEAL_AFTER_POSTING` (default `false`): when `true`, you can only see your partner's photo for today after posting your own.
+- Only one post per person per day (DB-enforced). Show a clear message if already posted.
+
+### 10.3b Coins (summary of economy)
+- Start: 100 coins. Quest post: +10 each. Both post same day: +20 bonus. Every 7th streak day: +50.
+- Sample prices: food 5, basic egg 50, small furniture 20 to 60, large furniture 80 to 200. Tune after seeing the art.
+- There is no real money anywhere in this app.
+
+### 10.5 Pets
+- Eggs: buy in the shop; the egg appears in a small "Nursery" area of the Pets tab with a countdown; when ready, tap **Hatch** (calls `hatch_egg`) for a reveal animation and a rarity-coloured badge.
+- Pets: name (editable), species, rarity, fullness bar. Fullness decays by about 4 percent per hour, computed client-side from `fullness` and `last_fed_at`. **Pets never die or run away**; low fullness only changes their mood sprite/emote.
+- Feeding: pick a food item from inventory ("fridge") and call `feed_pet`.
+- Pets wander in the room per Section 7.5.
+
+### 10.6 Avatar (v1 minimal)
+- Pick one of the available **pre-made character sprites** + an accent colour + display name. Layered outfit/hair customization is in the Backlog.
+
+### 10.7 Settings
+- Profile, accent colour, character, sign out, "Install this app" help (iOS instructions: Share, then Add to Home Screen), app version, sound on/off (default off), reduced-motion override.
+
+---
+
+## 11. PWA specification
+
+- `vite-plugin-pwa` with `registerType: 'prompt'` (do not auto-reload mid-session). When a new version is available, show a non-blocking banner: **"Update available. Tap to refresh."**
+- **Manifest:** `name`, `short_name` (<= 12 chars), `start_url: '/'`, `scope: '/'`, `display: 'standalone'`, `orientation: 'portrait'` preferred (do not hard-lock; desktop must work), `theme_color` and `background_color` = `dusk`, icons 192, 512, and a **maskable** 512.
+- **iOS tags in `index.html`:** `apple-touch-icon` (180x180), `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style` (`black-translucent`), `apple-mobile-web-app-title`, `viewport-fit=cover`.
+- Generate simple placeholder icons (pixel heart or house) so the build works; the human may replace them.
+- **Caching:** precache the app shell and game assets. Do **not** cache Supabase auth or API calls. Photos are not cached for offline in v1.
+- **Offline behaviour:** the app opens without signal, shows the last cached room snapshot (idb-keyval), a clear "You're offline" banner, and disables actions that need the network. No offline write queue in v1.
+- Add an in-app "Add to Home Screen" hint screen for iOS Safari users who are not yet in standalone mode (`navigator.standalone` / `display-mode: standalone` check).
+
+---
+
+## 12. iOS PWA gotchas (build with these in mind)
+
+- Storage and sessions in the installed PWA are **separate from Safari**. The human must sign in again inside the installed app.
+- **Audio** is blocked until a user gesture. Unlock/resume the audio context on the first tap; keep sound off by default.
+- **No haptics** (Vibration API unsupported on iOS). Use visual feedback instead.
+- Backgrounded PWAs are suspended: sockets die. Re-sync on `visibilitychange` (Section 9).
+- iOS may evict site data if the app is unused for a long time. Anything important lives in Supabase; local storage is only a cache.
+- Input zoom: keep input font-size >= 16px.
+- Keyboard overlays the viewport: when a text field is focused inside a bottom sheet, make sure the field stays visible (`visualViewport` handling or `scrollIntoView`).
+- Web push on iOS only works for installed PWAs and is less reliable than native; it is planned for Phase 7 via the FastAPI service, not v1.
+
+---
+
+## 13. Security checklist (Claude Code must verify before declaring done)
+
+- [ ] RLS enabled on every table, with policies as in 8.2. Test that a **third test user** cannot read or write the room's data, photos, or storage objects.
+- [ ] Only the `anon`/publishable key is in the client. No `service_role`/secret key anywhere in the repo, build, or logs.
+- [ ] Clients cannot change `coins`, `streak_*`, `invite_code`, or buy items without paying (verify via column grants and RPCs).
+- [ ] Storage bucket is private; photos accessible only by room members via signed URLs.
+- [ ] Invite codes are only usable while the room has fewer than 2 members.
+- [ ] No user-supplied HTML is ever rendered unescaped (captions, names, pet names).
+- [ ] `.env.local`, `server/.env`, and `art/raw/` are git-ignored.
+- [ ] FastAPI: every `/v1/*` route (except webhook/job routes with their shared secret) requires a verified Supabase token; CORS is restricted to the real origins; secrets exist only in the Render dashboard; no secret appears in logs or responses.
+- [ ] The shared-secret comparison for webhook/job routes uses a constant-time compare, and the secret is rotated if ever exposed.
+- [ ] Turning FastAPI off entirely does not break any core feature (test this explicitly).
+
+---
+
+## 14. Deployment
+
+### Frontend: Vercel
+- Import the **private** GitHub repo into Vercel (Hobby plan: free for personal, non-commercial use; confirm current terms and that private repos are allowed).
+- Build command `npm run build`, output `dist`. Base path is `/` (no sub-path). Add `vercel.json` with an SPA rewrite so deep links work, and a header so `sw.js` and the manifest are served with `Cache-Control: no-cache`.
+- Vercel project env vars: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ROOM_TIMEZONE`, `VITE_API_BASE_URL`. These end up in the public JS bundle by design; Row Level Security protects the data.
+- Every push to `main` deploys production; branches get preview URLs. Previews only need to be added to the server's CORS list if you test server endpoints from them.
+- In the Supabase dashboard (Auth settings) set the Site URL to the Vercel production URL.
+
+### Backend: Render (FastAPI)
+- Create a Render **Web Service** from the repo: root directory `server/`, build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check path `/health`, **Free** instance type. Set env vars in the dashboard only.
+- **UptimeRobot:** an HTTP(s) monitor on `https://<service>.onrender.com/health`, 5-minute interval, with alerts emailed to the humans. See 9b.6 for the free-hours caveat.
+- Auto-deploy on push to `main`.
+
+### CI (GitHub Actions)
+- On pull requests and `main`: web lint, type-check, unit tests, build; server `ruff` and `pytest`.
+- Phase 7: a scheduled (cron) workflow that calls `POST /v1/jobs/daily-reminder` with the shared secret stored in GitHub Actions secrets.
+- Optional, ask the human first: a weekly lightweight read request to Supabase so the free project isn't paused for inactivity.
+
+### Supabase free tier
+- Free projects can be paused after a period of inactivity and have storage and database limits. Check the current limits in Supabase's docs and write them into the README.
+
+---
+
+## 15. Build phases and acceptance criteria
+
+### Phase 0: Skeleton, PWA, deploy (web + server)
+**Build:** Vite + React + TS project, Tailwind, tokens, fonts, ESLint/Prettier, Vitest; responsive app shell with placeholder tabs (bottom bar on phone, rail on desktop); PWA manifest + service worker + update banner + iOS install hint; Supabase client wired to env vars with a connection check; **FastAPI skeleton in `server/` with `/health`, `/v1/me`, CORS, and JWT verification (Section 9b)**; deploy the web app to Vercel and the server to Render; set up the UptimeRobot monitor; CI workflow; `CLAUDE.md`, `README.md`, `docs/ASSETS.md`.
+**Done when:** the live Vercel URL opens on a laptop and on an iPhone; it installs via Add to Home Screen with the right icon and name; the shell fills the screen with no body scroll and correct safe areas; pushing a change shows the "Update available" banner; the Supabase connection check passes; **a signed-in test call from the web app to `GET /v1/me` on Render returns the user id; `/health` is green in UptimeRobot; and stopping the server does not break any web-app screen.**
+
+### Phase 1: Database, auth, pairing
+**Build:** run migration; sign up/in/out; create-room and join-with-code flow; profile editing; seed catalog and species.
+**Done when:** Person A creates a room and gets a code; Person B (on a different device) joins; a third account cannot join; both see each other's names; RLS test (13) passes.
+
+### Phase 2: Room engine + live avatars
+**Build:** Phaser scene with wall/floor tiles, placeholder or pack sprites, grid, collision; tap-to-walk with A*; WASD on desktop; responsive scaling; presence + broadcast; remote avatar interpolation; online dot; foreground re-sync.
+**Done when:** two devices see each other's avatar moving live with smooth motion and no visible lag spikes on normal Wi-Fi; resizing/rotating re-fits crisply; background then foreground the iPhone app and it recovers without a manual reload.
+
+### Phase 3: Decorating, shop, coins
+**Build:** `catalog.ts` + sync script; shop and inventory sheets; `buy_item`; edit mode with drag/snap/flip/store and valid/invalid ghost; walls/floors; realtime item sync; pathfinding updates when furniture changes.
+**Done when:** buying deducts coins atomically (and fails cleanly when broke); placing/moving/storing items appears on the partner's screen within about a second; overlapping or out-of-bounds placement is blocked; no layout can leave an avatar unable to move.
+
+### Phase 4: Quests, photos, feed, streak
+**Build:** prompts, Today card, capture + compress + upload, feed, signed-URL loading, viewer, reactions, DB triggers, streak display.
+**Done when:** each person can post once per day; coins/streak update correctly (verify the both-posted bonus and the 7-day bonus with unit tests of the streak logic and a manual test using a temporarily shifted date); photos are rotated correctly on iPhone, are under ~500KB typical, and are not accessible without membership.
+
+### Phase 5: Pets
+**Build:** pet species/sprites, `buy_egg`/`hatch_egg`/`feed_pet`, Nursery + Pets tab, wandering pets with host-based sync, mood/emote states.
+**Done when:** hatching is server-random and weighted; both people see the same pets moving in roughly the same places; feeding works and fullness decays as specified; pets never disappear or die.
+
+### Phase 6: Polish
+**Build:** avatar picker; optional sound effects (off by default, unlocked by first tap); offline snapshot + banner; accessibility pass (focus, contrast, reduced motion); empty/error/loading states everywhere; performance pass (target a steady 60 FPS on the older of the two iPhones); README finalised with "how to add furniture / pets / prompts / change colours".
+**Done when:** the full flow works end to end on two real iPhones installed from Add to Home Screen, plus a Windows browser and a Mac browser.
+
+### Phase 7: Push notifications and reminders via FastAPI (recommended after Phase 6)
+**Build:** service-worker push handling; permission prompt only after a user tap (and only when installed to the home screen on iPhone); `push_subscriptions` table + RLS; FastAPI `push` router, `quest-posted` webhook (Supabase Database Webhook), and `daily-reminder` job (scheduled GitHub Actions cron); VAPID keys generated once, with the **private key only in Render env vars** (never in the repo).
+**Done when:** posting a quest sends the partner a notification within a few seconds; the daily reminder arrives only for people who haven't posted; unsubscribing works; and push failures never break posting. Treat iOS push as best-effort and say so in the README.
+
+---
+
+## 16. Testing
+
+- **Unit tests (Vitest):** streak calculation helper (mirror of the DB logic), daily prompt selection by date/timezone (including DST/timezone edge cases), fullness decay, grid placement validation (bounds, overlap, wall vs floor, rug rule), pathfinding grid building, image resize dimension maths.
+- **Manual two-device checklist** in `docs/TESTING.md`: sign-up/pairing; live movement; decorate sync; buy with insufficient coins; post quest (both people, same day); photo orientation from iPhone camera; reactions; hatch + feed; background/foreground recovery; offline open; update banner; install on iPhone and on desktop.
+- Add a simple dev-only debug overlay (FPS, ping estimate, connection state) toggled with a hidden gesture or a `?debug=1` URL parameter.
+
+---
+
+## 17. Backlog (not in v1; design so these slot in later)
+
+- **Mini-games:** Tic-Tac-Toe first (shared state in a `games` table or Broadcast), then Gomoku, Draw & Guess, Wordle-style. Word lists, answer checking, and move validation are good candidates for FastAPI.
+- **Layered avatar customization** (hair, outfit, accessories) and a gacha-style unlock system using coins only.
+- **Shared whiteboard** (`room_notes` table, simple text/drawing).
+- **Emotes** (tap your avatar to show a speech-bubble emoji) and quick reactions to the partner in-room.
+- **Web push notifications** (Phase 7).
+- **Wrap with Capacitor** for a real iOS app and widgets, only if the human later decides to pay for an Apple developer account.
+- **Seasonal events** (e.g. Halloween costume/decor sets).
+- **Her-requested customizations:** themes, custom pixel art she draws on her PC (document the exact sprite size/format and a one-page guide for adding a drawn item to `catalog.ts`).
+
+---
+
+## 18. Assets and licensing (art plan, already researched)
+
+The human downloads the packs by hand (itch.io needs a manual click; Claude Code cannot fetch from itch.io). **Do not substitute other packs without asking the human.** The picks below were chosen for: top-down 3/4 view, 16x16 tile size, coverage of rooms/furniture/characters/pets, and clear licences. The preview images were **not** reviewed when this list was made, so the human should glance at each page's screenshots before downloading and tell Claude Code if the style doesn't feel right.
+
+**Tile size for everything: 16x16.** Set `TILE_SIZE = 16`.
+
+### 18.1 Primary: rooms, furniture, characters
+**Modern Interiors - RPG Tileset [16x16] by LimeZu** (limezu.itch.io/moderninteriors)
+- The **free version** contains roughly 3% of the full asset: 9 floors, 8 wallpapers, generic home interiors, classroom interiors, and 4 animated characters. Its licence allows **private/testing use only**.
+- The **full version** is pay-what-you-want with a small minimum (about $1.50 when checked; the human should verify the current price). Its licence allows use in commercial or non-commercial projects, requires credit linking to LimeZu's itch.io page, and forbids reselling or redistributing the asset.
+- **Plan:** prototype on localhost with the free version. The human buys the full version **before the first public deploy**, because the free licence is private-use-only and the full pack has far more furniture for the shop.
+- Credit in Settings > Credits: "Art by LimeZu (limezu.itch.io)".
+
+### 18.2 Free fallback and filler (CC0, no licence worries)
+- **Kenney "Roguelike Indoor pack"** (on OpenGameArt): about 480 16x16 sprites including kitchen pieces, tables, chairs, sofas, and more. CC0; credit optional.
+- **Kenney "Roguelike/RPG pack"** (1,700+ 16x16 tiles, on OpenGameArt): floors, walls, doors, windows, beds, bookcases, plus UI elements. CC0.
+- Use these if the human doesn't want to pay, or to fill gaps. The style is plainer and more dungeon-flavoured than LimeZu's, so mix carefully and tell the human if it clashes.
+
+### 18.3 Pets (16x16, 4-direction top-down)
+
+**Correction after verification:** an earlier version of this spec assumed a free "Pixel-art <animal> sprite pack" series on itch.io. That was wrong: those packs are paid (roughly $9.59 to $15.99) and at least some are probably side-view, not top-down. Do **not** use them.
+
+- **Primary (verified): inkBubi's free sample "[Free Sample] 16x16 Pixel Forest Animal Pack - Top-down RPG Style"** (opengameart.org/node/185579). **CC0.** 5 animals, each with idle and run animations in 4 directions, delivered as a sprite sheet plus individual frames and a `duration.txt` with suggested frame timings. It matches our tile size and camera angle. Read what the 5 animals actually are and build the species list from them (the human has seen at least a fox and a frog).
+- **Make the 5 animals feel like more than 5 pets:** generate **colour variants** (palette swaps or tints) as extra `pet_species` rows, with the rarer variants hatching less often. CC0 permits modification. Keep this as an asset-script step so it can be redone.
+- **Slimes, eggs, and any other missing creature:** generate simple placeholder sprites in code and tell the human what to look for.
+- **Optional later, if she wants cats and dogs (neither is verified as a good match; confirm size, style, and licence on the page first):**
+  - **[LPC] Cats and Dogs** by bluecarrot16 (opengameart.org/node/69399): top-down walk animations in 4 directions plus sleeping/eating extras. Licence is **CC-BY 3.0 / GPL**, so **credit and a link are required**. It is in the Liberated Pixel Cup style, which is likely a larger scale than 16x16 (verify), so it may not match our art without rescaling.
+  - **Top-Down Pixel Pet Bundle** by Revouger (itch.io, 32x32, about $8): personal and commercial use allowed, credit not required, no redistribution. Different tile size; scale the 16px art by an integer factor to match, or only use it if the human accepts a mixed look.
+  - **PixelatedThunder "2D Pixel Animal Character Sprites"** (itch.io): 16x16 top-down, 4 directions, CC BY 4.0 (credit required). Only 2 characters so far and the free download is a single non-animated sample frame, so check what is actually obtainable before relying on it.
+- Do not use side-view animal sheets (for example Cough-E's Dog/Wolf spritesheet is for a side-scroller).
+
+### 18.4 Everything else
+- **Coins, food, egg icons, UI frames:** draw simple placeholders in code/CSS first. Optionally look for CC0 icon packs (for example from Kenney) later and record them.
+- **Fonts:** Pixelify Sans (or a similar open-licence pixel font) via `@fontsource`; list in credits.
+
+### 18.5 Licence hygiene (important)
+- Keep the **GitHub repo private**. Raw packs must **never** be committed (`art/raw/` stays git-ignored). Processed atlases in `public/assets/` ship only inside the deployed app.
+- `docs/ASSETS.md`: for every pack, record name, author, URL, a summary of the licence, price paid, whether credit is required, and which files are used.
+- Add a **Credits** screen in Settings listing required attributions.
+- Write a small processing script (documented in the README) that turns raw sheets into optimised atlases in `public/assets/`; keep the initial download to a few MB.
+- If any pack's licence turns out to conflict with deployment, stop and tell the human.
+
+---
+
+## 19. Definition of done (whole project)
+
+- Frontend live on Vercel and FastAPI live on Render (kept awake by UptimeRobot); installed on both iPhones as a PWA; works in Windows and Mac browsers.
+- All Phase 0 to 6 acceptance criteria met; security checklist (Section 13) fully ticked.
+- README explains: setup from scratch, env vars, Supabase setup (run SQL, buckets, turn off sign-ups), deploy, how to add furniture/pets/prompts, how to update the app, and known limitations (PWA/iOS notes, free-tier limits).
+- Everything committed and tagged; no secrets in git history.
+
+---
+
+## 20. First message to the human (Claude Code: say this, then begin Phase 0)
+
+1. Confirm you've read the spec and summarise the plan in five lines.
+2. List any blank values from Section 3.1 you still need.
+3. Confirm the GitHub repo is **private**, and that Vercel, Render, and UptimeRobot accounts exist. Ask **what else is already running in the Render workspace** (see the free-hours warning in 9b.6).
+4. Remind the human to: create the Supabase project; save Peeps screenshots to `docs/reference/`; and download the art in Section 18 into `art/raw/` (start with the free LimeZu Modern Interiors pack and the pet packs, and check the preview images first).
+5. Then start Phase 0.

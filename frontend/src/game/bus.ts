@@ -1,0 +1,25 @@
+import type { MovePacket } from './movement';
+import type { PetsPacket } from './petsNet';
+
+// Tiny typed event bus between the data layer and Phaser. Positions fire ~10x/second, so they
+// go through here rather than the React store.
+type Events = {
+  localMove: MovePacket; // game -> data layer (broadcast to partner)
+  remoteMove: MovePacket; // data layer -> game
+  localPets: PetsPacket; // game -> data layer (pet host only, ~2 per second)
+  remotePets: PetsPacket; // data layer -> game
+};
+type Handler<T> = (payload: T) => void;
+
+const handlers: Record<string, Set<Handler<never>>> = {};
+
+export const bus = {
+  on<K extends keyof Events>(event: K, fn: Handler<Events[K]>) {
+    const set = (handlers[event] ??= new Set());
+    set.add(fn as Handler<never>);
+    return () => set.delete(fn as Handler<never>);
+  },
+  emit<K extends keyof Events>(event: K, payload: Events[K]) {
+    handlers[event]?.forEach((fn) => (fn as Handler<Events[K]>)(payload));
+  },
+};
