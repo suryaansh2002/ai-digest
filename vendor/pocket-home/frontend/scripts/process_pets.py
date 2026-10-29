@@ -1,0 +1,89 @@
+"""Builds the pet sprite sheets from inkBubi's CC0 forest-animal sample (art/raw/, git-ignored) and
+generates the colour-variant species by palette swap. Re-run any time:  python3 -I scripts/process_pets.py
+Outputs public/assets/pets/<species>.png and src/game/petsMeta.json.
+
+Sheet layout per species: 8 rows x 4 columns of equal frames.
+Rows: idle_front, idle_left, idle_right, idle_back, run_front, run_left, run_right, run_back."""
+import colorsys, json, re
+from pathlib import Path
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+RAW = ROOT / "art/raw/inkbubi-forest-animals-free"
+OUT = ROOT / "frontend/public/assets/pets"
+META = ROOT / "frontend/src/game/petsMeta.json"
+OUT.mkdir(parents=True, exist_ok=True)
+
+DIRS = ["front", "left", "right", "back"]
+BASES = {"doe": "doe", "fox": "fox", "frog": "frog", "owl": "owl", "squirrel": "squirle"}  # (pack folder is misspelt)
+
+# Colour variants: (hue shift in degrees, saturation multiplier, value multiplier, value offset)
+VARIANTS = {
+    "fox_snow": ("fox", 0, 0.10, 1.15, 0.30),
+    "frog_blue": ("frog", 85, 1.0, 1.05, 0.0),
+    "squirrel_grey": ("squirrel", 0, 0.12, 1.0, 0.05),
+    "doe_golden": ("doe", 8, 1.8, 1.35, 0.12),
+    "owl_midnight": ("owl", 215, 0.9, 0.72, 0.0),
+    "fox_shadow": ("fox", 250, 0.35, 0.55, 0.0),
+}
+
+
+def durations(folder: Path):
+    d = {}
+    for line in (folder / "durations.txt").read_text().splitlines():
+        m = re.match(r"(\w+)\s*:\s*(\d+)ms", line)
+        if m:
+            d[m.group(1)] = int(m.group(2))
+    return d
+
+
+def recolor(img: Image.Image, hue, sat, val, off):
+    out = img.copy().convert("RGBA")
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+            # keep dark outlines dark and uncoloured-ish so the sprite stays readable
+            outline = v < 0.28
+            h = (h + hue / 360) % 1.0
+            s = min(1.0, s * sat)
+            v = min(1.0, max(0.0, v * val + (0 if outline else off)))
+            nr, ng, nb = colorsys.hsv_to_rgb(h, s, v)
+            px[x, y] = (round(nr * 255), round(ng * 255), round(nb * 255), a)
+    return out
+
+
+meta = {}
+sheets = {}
+for key, folder in BASES.items():
+    f = RAW / folder
+    dur = durations(f)
+    first = Image.open(f / "idle_front_frame_0.png")
+    fw, fh = first.size
+    sheet = Image.new("RGBA", (fw * 4, fh * 8), (0, 0, 0, 0))
+    counts = {}
+    for row, (anim, d) in enumerate([(a, d) for a in ("idle", "run") for d in DIRS]):
+        n = 0
+        for i in range(4):
+            p = f / f"{anim}_{d}_frame_{i}.png"
+            if p.exists():
+                im = Image.open(p).convert("RGBA")
+                assert im.size == (fw, fh), (key, p.name, im.size)
+                sheet.alpha_composite(im, (i * fw, row * fh))
+                n += 1
+        counts[f"{anim}_{d}"] = n
+    sheets[key] = sheet
+    meta[key] = {"frameW": fw, "frameH": fh, "counts": counts,
+                 "idleMs": dur.get("idle_front", 300), "runMs": dur.get("run_front", 150)}
+
+for key, (base, hue, sat, val, off) in VARIANTS.items():
+    sheets[key] = recolor(sheets[base], hue, sat, val, off)
+    meta[key] = dict(meta[base])
+
+for key, sheet in sheets.items():
+    sheet.save(OUT / f"{key}.png")
+META.write_text(json.dumps(meta, indent=1) + "\n")
+print("wrote", len(sheets), "sheets to", OUT)

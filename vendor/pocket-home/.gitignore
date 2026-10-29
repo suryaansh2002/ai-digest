@@ -1,0 +1,16 @@
+node_modules
+dist
+.env.local
+.env*.local
+backend/.env
+backend/.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+art/raw/
+.DS_Store
+docs/reference/
+.env.admin
+e2e/*.png
+test-results/
+playwright-report/

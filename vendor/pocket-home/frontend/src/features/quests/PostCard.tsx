@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { EMOJIS, promptText, toggleReaction, useQuests, type QuestPost } from '../../data/quests';
+import { useSession } from '../../data/session';
+import { useOnline } from '../../lib/online';
+import { playSound } from '../../lib/sound';
+import { PhotoViewer } from './PhotoViewer';
+
+export function PostCard({ post, thumbUrl }: { post: QuestPost; thumbUrl?: string }) {
+  const { profile, members } = useSession();
+  const reactions = useQuests((s) => s.reactions).filter((r) => r.post_id === post.id);
+  const [open, setOpen] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const online = useOnline((s) => s.online);
+  const author = members.find((m) => m.id === post.user_id);
+  const mine = reactions.find((r) => r.user_id === profile?.id)?.emoji;
+  const time = new Date(post.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  return (
+    <article className="pixel-panel overflow-hidden text-sm" aria-label={`${author?.display_name ?? 'Someone'}'s post`}>
+      <button className="block aspect-[4/3] w-full bg-ink/10" onClick={() => setOpen(true)} aria-label="Open photo">
+        {thumbUrl && !broken ? (
+          <img src={thumbUrl} alt={post.caption ?? 'Quest photo'} className="h-full w-full object-cover" onError={() => setBroken(true)} />
+        ) : (
+          <span className="font-pixel text-sm">{broken || !online ? 'Photo unavailable right now' : 'Loading...'}</span>
+        )}
+      </button>
+      <div className="space-y-1 p-3">
+        <p className="flex items-center justify-between">
+          <strong className="flex items-center gap-1 font-pixel">
+            <span className="inline-block h-3 w-3" style={{ background: author?.accent_color ?? 'var(--ink)' }} aria-hidden />
+            {author?.display_name ?? 'Someone'}
+          </strong>
+          <span className="text-xs opacity-70">{time}</span>
+        </p>
+        <p className="text-xs opacity-80">{promptText(post.prompt_key)}</p>
+        {post.caption && <p>{post.caption}</p>}
+        <div className="flex gap-1 pt-1" role="group" aria-label="Reactions">
+          {EMOJIS.map((e) => {
+            const n = reactions.filter((r) => r.emoji === e).length;
+            return (
+              <button
+                key={e}
+                aria-pressed={mine === e}
+                aria-label={`React ${e}`}
+                disabled={!online}
+                onClick={() => {
+                  if (!profile) return;
+                  playSound('pop');
+                  void toggleReaction(post.id, profile.id, e);
+                }}
+                className={`flex items-center gap-1 border-2 px-2 ${mine === e ? 'border-berry bg-blush/40' : 'border-ink/30 bg-white'}`}
+              >
+                <span aria-hidden>{e}</span>
+                {n > 0 && <span className="text-xs">{n}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {open && <PhotoViewer path={post.photo_path} caption={post.caption} onClose={() => setOpen(false)} />}
+    </article>
+  );
+}

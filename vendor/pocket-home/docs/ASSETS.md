@@ -1,0 +1,50 @@
+# Assets and licences
+
+Record every pack here before using it. Raw packs live in `art/raw/` (git-ignored). Nothing is wired into the app yet.
+
+## Downloaded (CC0)
+| Pack | Author | URL | Licence | Credit | Used so far |
+|---|---|---|---|---|---|
+| Roguelike Indoor pack (~480 16x16 sprites) | Kenney | https://opengameart.org/content/roguelike-indoor-pack | CC0 | optional | none |
+| Roguelike/RPG pack (1,700+ 16x16 tiles) | Kenney | https://opengameart.org/content/roguelikerpg-pack | CC0 | optional | none |
+| [Free Sample] 16x16 Pixel Forest Animal Pack, top-down | inkBubi | https://opengameart.org/node/185579 | CC0 (license.txt in pack) | optional | none |
+
+The free forest animal sample contains only 4 animals: fox, frog, owl, squirrel (idle and run, 4 directions, per-frame PNGs plus a sheet). Fox and frog match our species list.
+
+## itch.io (not downloaded; needs a manual click)
+### LimeZu Modern Interiors [16x16] - https://limezu.itch.io/moderninteriors
+**Downloaded:** free v2.2 in `art/raw/limezu-modern-interiors-free/` (about 1% of the full pack: Interiors_free and Room_Builder_free sheets in 16/32/48px, characters Adam, Alex, Amelia, Bob with idle/run/sit/phone sheets). Its LICENSE.txt: **non-commercial use only; editing allowed for non-commercial use; no commercial use, no reselling.** Fine for this private project; do not make it public/commercial with this version.
+- Free version: roughly 3% of the pack (9 floors, 8 wallpapers, generic interiors, 4 characters); the page's licence text for it is private/testing use only (per the spec; the page text I fetched only spells out the complete-version licence).
+- Complete version (pay at least $1.50, verify): use in commercial or non-commercial projects, edit allowed, **no reselling or redistribution**, **credit required** linking to the itch page.
+- Style: warm, detailed 16x16 interiors, rich furniture, a modular character generator (100+ outfits, 200 hairstyles). Best match for the Peeps-like mood.
+- Action: see checklist below.
+
+### Pet packs
+Per the updated spec (18.3), pets come only from inkBubi's CC0 sample (above). The itch.io animal packs (seethingswarm series, paid, probably side-view) are **not used**. Purrfectly Free Pixel Cats has no licence text on its page, so it is also not used.
+
+## Pet species plan (from the inkBubi sample)
+The sample contains **5 animals**: **doe** (deer), **fox**, **frog**, **owl**, **squirrel** (the folder is spelled `squirle`). Each has idle and run, 4 directions, 4 frames, with per-animal frame sizes (sheets from 192x63 to 328x132) and a `durations.txt` (idle 300ms/frame, run 150ms/frame).
+
+Colour variants are extra `pet_species` rows made by a palette-swap script (CC0 allows modification; to be written in Phase 5 so it can be re-run). Proposed weights, 100 total:
+
+| Rarity | Species rows (weight) | Total |
+|---|---|---|
+| common | fox 20, squirrel 20, frog 15, doe 15 | 70 |
+| uncommon | owl 10, fox_snow 5, frog_blue 5, squirrel_grey 5 | 25 |
+| rare | doe_golden 2, owl_midnight 2, fox_shadow 1 | 5 |
+
+Rows whose sprite does not exist yet must not be hatchable. There is no cat, dog, bunny, panda, slime or axolotl; slimes and eggs get code-drawn placeholders. The earlier spec species list (kitten, puppy, bunny...) is replaced by this one.
+
+## Manual checklist
+1. LimeZu free: open https://limezu.itch.io/moderninteriors, click Download Now on the free version, save the zip's contents to `art/raw/limezu-modern-interiors-free/`. Buy the full version before the first public deploy.
+
+## Fonts
+Pixelify Sans (OFL) and Inter (OFL), self-hosted via @fontsource.
+
+## Files in use (frontend/public/assets/limezu)
+- `room_builder.png` (LimeZu Room_Builder_free_16x16): wall and floor tiles.
+- `characters/{Adam,Alex,Amelia,Bob}_{idle_anim,run}.png` (LimeZu free characters).
+Copied by `frontend/scripts/process_art.py`. Licence: non-commercial only.
+
+## Pets in use (frontend/public/assets/pets)
+inkBubi sample (CC0): doe, fox, frog, owl, squirrel, rebuilt as 8-row sheets by `frontend/scripts/process_pets.py`. Colour variants (fox_snow, frog_blue, squirrel_grey, doe_golden, owl_midnight, fox_shadow) are palette swaps of those (CC0 permits modification). Eggs are an emoji placeholder; no slime yet.

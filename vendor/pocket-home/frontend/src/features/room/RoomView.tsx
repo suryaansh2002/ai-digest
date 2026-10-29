@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLive } from '../../data/live';
+import { useSession } from '../../data/session';
+import type { RoomGame } from '../../game/createGame';
+import { DebugOverlay } from './DebugOverlay';
+import { EditOverlay } from '../decorate/EditOverlay';
+import { stopEditing } from '../decorate/editStore';
+
+/** Hosts the Phaser canvas. Phaser is loaded on demand so the app shell opens fast. */
+export function RoomView() {
+  const host = useRef<HTMLDivElement>(null);
+  const game = useRef<RoomGame | null>(null);
+  const { profile, room } = useSession();
+  const connection = useLive((s) => s.connection);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!host.current || !profile || !room) return;
+    let cancelled = false;
+    void (async () => {
+      await document.fonts.load('8px "Pixelify Sans"').catch(() => undefined);
+      const { createRoomGame } = await import('../../game/createGame');
+      if (cancelled || !host.current) return;
+      game.current = createRoomGame(host.current, {
+        me: { user_id: profile.id, display_name: profile.display_name, character_key: profile.character_key, accent_color: profile.accent_color },
+        onReady: () => !cancelled && setReady(true),
+        wallKey: room.wall_key,
+        floorKey: room.floor_key,
+      });
+    })();
+    return () => {
+      cancelled = true;
+      setReady(false);
+      stopEditing();
+      game.current?.destroy();
+      game.current = null;
+    };
+    // Boot once per room; later changes are pushed in by the effects below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.id, profile?.id]);
+
+  useEffect(() => {
+    game.current?.scene.setThemes(room?.wall_key ?? '', room?.floor_key ?? '');
+  }, [room?.wall_key, room?.floor_key]);
+
+  useEffect(() => {
+    if (!profile) return;
+    game.current?.scene.setMe({ user_id: profile.id, display_name: profile.display_name, character_key: profile.character_key, accent_color: profile.accent_color });
+  }, [profile]);
+
+  return (
+    <div className="relative h-full w-full bg-dusk">
+      <div ref={host} className="h-full w-full" style={{ touchAction: 'none' }} />
+      {!ready && (
+        <div className="skeleton absolute inset-0 flex items-center justify-center" role="status" aria-label="Loading your room">
+          <span className="pixel-panel px-4 py-2 font-pixel">Loading your room...</span>
+        </div>
+      )}
+      {ready && <EditOverlay />}
+      <DebugOverlay getFps={() => game.current?.fps() ?? 0} />
+      {connection === 'reconnecting' && (
+        <p className="pixel-btn pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 text-sm leading-[44px]" role="status">
+          Reconnecting...
+        </p>
+      )}
+    </div>
+  );
+}

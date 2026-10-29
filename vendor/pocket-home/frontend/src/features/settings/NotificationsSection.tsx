@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react';
+import { disablePush, enablePush, getPushState, type PushState } from '../../lib/push';
+import { OFFLINE_HINT, useOnline } from '../../lib/online';
+
+const COPY: Record<Exclude<PushState, 'off' | 'on'>, string> = {
+  unavailable: 'Notifications are not set up on this server yet.',
+  unsupported: "This browser can't show notifications.",
+  'needs-install': 'On iPhone, notifications only work in the installed app. Add Pocket Home to your home screen (see below), open it from there, then come back here.',
+  denied: 'Notifications are blocked for this app. Allow them in your device settings, then reopen this page.',
+};
+
+export function NotificationsSection() {
+  const online = useOnline((s) => s.online);
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void getPushState().then((s) => live && setState(s));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function toggle() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (state === 'on') await disablePush();
+      else await enablePush();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Something went wrong.');
+    }
+    setState(await getPushState());
+    setBusy(false);
+  }
+
+  const canToggle = state === 'on' || state === 'off';
+  return (
+    <section className="pixel-panel space-y-2 p-4 text-sm" aria-label="Notifications">
+      <h2 className="font-pixel text-lg">Notifications</h2>
+      {state && !canToggle && <p>{COPY[state]}</p>}
+      {canToggle && (
+        <>
+          <p>Get a nudge when your partner posts their photo, and a reminder if you haven't posted yet today.</p>
+          <button className="pixel-btn w-full" onClick={() => void toggle()} disabled={busy || !online} title={!online ? OFFLINE_HINT : undefined}>
+            {state === 'on' ? 'Turn notifications off' : 'Turn notifications on'}
+          </button>
+          <p className="text-xs">Status: {state === 'on' ? 'on for this device' : 'off'}. iPhone delivery is best-effort.</p>
+        </>
+      )}
+      {msg && <p role="alert" className="text-berry-strong">{msg}</p>}
+    </section>
+  );
+}
