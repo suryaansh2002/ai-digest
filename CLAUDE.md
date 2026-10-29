@@ -511,6 +511,25 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   (`scripts/run_service.py`, Telegram long polling). It refuses to long-poll while a webhook is
   registered, so it can't silently steal the production bot.
 
+## Pocket Home server (push notifications) — lives in its own repo, vendored here (added 2026-10-30)
+- **Source of truth: github.com/suryaansh2002/pocket-home** (private), vendored with `git subtree` at
+  `vendor/pocket-home` (the whole repo comes along; only `backend/` is installed, the rest is excluded in
+  `.dockerignore`). **Don't edit it here.** Change it there, then:
+  `git subtree pull --prefix=vendor/pocket-home https://github.com/suryaansh2002/pocket-home.git main --squash`.
+- **What it is:** the server extras of a private two-person pixel-room PWA (Supabase + Vercel): Web Push
+  subscribe/unsubscribe, a "your partner posted" hook and a daily reminder. Stateless: no Mongo, no startup hook,
+  no scheduler here (pg_cron and a Supabase trigger call it). Memory/CPU: negligible.
+- **Wiring:** `app/main.py` mounts `pocket_home.main:app` at `/pocket` (optional import, like the trading lab).
+  `GET /pocket/health`; `POST|DELETE /pocket/v1/push/subscribe` (Supabase user token);
+  `POST /pocket/v1/hooks/quest-posted` and `/pocket/v1/jobs/daily-reminder` (`x-webhook-secret`). Dockerfile:
+  `pip install --no-deps ./vendor/pocket-home/backend`; its one extra dependency, `pywebpush`, is in `requirements.txt`.
+  Tests: `tests/test_pocket_home_mount.py`.
+- **Env vars (render.yaml):** all `POCKET_`-prefixed (so they can't clash with the rest): `POCKET_SUPABASE_URL`,
+  `POCKET_SUPABASE_ANON_KEY`, `POCKET_SUPABASE_SERVICE_ROLE_KEY` (secret), `POCKET_WEBHOOK_SECRET`,
+  `POCKET_VAPID_PUBLIC_KEY`, `POCKET_VAPID_PRIVATE_KEY`, `POCKET_VAPID_SUBJECT`, `POCKET_CORS_ORIGINS`.
+  Unset = it answers 401/503, it never breaks the other services. The Supabase trigger/cron SQL lives in
+  pocket-home (`backend/supabase/push_hooks.sql`) and points at `https://ai-digest.suryaanshrathinam.com/pocket`.
+
 ## WhatsApp scheduler (`wa_scheduler/`) — added 2026-10-20
 One-off (never recurring) messages from the owner's own number. The owner says "message X at
 T", Claude calls `POST /wa/messages` with `x-api-key: $WA_API_KEY`

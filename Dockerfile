@@ -22,6 +22,10 @@ RUN pip install --no-cache-dir --no-deps ./vendor/autoapply-bot
 # downloaded at the commit pinned in vendor/trading-lab/config.yaml.
 RUN pip install --no-cache-dir ./vendor/trading-lab \
  && python vendor/trading-lab/scripts/fetch_quantharness.py
+# Pocket Home server (push notifications; mounted at /pocket) — vendored from
+# github.com/suryaansh2002/pocket-home with git subtree (only backend/ is installed). Its one
+# extra dependency (pywebpush) is in requirements.txt, so no deps here.
+RUN pip install --no-cache-dir --no-deps ./vendor/pocket-home/backend
 ENV TRADING_HOME=/app/vendor/trading-lab \
     MPLCONFIGDIR=/tmp/matplotlib
 ENV PYTHONUNBUFFERED=1

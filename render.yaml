@@ -82,5 +82,23 @@ services:
         sync: false
       - key: ALPHAVANTAGE_API_KEY       # trading-lab earnings calendar (free key)
         sync: false
+      # --- Pocket Home (/pocket): push notifications for the two-person room app. Fails closed
+      # until these are set. All prefixed POCKET_ so they can't collide with anything above. ---
+      - key: POCKET_SUPABASE_URL
+        value: https://fyllnoyuqsfxquhvakfj.supabase.co
+      - key: POCKET_SUPABASE_ANON_KEY       # the publishable key (safe in the client too)
+        sync: false
+      - key: POCKET_SUPABASE_SERVICE_ROLE_KEY   # the Supabase SECRET key; server only
+        sync: false
+      - key: POCKET_WEBHOOK_SECRET          # same value as in the Supabase trigger/cron SQL
+        sync: false
+      - key: POCKET_VAPID_PUBLIC_KEY
+        sync: false
+      - key: POCKET_VAPID_PRIVATE_KEY
+        sync: false
+      - key: POCKET_VAPID_SUBJECT
+        value: mailto:suryaansh2002@gmail.com
+      - key: POCKET_CORS_ORIGINS            # the Vercel address of the app, comma-separated if several
+        sync: false
     # Non-secret tuning (models, cron, thresholds) is in config/config.yaml, committed to the repo.
     # The trading lab's tuning is in vendor/trading-lab/config.yaml.

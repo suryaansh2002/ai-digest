@@ -46,6 +46,14 @@ try:
 except Exception:  # not installed locally, or broken: the digest must still start
     trading_service = None
 
+# --- co-hosted Pocket Home server (mounted at /pocket): web push for the two-person room app.
+# Stateless, no startup hook, and optional on purpose like the trading lab: if the package isn't
+# installed the digest still boots. It fails closed until its POCKET_* env vars are set. ---
+try:
+    from pocket_home.main import app as pocket_home_app
+except Exception:  # not installed locally, or broken: the digest must still start
+    pocket_home_app = None
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -260,6 +268,12 @@ app.mount("/autoapply", autoapply_app)
 # (503 when trading is unhealthy during market hours — point an uptime monitor at it).
 if trading_service is not None:
     app.mount("/trading", trading_service.app)
+
+# Pocket Home: GET /pocket/health, POST|DELETE /pocket/v1/push/subscribe (Supabase user token),
+# POST /pocket/v1/hooks/quest-posted and /pocket/v1/jobs/daily-reminder (x-webhook-secret).
+# CORS for its browser calls is configured inside the sub-app (POCKET_CORS_ORIGINS).
+if pocket_home_app is not None:
+    app.mount("/pocket", pocket_home_app)
 
 def _require_api_key(x_api_key: str | None) -> None:
     if settings.api_key and x_api_key != settings.api_key:

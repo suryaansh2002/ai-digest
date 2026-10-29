@@ -25,3 +25,8 @@ pypdf>=4.0             # seed_autoapply_profile.py: extract the owner's real res
 # Python wrapper over whatsmeow (Go, over FFI). Imported ONLY by the sender child process
 # (python -m wa_scheduler.send), never by the server. Needs libmagic1 in the image.
 neonize==0.5.2
+
+# --- pocket-home (co-hosted at /pocket: web push for the two-person room app) ---
+# The package itself is vendored (vendor/pocket-home/backend) and installed with --no-deps in the
+# Dockerfile; this is its one extra dependency (cryptography, requests, httpx, fastapi already above).
+pywebpush>=2.0

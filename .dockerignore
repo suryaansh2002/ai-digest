@@ -22,3 +22,9 @@ vendor/trading-lab/notebooks/
 vendor/trading-lab/deploy/
 vendor/trading-lab/docs/
 vendor/trading-lab/vendor/
+
+# Pocket Home: only backend/pocket_home ships. The app, docs and SQL tests stay out of the image.
+vendor/pocket-home/frontend/
+vendor/pocket-home/docs/
+vendor/pocket-home/backend/tests/
+vendor/pocket-home/backend/supabase/
