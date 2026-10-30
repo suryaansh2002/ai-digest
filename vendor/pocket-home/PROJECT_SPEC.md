@@ -729,10 +729,10 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 - **Shop sheet** (tabs: Furniture, Decor, Walls, Floors, Food, Eggs). Cards show sprite, name, price in coins, and a Buy button (disabled with reason if not enough coins). Buying calls `buy_item` / `buy_egg`.
 - **Inventory sheet:** unplaced items (grouped by item key with counts). Tap to place.
 - Wall and floor selectors apply immediately for both players.
-- Starter state: 100 coins and a few free starter pieces already placed (bed/sofa/table/plant-style items, depending on the pack).
+- Starter state: 200 coins and a few free starter pieces already placed (bed/sofa/table/plant-style items, depending on the pack).
 
 ### 10.4 Daily photo quests and feed
-- **Daily prompt:** chosen deterministically from a prompt list by the date (room timezone), so both people always get the same prompt with no server work. Store the prompt key in `quest_posts.prompt_key`. Starter list of 30 (put in `src/features/quests/prompts.ts`, easy to edit):
+- **No daily prompt (changed after the first build):** people post any photo from their day. `quest_posts.prompt_key` stays in the schema (defaults to `free`); the 30-prompt list was removed.
   1. Your breakfast (or first snack)  2. Your view right now  3. Something that made you smile today  4. Your commute or walk  5. Something blue  6. Your desk or workspace  7. What you're drinking  8. Your shoes today  9. The sky  10. Something you're reading or watching  11. A cozy corner  12. Something green  13. Your hands doing something  14. A snack you're craving  15. The messiest spot near you  16. Something you're grateful for  17. Your lunch  18. A shadow or reflection  19. Something old  20. Something that reminds you of us  21. Your outfit  22. A tiny thing you noticed  23. What's in your bag  24. Something yellow  25. Where you're sitting  26. Something you made  27. A sign or poster  28. Your evening  29. Something round  30. Your favourite object nearby
 - **Capture:** `<input type="file" accept="image/*" capture="environment">`. On iOS this offers camera or library. Optional caption (max 200 chars).
 - **Image pipeline (client-side, before upload):**
@@ -742,13 +742,13 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
   4. Upload both to `quest-photos` at `{room_id}/{user_id}/{quest_date}-{uuid}.jpg` (and `-thumb.jpg`).
   5. Insert the `quest_posts` row. The DB trigger awards coins/streak. Show a small coin-gain animation and refresh the HUD from the realtime `rooms` update.
 - **Display:** photos load through **signed URLs** (about 1 hour expiry), requested in batches and cached in memory. Show blur/skeleton placeholders.
-- **Feed tab:** reverse-chronological list of posts from both people, grouped by day. Each post: photo (thumb in list, full-screen viewer on tap), prompt, caption, who/when, reaction bar (❤️ 😂 😮 🥹 🔥; one reaction per person per post, tap again to remove).
+- **Feed tab:** reverse-chronological list of posts from both people, grouped by day. Each post: photo (thumb in list, full-screen viewer on tap), prompt, caption, who/when, reaction bar (❤️ 😂 😮 🥹 🔥; one reaction per person per post, tap again to remove; you cannot react to your own post).
 - **Today card** at the top of the Quests tab: today's prompt, your status, partner's status ("waiting for you" / "posted"), current streak.
 - Config flag `REVEAL_AFTER_POSTING` (default `false`): when `true`, you can only see your partner's photo for today after posting your own.
-- Only one post per person per day (DB-enforced). Show a clear message if already posted.
+- Up to 5 posts per person per day (DB-enforced, changed after the first build). Only a person's first post of the day earns coins and counts toward the streak; the partner is notified for the first one only.
 
 ### 10.3b Coins (summary of economy)
-- Start: 100 coins. Quest post: +10 each. Both post same day: +20 bonus. Every 7th streak day: +50.
+- Start: 200 coins. Quest post: +10 each. Both post same day: +20 bonus. Every 7th streak day: +50.
 - Sample prices: food 5, basic egg 50, small furniture 20 to 60, large furniture 80 to 200. Tune after seeing the art.
 - There is no real money anywhere in this app.
 

@@ -38,27 +38,26 @@ test('daily quest: post, rewards, feed, reactions, privacy', async ({ browser })
   const { a, b } = await pair(browser, stamp);
   await a.getByRole('button', { name: 'Quests' }).click();
   await b.getByRole('button', { name: 'Quests' }).click();
-  await expect(a.getByRole('region', { name: "Today's quest" })).toContainText('waiting for you');
-  await expect(a.getByRole('region', { name: "Today's quest" })).toContainText('Bo: not yet'); // partner's name, even though they joined after us
-  // Same prompt for both people.
-  const promptA = await a.locator('p.font-pixel.text-2xl').innerText();
-  expect(await b.locator('p.font-pixel.text-2xl').innerText()).toBe(promptA);
+  await expect(a.getByRole('region', { name: "Today's photo" })).toContainText('waiting for you');
+  await expect(a.getByRole('region', { name: "Today's photo" })).toContainText('Bo: not yet'); // partner's name, even though they joined after us
+  // No daily prompt: any photo from your day.
+  await expect(a.getByText('Share a photo from your day')).toBeVisible();
 
   await a.screenshot({ path: 'e2e/quests-a.png' });
 
   // --- A posts: +10 coins for both HUDs, partner is told
   await postPhoto(a, 'hello from A');
   await expect(a.getByText("You've posted today")).toBeVisible({ timeout: 20_000 });
-  await expect.poll(async () => (await roomOf(a))!.coins).toBe(110);
+  await expect.poll(async () => (await roomOf(a))!.coins).toBe(210);
   await expect(b.getByText('Ada posted'), 'partner toast').toBeVisible({ timeout: 10_000 });
-  await expect.poll(async () => (await roomOf(b))!.coins, { timeout: 10_000 }).toBe(110);
+  await expect.poll(async () => (await roomOf(b))!.coins, { timeout: 10_000 }).toBe(210);
   expect((await roomOf(a))!.streak_count).toBe(0);
 
   // --- B posts: both-posted bonus (+10 +20) and the streak starts
   await postPhoto(b, 'hello from B');
   await expect(b.getByText("You've posted today")).toBeVisible({ timeout: 20_000 });
-  await expect.poll(async () => (await roomOf(b))!.coins).toBe(140);
-  await expect.poll(async () => (await roomOf(a))!.coins, { timeout: 10_000 }).toBe(140);
+  await expect.poll(async () => (await roomOf(b))!.coins).toBe(240);
+  await expect.poll(async () => (await roomOf(a))!.coins, { timeout: 10_000 }).toBe(240);
   await expect.poll(async () => (await roomOf(a))!.streak_count, { timeout: 10_000 }).toBe(1);
   await expect(a.getByText('🔥 1-day streak')).toBeVisible();
 
@@ -80,13 +79,17 @@ test('daily quest: post, rewards, feed, reactions, privacy', async ({ browser })
   // --- reactions: B reacts to A's post, A sees it; tapping again removes it; one per person
   await b.getByRole('button', { name: 'Feed' }).click();
   const aPostOnB = b.getByRole('article', { name: "Ada's post" });
+  const aPostOnA = a.getByRole('article', { name: "Ada's post" });
   await aPostOnB.getByRole('button', { name: 'React ❤️' }).click();
-  await expect(a.getByRole('article', { name: "Ada's post" }).getByRole('button', { name: 'React ❤️' })).toContainText('1', { timeout: 10_000 });
+  await expect(aPostOnA.getByLabel('1 ❤️')).toBeVisible({ timeout: 10_000 });
   await aPostOnB.getByRole('button', { name: 'React 🔥' }).click(); // switching replaces, not adds
-  await expect(a.getByRole('article', { name: "Ada's post" }).getByRole('button', { name: 'React 🔥' })).toContainText('1', { timeout: 10_000 });
-  await expect(a.getByRole('article', { name: "Ada's post" }).getByRole('button', { name: 'React ❤️' })).not.toContainText('1');
+  await expect(aPostOnA.getByLabel('1 🔥')).toBeVisible({ timeout: 10_000 });
+  await expect(aPostOnA.getByLabel('1 ❤️')).toHaveCount(0);
+  // The author sees the counts but has no buttons: you can't react to your own post.
+  await expect(aPostOnA.getByRole('button', { name: /^React / })).toHaveCount(0);
+  await expect(b.getByRole('article', { name: "Bo's post" }).getByRole('button', { name: /^React / })).toHaveCount(0);
   await aPostOnB.getByRole('button', { name: 'React 🔥' }).click(); // tap again removes
-  await expect(a.getByRole('article', { name: "Ada's post" }).getByRole('button', { name: 'React 🔥' })).not.toContainText('1', { timeout: 10_000 });
+  await expect(aPostOnA.getByLabel('1 🔥')).toHaveCount(0, { timeout: 10_000 });
 
   await b.screenshot({ path: 'e2e/feed-b.png' });
 
@@ -106,4 +109,14 @@ test('daily quest: post, rewards, feed, reactions, privacy', async ({ browser })
     return { rows: rows.data?.length ?? -1, signedUrl: signed.data?.signedUrl ?? null, downloaded: Boolean(dl.data) };
   }, path);
   expect(result).toEqual({ rows: 0, signedUrl: null, downloaded: false });
+
+  // --- a second photo the same day is allowed, earns nothing, and only the first one notifies
+  await a.getByRole('button', { name: 'Quests' }).click();
+  await expect(a.getByRole('button', { name: 'Add another photo' })).toBeVisible();
+  await postPhoto(a, 'second one');
+  await expect(a.getByText("You've posted today (2 of 5)")).toBeVisible({ timeout: 20_000 });
+  expect((await roomOf(a))!.coins).toBe(240); // unchanged
+  await expect(b.getByText('posted today\'s photo')).toHaveCount(0); // no second toast for the partner
+  await a.getByRole('button', { name: 'Feed' }).click();
+  await expect(a.getByRole('article', { name: "Ada's post" })).toHaveCount(2);
 });

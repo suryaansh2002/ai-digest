@@ -14,7 +14,7 @@ set role authenticated;
 select pg_temp.as_user('a');
 create temp table room_a as select * from public.create_room('Nook', 'Asia/Singapore');
 grant all on room_a to authenticated;
-do $$ begin assert (select count(*) from items) = 4, 'starter items missing'; end $$;
+do $$ begin assert (select count(*) from items) = 4, 'starter items missing'; assert (select coins from rooms) = 200, 'new rooms start with 200 coins'; end $$;
 
 -- B joins with the code
 select pg_temp.as_user('b');
@@ -51,8 +51,8 @@ do $$ begin
   begin update rooms set invite_code = 'HACKED'; raise exception 'code edit allowed';
   exception when insufficient_privilege then null; end;
   perform public.buy_item((select id from room_a), 'food_berries');
-  assert (select coins from rooms) = 95, 'coins not deducted';
-  begin perform public.buy_egg((select id from room_a)); perform public.buy_egg((select id from room_a)); perform public.buy_egg((select id from room_a));
+  assert (select coins from rooms) = 195, 'coins not deducted';
+  begin perform public.buy_egg((select id from room_a)); perform public.buy_egg((select id from room_a)); perform public.buy_egg((select id from room_a)); perform public.buy_egg((select id from room_a));
     raise exception 'bought with no coins';
   exception when others then if sqlerrm <> 'not enough coins' then raise; end if; end;
   assert (select count(*) from profiles) = 2, 'A should see self and B';
@@ -61,10 +61,10 @@ end $$;
 -- Quest rewards
 do $$ declare rid uuid := (select id from room_a); tz date := (now() at time zone 'Asia/Singapore')::date; begin
   insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, auth.uid(), tz, 'p1', 'x');
-  assert (select coins from rooms) = 105, 'first post should give +10 (95+10)';
-  begin insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, auth.uid(), tz, 'p1', 'x');
-    raise exception 'double post';
-  exception when unique_violation then null; end;
+  assert (select coins from rooms) = 205, 'first post should give +10 (195+10)';
+  -- a second photo the same day is allowed but earns nothing
+  insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, auth.uid(), tz, 'p1', 'x');
+  assert (select coins from rooms) = 205, 'extra photo must not earn coins';
   begin insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, auth.uid(), tz-1, 'p1', 'x');
     raise exception 'back-dated post';
   exception when others then if sqlerrm not like 'quest_date must be today%' then raise; end if; end;

@@ -15,7 +15,7 @@
 
 You need Node 22+, Python 3.11+, and (for the database tests and e2e) Docker and Chrome.
 
-1. **Supabase.** Create a free project. In the SQL Editor run, in order, everything in `backend/supabase/migrations/` (`0001_init.sql` to `0005_push.sql`) and then `backend/supabase/seed_catalog.sql`.
+1. **Supabase.** Create a free project. In the SQL Editor run, in order, everything in `backend/supabase/migrations/` (`0001_init.sql` to `0009_dog.sql`) and then `backend/supabase/seed_catalog.sql`.
    - Authentication: for two known users, turn off "Confirm email" (the default email sending is heavily rate-limited).
    - When you are both signed in, turn off public sign-ups (Authentication, Sign In / Providers).
 2. **Environment files** (all git-ignored):
@@ -47,7 +47,6 @@ The core app needs only Supabase. The FastAPI server is for extras (push notific
 
 - **Add furniture:** add an entry to `frontend/src/game/catalog.ts` (key, name, price, placement, footprint, and a sprite rectangle in `public/assets/limezu/interiors.png`). Then `npm run catalog:sync` and run the generated `backend/supabase/seed_catalog.sql` in Supabase. `npm test` checks the catalog and the guide.
 - **Add a pet:** add per-frame art (or a colour variant in `frontend/scripts/process_pets.py`), run `python3 -I scripts/process_pets.py`, add the species to `SPECIES` in `src/game/pets.ts` and to the `pet_species` seed, and make its row `hatchable`. `npm test` checks the two lists agree.
-- **Add daily prompts:** edit `frontend/src/features/quests/prompts.ts`. Which prompt lands on which day depends on the list order.
 - **Change colours:** the palette is a set of CSS variables at the top of `frontend/src/styles/index.css`. A test checks text contrast stays readable.
 - **Change the guide:** edit `docs/GUIDE.md`. It is shown in the app and on GitHub. The price tables between the `CATALOG` markers are generated.
 - **Sound and motion:** on by default; each person can change them in Settings. The sounds are tiny synthesized beeps in `frontend/src/lib/sound.ts`.

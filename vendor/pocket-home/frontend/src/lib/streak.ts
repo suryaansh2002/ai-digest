@@ -5,6 +5,8 @@ import { addDays } from './date';
 export const POST_COINS = 10;
 export const BOTH_POSTED_BONUS = 20;
 export const WEEK_BONUS = 50;
+/** Photos one person can post per day (database enforces it). Only the first earns coins. */
+export const DAILY_POST_LIMIT = 5;
 
 /** Streak after both people have posted on `date`. */
 export function nextStreak(lastStreakDate: string | null, streakCount: number, date: string): number {

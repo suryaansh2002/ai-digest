@@ -150,3 +150,24 @@ def test_generated_vapid_private_key_loads():
     key = get_settings().vapid_private_key
     if key:  # present locally, absent in CI
         assert Vapid.from_string(key).public_key is not None
+
+
+def test_only_the_first_photo_of_the_day_notifies(monkeypatch):
+    sent = []
+    monkeypatch.setattr(notify, "push_to_users", lambda s, a, ids, payload: sent.append(ids) or len(ids))
+
+    class Posts(FakeAdmin):
+        def __init__(self, n):
+            super().__init__()
+            self.n = n
+
+        def get(self, table, **p):
+            if table == "quest_posts":
+                return [{"id": str(i)} for i in range(self.n)]
+            if table == "room_members":
+                return [{"user_id": "a"}, {"user_id": "b"}]
+            return []
+
+    assert notify.notify_quest_posted(Settings(), Posts(1), "r", "a", "2026-10-30") == 1
+    assert notify.notify_quest_posted(Settings(), Posts(2), "r", "a", "2026-10-30") == 0
+    assert sent == [["b"]]

@@ -14,8 +14,13 @@ function seeded(seed: number) {
 
 describe('species', () => {
   it('matches the database seed (keys, rarities, weights)', () => {
-    const sql = readFileSync(resolve(process.cwd(), '../backend/supabase/migrations/0002_seed.sql'), 'utf8');
-    const rows = [...sql.matchAll(/\('(\w+)',\s*'([^']+)',\s*'(\w+)',\s*(\d+),\s*false\)/g)].map((m) => ({ key: m[1], rarity: m[3], weight: Number(m[4]) }));
+    // 0002 seeded the species; 0009 re-upserts them all (later file wins per key).
+    const byKey = new Map<string, { key: string; rarity: string; weight: number }>();
+    for (const f of ['0002_seed.sql', '0009_dog.sql']) {
+      const sql = readFileSync(resolve(process.cwd(), `../backend/supabase/migrations/${f}`), 'utf8');
+      for (const m of sql.matchAll(/\('(\w+)',\s*'([^']+)',\s*'(\w+)',\s*(\d+),\s*(?:true|false)\)/g)) byKey.set(m[1], { key: m[1], rarity: m[3], weight: Number(m[4]) });
+    }
+    const rows = [...byKey.values()];
     expect(rows.length).toBe(SPECIES.length);
     for (const s of SPECIES) expect(rows.find((r) => r.key === s.key), s.key).toMatchObject({ rarity: s.rarity, weight: s.weight });
   });

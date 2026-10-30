@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { debug, itemsOf, pair, roomOf, tileScreen } from './helpers';
+import { adminSqlForRoom, debug, itemsOf, pair, roomOf, tileScreen } from './helpers';
 
 const stamp = Date.now() + 1;
 
@@ -7,7 +7,10 @@ test('shop, decorate and live sync', async ({ browser }) => {
   const { a, b } = await pair(browser, stamp);
   await expect.poll(async () => (await itemsOf(a)).length, { timeout: 15_000 }).toBe(4); // starter pieces
   await expect.poll(async () => (await itemsOf(b)).length, { timeout: 15_000 }).toBe(4);
-  expect((await roomOf(a))!.coins).toBe(100);
+  expect((await roomOf(a))!.coins).toBe(200); // new rooms start with 200
+  // The rest of this test is written around 100 coins (a 130-coin bed must be too expensive).
+  await adminSqlForRoom((await roomOf(a))!.id as string, "update rooms set coins = 100 where id = '{room}'");
+  await expect.poll(async () => (await roomOf(a))!.coins, { timeout: 10_000 }).toBe(100);
 
   // --- shop: too expensive is disabled, a cheap one buys and deducts coins atomically
   await a.getByRole('button', { name: 'Shop' }).click();

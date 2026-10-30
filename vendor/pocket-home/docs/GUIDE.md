@@ -16,7 +16,7 @@ Pocket Home is a tiny shared pixel room for exactly two people. You both live in
 | **Room** | Walk around together, see your partner live, tap pets | Room tab |
 | **Decorate** | Move, flip and store furniture; change walls and floors | Room tab, Edit button |
 | **Shop** | Buy furniture, decor, food and eggs with coins | Shop tab |
-| **Daily quest** | Post one photo a day for a prompt; earn coins and grow your streak | Quests tab |
+| **Daily photo** | Post photos from your day (anything goes, up to 5); your first one earns coins and grows your streak | Quests tab |
 | **Feed** | Browse every photo, react with ❤️ 😂 😮 🥹 🔥, view full-screen | Feed tab |
 | **Pets** | Hatch eggs, name pets, feed them, watch them wander | Pets tab |
 | **Notifications** | Get a nudge when your partner posts, and a daily reminder | Settings |
@@ -55,11 +55,12 @@ Pocket Home is a tiny shared pixel room for exactly two people. You both live in
 
 ## Coins: how to earn and spend
 
-You start with **100 coins**.
+Every new room starts with **200 coins**.
 
 | What you do | Coins |
 |---|---|
-| Post your daily photo | +10 |
+| Post your first photo of the day | +10 |
+| Post another photo the same day (up to 5 a day) | nothing, just for fun |
 | Your partner also posts the same day | +20 extra (paid to whoever posts second, so that post earns 30) |
 | Every 7th day in a row that you both post | +50 extra on top of that |
 | Buy furniture, decor, food or an egg | spend the item's price |
@@ -75,20 +76,20 @@ Coins are only ever added or removed by the server, so nobody can cheat them, in
 - Day 7: you post (+10), your partner posts (+10 +20 +50 = +80). Total +90.
 - If you skip a whole day, the streak shows 0 until the next day you both post. Your best streak is remembered.
 
-## Daily photo quests (Quests tab)
+## Daily photos (Quests tab)
 
-- Every day there is **one prompt**, such as "Something blue" or "Your lunch". You both get the **same prompt**. It changes at midnight in the room's timezone and cycles through 30 prompts.
+- There's **no theme or prompt**. Each day, share **any photo from your day**: a random moment, your view, your lunch, anything.
 - Tap **Take photo**. On a phone this opens the camera (or your photo library). Add an optional caption (up to 200 characters), then **Post**.
-- You can post **once a day**. A day starts and ends at midnight in the room's timezone, not yours.
+- You can post **up to 5 photos a day**. Only your **first** one earns coins and counts for the streak; extras are just for sharing. A day starts and ends at midnight in the room's timezone, not yours.
 - Your photo is **shrunk on your phone** before upload (long edge 1600 pixels, about half a megabyte) and location data is removed.
 - The Quests card shows who has posted and your **streak** (the flame).
 - Photos are **private**. Only the two of you can see them, through links that expire after about an hour.
 
 ## The Feed tab
 
-- All photos from both of you, newest day first, with the prompt, caption, who posted and when.
+- All photos from both of you, newest day first, with the caption, who posted and when.
 - Tap a photo to see it full-screen.
-- **React** with one of five emoji: ❤️ 😂 😮 🥹 🔥. You get **one reaction per photo**. Tap a different one to switch, or tap the same one again to remove it.
+- **React** with one of five emoji: ❤️ 😂 😮 🥹 🔥. You get **one reaction per photo**. Tap a different one to switch, or tap the same one again to remove it. You **can't react to your own photos**, but you can see the reactions your partner leaves on them.
 - There is an optional rule (`REVEAL_AFTER_POSTING` in the code) that hides your partner's photo for today until you've posted yours. It is currently **off**.
 
 ## Decorating your room
@@ -209,10 +210,11 @@ Starter pieces (free, already in your room): Cozy bed, Little sofa, Small table,
 
 | Pet | Rarity | Chance per egg |
 |---|---|---|
-| Fox | common | 20% |
-| Squirrel | common | 20% |
-| Frog | common | 15% |
-| Doe | common | 15% |
+| Dog | common | 22% |
+| Fox | common | 16% |
+| Squirrel | common | 12% |
+| Frog | common | 10% |
+| Doe | common | 10% |
 | Owl | uncommon | 10% |
 | Snow fox | uncommon | 5% |
 | Blue frog | uncommon | 5% |
@@ -248,7 +250,7 @@ Open it with the gear in the top right.
 
 Pocket Home can send you two kinds of notification:
 
-- **Your partner posted:** a few seconds after they post their daily photo. Tapping it opens the Feed.
+- **Your partner posted:** a few seconds after they post their first photo of the day (extra photos don't send one). Tapping it opens the Feed.
 - **Daily reminder:** once a day, **only if you haven't posted yet**. Tapping it opens the Quests tab. If you've already posted, you won't get one.
 
 **Turning them on:** Settings → Notifications → **Turn notifications on**, then allow when your phone asks. It's per device, and you can turn it off the same way any time.
@@ -295,7 +297,8 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 
 | You do this | This happens |
 |---|---|
-| Post your daily photo | +10 coins; your partner gets a notification (if they turned them on) |
+| Post your first photo of the day | +10 coins; your partner gets a notification (if they turned them on) |
+| Post more photos the same day (up to 5) | they show in the Feed; no coins and no extra notification |
 | You both post the same day | the second poster gets +20 more; the streak grows by 1 |
 | Reach a 7-day streak (and every 7th day) | +50 extra |
 | Miss a day | the streak shows 0 until you both post again |

@@ -6,13 +6,14 @@ import { findPath } from './pathfinding';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
-// Mirrors pet_species in backend/supabase/migrations/0002_seed.sql (a test keeps them in sync).
+// Mirrors pet_species in backend/supabase/migrations/0002_seed.sql + 0009_dog.sql (a test keeps them in sync).
 // Every row needs a sprite sheet in public/assets/pets (made by scripts/process_pets.py).
 export const SPECIES: { key: string; name: string; rarity: Rarity; weight: number }[] = [
-  { key: 'fox', name: 'Fox', rarity: 'common', weight: 20 },
-  { key: 'squirrel', name: 'Squirrel', rarity: 'common', weight: 20 },
-  { key: 'frog', name: 'Frog', rarity: 'common', weight: 15 },
-  { key: 'doe', name: 'Doe', rarity: 'common', weight: 15 },
+  { key: 'dog', name: 'Dog', rarity: 'common', weight: 22 },
+  { key: 'fox', name: 'Fox', rarity: 'common', weight: 16 },
+  { key: 'squirrel', name: 'Squirrel', rarity: 'common', weight: 12 },
+  { key: 'frog', name: 'Frog', rarity: 'common', weight: 10 },
+  { key: 'doe', name: 'Doe', rarity: 'common', weight: 10 },
   { key: 'owl', name: 'Owl', rarity: 'uncommon', weight: 10 },
   { key: 'fox_snow', name: 'Snow fox', rarity: 'uncommon', weight: 5 },
   { key: 'frog_blue', name: 'Blue frog', rarity: 'uncommon', weight: 5 },

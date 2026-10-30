@@ -20,7 +20,7 @@ def quest_posted(payload: dict, settings: Annotated[Settings, Depends(get_settin
     if payload.get("type") != "INSERT" or not room_id or not poster_id:
         return {"sent": 0}
     try:
-        return {"sent": notify_quest_posted(settings, Admin(settings), room_id, poster_id)}
+        return {"sent": notify_quest_posted(settings, Admin(settings), room_id, poster_id, record.get("quest_date"))}
     except Exception:  # noqa: BLE001  (a notification must never fail the caller)
         log.warning("quest-posted notification failed")
         return {"sent": 0}

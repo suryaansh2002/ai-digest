@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "art/raw/inkbubi-forest-animals-free"
 OUT = ROOT / "frontend/public/assets/pets"
 META = ROOT / "frontend/src/game/petsMeta.json"
+DOG_SHEET = ROOT / "art/original/dog/dog.png"  # original art (not from a pack), made by art/original/dog/make_dog.py
 OUT.mkdir(parents=True, exist_ok=True)
 
 DIRS = ["front", "left", "right", "back"]
@@ -78,6 +79,13 @@ for key, folder in BASES.items():
     sheets[key] = sheet
     meta[key] = {"frameW": fw, "frameH": fh, "counts": counts,
                  "idleMs": dur.get("idle_front", 300), "runMs": dur.get("run_front", 150)}
+
+# The dog is original art: a ready-made 8x4 sheet of 32x32 frames in the same row order.
+dog = Image.open(DOG_SHEET).convert("RGBA")
+assert dog.size == (128, 256), dog.size
+sheets["dog"] = dog
+meta["dog"] = {"frameW": 32, "frameH": 32, "counts": {f"{a}_{d}": 4 for a in ("idle", "run") for d in DIRS},
+               "idleMs": 300, "runMs": 150}
 
 for key, (base, hue, sat, val, off) in VARIANTS.items():
     sheets[key] = recolor(sheets[base], hue, sat, val, off)

@@ -3,8 +3,9 @@
 \set ON_ERROR_STOP on
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'qa@x'), ('00000000-0000-0000-0000-0000000000b1', 'qb@x');
-insert into rooms (id, name, invite_code, timezone, created_by)
-  values ('00000000-0000-0000-0000-0000000000f1', 'Q', 'QQQQQQ', 'UTC', '00000000-0000-0000-0000-0000000000a1');
+-- coins pinned to 100 so the arithmetic below reads the same whatever new rooms start with
+insert into rooms (id, name, invite_code, timezone, coins, created_by)
+  values ('00000000-0000-0000-0000-0000000000f1', 'Q', 'QQQQQQ', 'UTC', 100, '00000000-0000-0000-0000-0000000000a1');
 alter table quest_posts disable trigger quest_post_before_ins;
 
 create function pg_temp.post(u text, d date) returns void language sql as $$
@@ -30,4 +31,21 @@ do $$ begin assert (select streak_count from rooms where id = '00000000-0000-000
 select pg_temp.post('a1', date '2026-01-09');
 select pg_temp.post('b1', date '2026-01-09');
 do $$ begin assert (select streak_count from rooms where id = '00000000-0000-0000-0000-0000000000f1') = 1, 'streak should reset'; assert (select best_streak from rooms where id = '00000000-0000-0000-0000-0000000000f1') = 7; end $$;
+-- Extra photos: up to 5 a day, only the first earns coins, the 6th is refused (cap trigger back on, real today)
+alter table quest_posts enable trigger quest_post_before_ins;
+do $$ declare rid uuid := '00000000-0000-0000-0000-0000000000f1'; c0 int; d date := (now() at time zone 'UTC')::date; begin
+  c0 := (select coins from rooms where id = rid);
+  insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, '00000000-0000-0000-0000-0000000000a1', d, 'x', 'x');
+  assert (select coins from rooms where id = rid) = c0 + 10, 'first photo of the day pays';
+  for i in 2..5 loop
+    insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, '00000000-0000-0000-0000-0000000000a1', d, 'x', 'x');
+  end loop;
+  assert (select coins from rooms where id = rid) = c0 + 10, 'extra photos pay nothing';
+  begin insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, '00000000-0000-0000-0000-0000000000a1', d, 'x', 'x');
+    raise exception 'sixth photo accepted';
+  exception when others then if sqlerrm <> 'daily photo limit reached' then raise; end if; end;
+  -- the partner's first photo still completes the day: +10 +20 and the streak moves
+  insert into quest_posts(room_id,user_id,quest_date,prompt_key,photo_path) values (rid, '00000000-0000-0000-0000-0000000000b1', d, 'x', 'x');
+  assert (select coins from rooms where id = rid) = c0 + 10 + 30, 'partner first photo pays the both-posted bonus';
+end $$;
 \echo QUEST REWARD CHECKS PASSED
