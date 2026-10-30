@@ -165,7 +165,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         <section className="pixel-panel space-y-2 p-4 text-sm" aria-label="About">
           <h2 className="font-pixel text-lg">About</h2>
           <p>Pocket Home version {__APP_VERSION__}</p>
-          <p>Art: LimeZu, Modern Interiors (limezu.itch.io). Animals: inkBubi, Forest Animal Pack (CC0). Fonts: Pixelify Sans and Inter (OFL).</p>
+          <p>Art: LimeZu, Modern Interiors (limezu.itch.io). Animals: inkBubi, Forest Animal Pack (CC0); the dog is original art. Fonts: Pixelify Sans and Inter (OFL).</p>
         </section>
 
         <details className="pixel-panel p-4 text-sm">

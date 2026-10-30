@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dateInTz, dayLabel, dayNumber } from '../src/lib/date';
 import { fitWithin } from '../src/lib/image';
-import { PROMPTS, promptForDate, promptText } from '../src/features/quests/prompts';
 import { BOTH_POSTED_BONUS, displayStreak, nextStreak, postReward } from '../src/lib/streak';
 
 describe('dates', () => {
@@ -28,26 +27,6 @@ describe('dates', () => {
     expect(dayLabel('2026-10-29', '2026-10-29')).toBe('Today');
     expect(dayLabel('2026-10-28', '2026-10-29')).toBe('Yesterday');
     expect(dayLabel('2026-10-20', '2026-10-29')).toMatch(/20 Oct/);
-  });
-});
-
-describe('daily prompt', () => {
-  it('has 30 prompts with unique keys', () => {
-    expect(PROMPTS).toHaveLength(30);
-    expect(new Set(PROMPTS.map((p) => p.key)).size).toBe(30);
-  });
-  it('is the same for the same date and changes each day', () => {
-    expect(promptForDate('2026-10-29')).toEqual(promptForDate('2026-10-29'));
-    expect(promptForDate('2026-10-29').key).not.toBe(promptForDate('2026-10-30').key);
-  });
-  it('cycles every 30 days and covers all prompts', () => {
-    expect(promptForDate('2026-10-29').key).toBe(promptForDate(addDays('2026-10-29', 30)).key);
-    const seen = new Set(Array.from({ length: 30 }, (_, i) => promptForDate(addDays('2026-01-01', i)).key));
-    expect(seen.size).toBe(30);
-  });
-  it('looks up text, with a fallback for unknown keys', () => {
-    expect(promptText('q01')).toBe('Your breakfast (or first snack)');
-    expect(promptText('zzz')).toBe('Daily quest');
   });
 });
 

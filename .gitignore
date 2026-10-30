@@ -14,3 +14,5 @@ docs/reference/
 e2e/*.png
 test-results/
 playwright-report/
+backend/render.env
+backend/supabase/push_hooks.filled.sql

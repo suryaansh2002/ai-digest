@@ -79,6 +79,22 @@
   "idleMs": 300,
   "runMs": 120
  },
+ "dog": {
+  "frameW": 32,
+  "frameH": 32,
+  "counts": {
+   "idle_front": 4,
+   "idle_left": 4,
+   "idle_right": 4,
+   "idle_back": 4,
+   "run_front": 4,
+   "run_left": 4,
+   "run_right": 4,
+   "run_back": 4
+  },
+  "idleMs": 300,
+  "runMs": 150
+ },
  "fox_snow": {
   "frameW": 35,
   "frameH": 32,

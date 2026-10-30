@@ -29,11 +29,11 @@ Colour variants are extra `pet_species` rows made by a palette-swap script (CC0 
 
 | Rarity | Species rows (weight) | Total |
 |---|---|---|
-| common | fox 20, squirrel 20, frog 15, doe 15 | 70 |
+| common | dog 22, fox 16, squirrel 12, frog 10, doe 10 | 70 |
 | uncommon | owl 10, fox_snow 5, frog_blue 5, squirrel_grey 5 | 25 |
 | rare | doe_golden 2, owl_midnight 2, fox_shadow 1 | 5 |
 
-Rows whose sprite does not exist yet must not be hatchable. There is no cat, dog, bunny, panda, slime or axolotl; slimes and eggs get code-drawn placeholders. The earlier spec species list (kitten, puppy, bunny...) is replaced by this one.
+Rows whose sprite does not exist yet must not be hatchable. The **dog** is original art made for this project (not from any pack, so no licence to track): its generator and sheet are in `art/original/dog/` and `frontend/scripts/process_pets.py` copies the sheet in (migration `0009_dog.sql` adds it as the most common pet). There is no cat, bunny, panda, slime or axolotl; slimes and eggs get code-drawn placeholders. The earlier spec species list (kitten, puppy, bunny...) is replaced by this one.
 
 ## Manual checklist
 1. LimeZu free: open https://limezu.itch.io/moderninteriors, click Download Now on the free version, save the zip's contents to `art/raw/limezu-modern-interiors-free/`. Buy the full version before the first public deploy.

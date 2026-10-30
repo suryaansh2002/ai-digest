@@ -34,7 +34,12 @@ def push_to_users(settings: Settings, admin: Admin, user_ids: list[str], payload
     return sent
 
 
-def notify_quest_posted(settings: Settings, admin: Admin, room_id: str, poster_id: str) -> int:
+def notify_quest_posted(settings: Settings, admin: Admin, room_id: str, poster_id: str, quest_date: str | None = None) -> int:
+    # Only the first photo of the day notifies; extras would be spam.
+    if quest_date:
+        today = admin.get("quest_posts", select="id", room_id=f"eq.{room_id}", user_id=f"eq.{poster_id}", quest_date=f"eq.{quest_date}")
+        if len(today) > 1:
+            return 0
     members = [m["user_id"] for m in admin.get("room_members", select="user_id", room_id=f"eq.{room_id}")]
     partner_ids = [m for m in members if m != poster_id]
     names = admin.get("profiles", select="display_name", id=f"eq.{poster_id}")

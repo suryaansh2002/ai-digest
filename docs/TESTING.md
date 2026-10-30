@@ -24,12 +24,12 @@
 7. Both people edit at once: last write wins; if your partner moves what you're dragging, your drag cancels.
 
 ## Phase 4: quests (manual extras)
-1. Both phones show the same prompt on the Quests tab. Take photo opens the camera (or library on iPhone).
+1. The Quests tab says "Share a photo from your day" (no prompt). Take photo opens the camera (or library on iPhone).
 2. Portrait and landscape iPhone photos both appear upright in the feed. This is the one thing automation can't check.
 3. The photo is shrunk to 1600px and under about 500 KB; thumbnails are 400px.
-4. Post: coins go up (+10), a "+10" floats by the coin counter, and your partner gets a toast. When both have posted: +20 more and the streak becomes 1.
+4. Post: coins go up (+10; a second photo the same day earns nothing and your partner gets no second toast), a "+10" floats by the coin counter, and your partner gets a toast. When both have posted: +20 more and the streak becomes 1.
 5. Change your phone or a test account's date to check the day rollover (it follows the room timezone, Asia/Singapore).
-6. Reactions: one per person per post; tapping again removes it.
+6. Reactions: one per person per post; tapping again removes it. On your own photo there are no reaction buttons, only your partner's counts.
 7. A person outside the room (third account) sees nothing and gets no photo links (automated in `npm run e2e`).
 
 ## Phase 5: pets (manual extras)

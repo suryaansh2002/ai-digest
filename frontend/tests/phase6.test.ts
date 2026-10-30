@@ -68,10 +68,10 @@ describe('the guide matches the code', () => {
     for (const s of SPECIES) expect(guide, s.name).toContain(`| ${s.name} | ${s.rarity} | ${s.weight}% |`);
   });
   it('states the coin rules that the code uses', () => {
-    expect(guide).toContain(`| Post your daily photo | +${POST_COINS} |`);
+    expect(guide).toContain(`| Post your first photo of the day | +${POST_COINS} |`);
     expect(guide).toContain(`+${BOTH_POSTED_BONUS} extra`);
     expect(guide).toContain(`+${WEEK_BONUS} extra`);
-    expect(guide).toContain('start with **100 coins**');
+    expect(guide).toContain('starts with **200 coins**');
   });
   it('has an up-to-date price for every purchasable item (run `npm run catalog:sync` if this fails)', () => {
     for (const c of CATALOG.filter((c) => c.purchasable && c.kind !== 'wall' && c.kind !== 'floor')) {
@@ -79,7 +79,7 @@ describe('the guide matches the code', () => {
     }
   });
   it('covers the main topics', () => {
-    for (const h of ['## Coins: how to earn and spend', '## Daily photo quests', '## Decorating your room', '## Pets', '## Settings', '## Quick reference: what results in what']) {
+    for (const h of ['## Coins: how to earn and spend', '## Daily photos', '## Decorating your room', '## Pets', '## Settings', '## Quick reference: what results in what']) {
       expect(guide).toContain(h);
     }
   });

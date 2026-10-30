@@ -11,11 +11,11 @@ test('eggs, hatching, pets in the room, feeding', async ({ browser }) => {
   // Admin SQL below only ever touches THIS test's own room (see adminSqlForRoom).
   const sql = (q: string) => adminSqlForRoom(roomId, q);
 
-  // --- buy an egg: 50 coins, appears in both Nurseries with a countdown, can't hatch yet
+  // --- buy an egg: 50 coins (200 start), appears in both Nurseries with a countdown, can't hatch yet
   await a.getByRole('button', { name: 'Shop' }).click();
   await a.getByRole('tab', { name: 'Eggs' }).click();
   await a.locator('li', { hasText: 'Forest egg' }).getByRole('button', { name: 'Buy' }).click();
-  await expect.poll(async () => (await roomOf(a))!.coins).toBe(50);
+  await expect.poll(async () => (await roomOf(a))!.coins).toBe(150);
   await a.getByRole('button', { name: 'Pets' }).click();
   await b.getByRole('button', { name: 'Pets' }).click();
   await expect(a.getByText(/Hatches in \d+:\d\d/)).toBeVisible();
@@ -69,7 +69,7 @@ test('eggs, hatching, pets in the room, feeding', async ({ browser }) => {
   await a.getByRole('button', { name: 'Shop' }).click();
   await a.getByRole('tab', { name: 'Food' }).click();
   await a.locator('li', { hasText: 'Berry treat' }).getByRole('button', { name: 'Buy' }).click();
-  await expect.poll(async () => (await roomOf(a))!.coins).toBe(45);
+  await expect.poll(async () => (await roomOf(a))!.coins).toBe(145);
   await a.getByRole('button', { name: 'Pets' }).click();
   await expect(a.getByText('Berry treat x1')).toBeVisible();
   await a.locator('ul button[aria-label$="open details"]').first().click();
@@ -92,4 +92,14 @@ test('eggs, hatching, pets in the room, feeding', async ({ browser }) => {
   await expect.poll(async () => (await petsDebug(a)).length, { timeout: 10_000 }).toBe(1);
   expect((await debug(a))!.mine).toBeTruthy();
   await a.screenshot({ path: 'e2e/pets-room-a.png' });
+
+  // --- the dog (original art, common) renders in the room and the Pets tab
+  await sql("update pets set species_key = 'dog' where room_id = '{room}'");
+  await a.reload();
+  await a.locator('canvas').waitFor();
+  await expect.poll(async () => (await petsDebug(a)).length, { timeout: 15_000 }).toBe(1);
+  await a.waitForTimeout(1500);
+  await a.screenshot({ path: 'e2e/pets-dog-a.png' });
+  await a.getByRole('button', { name: 'Pets' }).click();
+  await expect(a.getByText('Dog').first()).toBeVisible();
 });

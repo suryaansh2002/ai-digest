@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
+import { DAILY_POST_LIMIT } from '../lib/streak';
 import { toast } from '../features/decorate/editStore';
-import { promptText } from '../features/quests/prompts';
 import { prepareQuestPhoto } from '../lib/image';
 import { useSession } from './session';
 import { supabase } from './supabase';
@@ -25,29 +25,49 @@ export const useQuests = create<QuestState>(() => ({ posts: [], reactions: [], l
 
 export async function fetchQuests(roomId: string) {
   const [p, r] = await Promise.all([
-    supabase.from('quest_posts').select('*').eq('room_id', roomId).order('quest_date', { ascending: false }).order('created_at', { ascending: false }),
+    supabase
+      .from('quest_posts')
+      .select('*')
+      .eq('room_id', roomId)
+      .order('quest_date', { ascending: false })
+      .order('created_at', { ascending: false }),
     supabase.from('reactions').select('*'),
   ]);
-  if (!p.error && !r.error) useQuests.setState({ posts: p.data as QuestPost[], reactions: r.data as Reaction[], loaded: true });
+  if (!p.error && !r.error)
+    useQuests.setState({
+      posts: p.data as QuestPost[],
+      reactions: r.data as Reaction[],
+      loaded: true,
+    });
 }
 
 /** Called for realtime changes. A new post from the partner also raises a toast. */
 export function onPostInserted(post: QuestPost, myId: string, partnerName: string | undefined) {
   const known = useQuests.getState().posts.some((p) => p.id === post.id);
   if (!known) useQuests.setState((s) => ({ posts: [post, ...s.posts] }));
-  if (!known && post.user_id !== myId) toast(`${partnerName ?? 'Your partner'} posted today's quest.`);
+  const firstOfTheirDay = !useQuests
+    .getState()
+    .posts.some(
+      (p) => p.id !== post.id && p.user_id === post.user_id && p.quest_date === post.quest_date,
+    );
+  if (!known && post.user_id !== myId && firstOfTheirDay)
+    toast(`${partnerName ?? 'Your partner'} posted today's photo.`);
 }
 
 export function onReactionChange(kind: 'INSERT' | 'UPDATE' | 'DELETE', row: Partial<Reaction>) {
   useQuests.setState((s) => {
-    const rest = s.reactions.filter((r) => !(r.post_id === row.post_id && r.user_id === row.user_id));
+    const rest = s.reactions.filter(
+      (r) => !(r.post_id === row.post_id && r.user_id === row.user_id),
+    );
     return { reactions: kind === 'DELETE' ? rest : [...rest, row as Reaction] };
   });
 }
 
 function explain(message: string) {
-  if (message.includes('duplicate key') || message.includes('unique')) return "You've already posted today's quest.";
-  if (message.includes('quest_date must be today')) return "The day just rolled over. Reload and try again.";
+  if (message.includes('daily photo limit'))
+    return `That's the limit: ${DAILY_POST_LIMIT} photos a day.`;
+  if (message.includes('quest_date must be today'))
+    return 'The day just rolled over. Reload and try again.';
   return "Couldn't post that. Check your connection and try again.";
 }
 
@@ -58,9 +78,8 @@ export async function postQuest(args: {
   roomId: string;
   userId: string;
   date: string;
-  promptKey: string;
 }): Promise<string | null> {
-  const { file, caption, roomId, userId, date, promptKey } = args;
+  const { file, caption, roomId, userId, date } = args;
   let photo: Blob;
   let thumb: Blob;
   try {
@@ -73,14 +92,23 @@ export async function postQuest(args: {
   const thumbPath = `${base}-thumb.jpg`;
   const bucket = supabase.storage.from('quest-photos');
   const up1 = await bucket.upload(photoPath, photo, { contentType: 'image/jpeg' });
-  const up2 = up1.error ? up1 : await bucket.upload(thumbPath, thumb, { contentType: 'image/jpeg' });
+  const up2 = up1.error
+    ? up1
+    : await bucket.upload(thumbPath, thumb, { contentType: 'image/jpeg' });
   if (up1.error || up2.error) {
     await bucket.remove([photoPath, thumbPath]);
     return "Couldn't upload the photo. Check your connection and try again.";
   }
   const { data, error } = await supabase
     .from('quest_posts')
-    .insert({ room_id: roomId, user_id: userId, quest_date: date, prompt_key: promptKey, photo_path: photoPath, thumb_path: thumbPath, caption: caption.trim() || null })
+    .insert({
+      room_id: roomId,
+      user_id: userId,
+      quest_date: date,
+      photo_path: photoPath,
+      thumb_path: thumbPath,
+      caption: caption.trim() || null,
+    })
     .select()
     .single();
   if (error) {
@@ -88,7 +116,9 @@ export async function postQuest(args: {
     return explain(error.message);
   }
   const post = data as QuestPost;
-  useQuests.setState((s) => (s.posts.some((p) => p.id === post.id) ? s : { posts: [post, ...s.posts] }));
+  useQuests.setState((s) =>
+    s.posts.some((p) => p.id === post.id) ? s : { posts: [post, ...s.posts] },
+  );
   // Coins/streak are awarded by a database trigger; pull the new totals right away.
   const { data: room } = await supabase.from('rooms').select('*').eq('id', roomId).single();
   if (room) useSession.setState({ room });
@@ -97,15 +127,25 @@ export async function postQuest(args: {
 
 /** One reaction per person per post. Tap the same emoji again to remove it. */
 export async function toggleReaction(postId: string, userId: string, emoji: string) {
-  const mine = useQuests.getState().reactions.find((r) => r.post_id === postId && r.user_id === userId);
+  const mine = useQuests
+    .getState()
+    .reactions.find((r) => r.post_id === postId && r.user_id === userId);
   if (mine?.emoji === emoji) {
     onReactionChange('DELETE', mine);
-    const { error } = await supabase.from('reactions').delete().eq('post_id', postId).eq('user_id', userId);
+    const { error } = await supabase
+      .from('reactions')
+      .delete()
+      .eq('post_id', postId)
+      .eq('user_id', userId);
     if (error) onReactionChange('INSERT', mine);
   } else {
     onReactionChange(mine ? 'UPDATE' : 'INSERT', { post_id: postId, user_id: userId, emoji });
     const { error } = mine
-      ? await supabase.from('reactions').update({ emoji }).eq('post_id', postId).eq('user_id', userId)
+      ? await supabase
+          .from('reactions')
+          .update({ emoji })
+          .eq('post_id', postId)
+          .eq('user_id', userId)
       : await supabase.from('reactions').insert({ post_id: postId, user_id: userId, emoji });
     if (error) {
       if (mine) onReactionChange('UPDATE', mine);
@@ -123,7 +163,9 @@ export async function signedUrls(paths: string[]): Promise<Record<string, string
   const need = paths.filter((p) => !(cache.get(p) && cache.get(p)!.expires > now + 60_000));
   if (need.length) {
     const { data } = await supabase.storage.from('quest-photos').createSignedUrls(need, TTL);
-    for (const row of data ?? []) if (row.path && row.signedUrl) cache.set(row.path, { url: row.signedUrl, expires: now + TTL * 1000 });
+    for (const row of data ?? [])
+      if (row.path && row.signedUrl)
+        cache.set(row.path, { url: row.signedUrl, expires: now + TTL * 1000 });
   }
   return Object.fromEntries(paths.flatMap((p) => (cache.get(p) ? [[p, cache.get(p)!.url]] : [])));
 }
@@ -142,5 +184,3 @@ export function useSignedUrls(paths: string[]): Record<string, string> {
   }, [key]);
   return urls;
 }
-
-export { promptText };
