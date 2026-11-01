@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
-from .routers import health, hooks, jobs, me, push
+from .routers import health, hooks, jobs, me, nudge, push
 
 
 def create_app() -> FastAPI:
@@ -16,6 +16,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(me.router)
     app.include_router(push.router)
+    app.include_router(nudge.router)
     app.include_router(hooks.router)
     app.include_router(jobs.router)
     return app

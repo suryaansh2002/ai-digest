@@ -1,0 +1,45 @@
+import { test, expect } from './helpers';
+import { browserEnvironment } from '../scripts/browser-environment';
+
+test('a nudge is sent through the real server and only for a signed-in user and a preset', async ({
+  home,
+  request,
+}) => {
+  const env = browserEnvironment(process.env);
+  const a = home.a.page;
+  const b = home.b.page;
+  await a.getByRole('button', { name: 'Nudge' }).click();
+  await expect(a.getByRole('dialog', { name: `Nudge ${home.b.credentials.name}` })).toBeVisible();
+  const sent = a.waitForResponse(
+    (r) => r.url().endsWith('/v1/nudge') && r.request().method() === 'POST',
+  );
+  await a.getByRole('button', { name: 'Sending a hug' }).click();
+  const response = await sent;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON()).toEqual({ kind: 'hug' });
+  // The partner has no push subscription in this environment: a quiet success, not an error.
+  expect(await response.json()).toEqual({ sent: 0 });
+  await expect(a.getByText(`Sent to ${home.b.credentials.name}`)).toBeVisible();
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+
+  // The partner sees the button too, and it is hidden while editing.
+  await expect(b.getByRole('button', { name: 'Nudge' })).toBeVisible();
+  await a.getByRole('button', { name: 'Edit room' }).click();
+  await expect(a.getByRole('button', { name: 'Nudge' })).toHaveCount(0);
+  await a.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(a.getByRole('button', { name: 'Nudge' })).toBeVisible();
+
+  // The API itself: a token and a preset are required; the recipient is never a parameter.
+  const token = await a.evaluate(
+    async () => (await window.__pocket.supabase.auth.getSession()).data.session!.access_token,
+  );
+  const url = `${env.controlURL}/pocket/v1/nudge`;
+  expect((await request.post(url, { data: { kind: 'hug' } })).status()).toBe(401);
+  const auth = { Authorization: `Bearer ${token}` };
+  expect(
+    (await request.post(url, { headers: auth, data: { kind: 'anything I like' } })).status(),
+  ).toBe(422);
+  expect(
+    (await request.post(url, { headers: auth, data: { kind: 'miss', to: 'someone' } })).status(),
+  ).toBe(200);
+});

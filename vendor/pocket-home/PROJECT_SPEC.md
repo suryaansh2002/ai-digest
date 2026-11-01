@@ -686,6 +686,7 @@ server/
 - `GET /health` and `HEAD /health`: returns `{"status":"ok","version":"<build>"}`. No auth, no database calls, instant. UptimeRobot hits this.
 - `GET /v1/me`: requires a Bearer token; returns `{ user_id, email }`. It exists to prove the full auth chain works (Phase 0 acceptance).
 - Phase 7: `POST /v1/push/subscribe` and `DELETE /v1/push/subscribe` store or remove the caller's Web Push subscription (table `push_subscriptions`, RLS: own rows only).
+- `POST /v1/nudge` (user JWT): body `{kind}` with `kind` one of the preset keys in `services/notify.py` (`thinking`, `miss`, `hug`, `cheer`). The recipient is the other member of the caller's room, resolved server-side; the wording is fixed server-side. Returns `{sent}` (0 when the partner has no subscription); a Supabase failure is a 502.
 - Phase 7: `POST /v1/hooks/quest-posted`, called by a Supabase **Database Webhook** on `quest_posts` insert. Validates a shared-secret header, then pushes a notification to the partner.
 - Phase 7: `POST /v1/jobs/daily-reminder`, protected by a shared-secret header and called by a **scheduled GitHub Actions workflow** (cron). Sends "Today's quest is waiting" to whoever hasn't posted yet (room-timezone aware).
 
