@@ -10,7 +10,8 @@ const frameName = (key: string) => `item_${key}`;
 export function registerItemFrames(scene: Phaser.Scene) {
   const tex = scene.textures.get(SHEET);
   for (const c of CATALOG) {
-    if (c.sprite && !tex.has(frameName(c.key))) tex.add(frameName(c.key), 0, c.sprite.x, c.sprite.y, c.sprite.w, c.sprite.h);
+    if (c.sprite && !tex.has(frameName(c.key)))
+      tex.add(frameName(c.key), 0, c.sprite.x, c.sprite.y, c.sprite.w, c.sprite.h);
   }
 }
 
@@ -39,12 +40,20 @@ export class FurnitureLayer {
   private ghostBox: Phaser.GameObjects.Rectangle;
 
   constructor(private scene: Phaser.Scene) {
-    this.outline = scene.add.rectangle(0, 0, 1, 1).setOrigin(0).setStrokeStyle(1, 0xffffff).setVisible(false).setDepth(9000);
+    this.outline = scene.add
+      .rectangle(0, 0, 1, 1)
+      .setOrigin(0)
+      .setStrokeStyle(1, 0xffffff)
+      .setVisible(false)
+      .setDepth(9000);
     this.ghostBox = scene.add.rectangle(0, 0, 1, 1).setOrigin(0).setVisible(false).setDepth(9001);
   }
 
   sync(items: Item[]) {
-    const placed = items.filter((i) => i.is_placed && i.tile_x != null && i.tile_y != null && CATALOG_BY_KEY[i.item_key]?.sprite);
+    const placed = items.filter(
+      (i) =>
+        i.is_placed && i.tile_x != null && i.tile_y != null && CATALOG_BY_KEY[i.item_key]?.sprite,
+    );
     const ids = new Set(placed.map((i) => i.id));
     for (const [id, img] of this.sprites) {
       if (!ids.has(id)) {
@@ -71,11 +80,16 @@ export class FurnitureLayer {
       const it = img.getData('item') as Item;
       const def = CATALOG_BY_KEY[it.item_key];
       const fp = def.footprint!;
-      const inSprite = wx >= img.x && wx <= img.x + img.width && wy >= img.y - img.height && wy <= img.y;
+      const inSprite =
+        wx >= img.x && wx <= img.x + img.width && wy >= img.y - img.height && wy <= img.y;
       const inFoot =
-        wx >= it.tile_x! * TILE_SIZE && wx < (it.tile_x! + fp.w) * TILE_SIZE && wy >= it.tile_y! * TILE_SIZE && wy < (it.tile_y! + fp.h) * TILE_SIZE;
+        wx >= it.tile_x! * TILE_SIZE &&
+        wx < (it.tile_x! + fp.w) * TILE_SIZE &&
+        wy >= it.tile_y! * TILE_SIZE &&
+        wy < (it.tile_y! + fp.h) * TILE_SIZE;
       if (!inSprite && !inFoot) continue;
-      const score = (def.placement === 'floor' ? 10000 : def.placement === 'wall' ? 5000 : 0) + img.depth;
+      const score =
+        (def.placement === 'floor' ? 10000 : def.placement === 'wall' ? 5000 : 0) + img.depth;
       if (!best || score > best.score) best = { id, score };
     }
     return best?.id ?? null;
@@ -96,7 +110,12 @@ export class FurnitureLayer {
   showGhost(key: string, x: number, y: number, ok: boolean, flipped = false) {
     const def = CATALOG_BY_KEY[key];
     if (!def?.sprite || !def.footprint) return;
-    if (!this.ghost) this.ghost = this.scene.add.image(0, 0, SHEET, frameName(key)).setOrigin(0, 1).setDepth(9000).setAlpha(0.75);
+    if (!this.ghost)
+      this.ghost = this.scene.add
+        .image(0, 0, SHEET, frameName(key))
+        .setOrigin(0, 1)
+        .setDepth(9000)
+        .setAlpha(0.75);
     if (this.ghost.getData('key') !== key) {
       this.ghost.setFrame(frameName(key));
       this.ghost.setData('key', key);

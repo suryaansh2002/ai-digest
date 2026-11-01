@@ -53,10 +53,13 @@ export function PetSheet() {
             Name
             <input
               value={value}
+              disabled={!online}
               maxLength={30}
               onChange={(e) => setName({ id: pet.id, value: e.target.value })}
               onBlur={() => {
-                if (name && name.value.trim()) void renamePet(pet.id, name.value);
+                if (useOnline.getState().online && name?.id === pet.id && name.value.trim()) {
+                  void renamePet(pet.id, name.value);
+                }
                 setName(null);
               }}
               className="w-full border-2 border-ink bg-white p-2 text-ink"

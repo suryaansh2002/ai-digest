@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import { toast } from '../features/decorate/editStore';
 import { speciesOf } from '../game/pets';
+import { useOnline } from '../lib/online';
 import { applyItemChange } from './items';
-import { useSession } from './session';
+import { refreshRoom } from './session';
 import { supabase } from './supabase';
-import type { Room } from './types';
 
 export type Pet = { id: string; room_id: string; species_key: string; name: string; fullness: number; last_fed_at: string; created_at: string };
 export type Egg = { id: string; room_id: string; egg_key: string; hatches_at: string; hatched: boolean; created_at: string };
@@ -27,11 +27,6 @@ export async function fetchPets(roomId: string) {
     supabase.from('eggs').select('*').eq('room_id', roomId).order('hatches_at'),
   ]);
   if (!p.error && !e.error) usePets.setState({ pets: p.data as Pet[], eggs: e.data as Egg[], loaded: true });
-}
-
-async function refreshRoom(roomId: string) {
-  const { data } = await supabase.from('rooms').select('*').eq('id', roomId).single();
-  if (data) useSession.setState({ room: data as Room });
 }
 
 export function onPetChange(kind: 'INSERT' | 'UPDATE' | 'DELETE', row: Partial<Pet> & { id: string }) {
@@ -79,6 +74,7 @@ export async function feedPet(petId: string, itemId: string): Promise<string | n
 }
 
 export async function renamePet(petId: string, name: string): Promise<boolean> {
+  if (!useOnline.getState().online) return false;
   const clean = name.trim().slice(0, 30);
   const before = usePets.getState().pets.find((p) => p.id === petId);
   if (!before || !clean || clean === before.name) return false;

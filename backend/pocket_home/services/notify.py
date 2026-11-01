@@ -53,12 +53,29 @@ def notify_quest_posted(settings: Settings, admin: Admin, room_id: str, poster_i
     return push_to_users(settings, admin, partner_ids, payload)
 
 
+def claim_reminder_day(admin: Admin, room_id: str, today: str) -> bool:
+    """Atomically marks today's reminder as taken. Only one concurrent job gets True for a room-day.
+
+    The date is claimed before sending, so a crash after the claim loses that day's reminder rather
+    than sending it twice; for a daily nudge, missing one is the better failure.
+    """
+    changed = admin.patch_returning(
+        "rooms",
+        {"last_reminder_date": today},
+        id=f"eq.{room_id}",
+        **{"or": f"(last_reminder_date.is.null,last_reminder_date.neq.{today})"},
+    )
+    return bool(changed)
+
+
 def run_daily_reminder(settings: Settings, admin: Admin, now: datetime | None = None) -> dict:
     sent = rooms_done = 0
     for room in admin.get("rooms", select="id,timezone,last_reminder_date"):
         today = local_date(room["timezone"], now)
         if room["last_reminder_date"] == today:
             continue
+        if not claim_reminder_day(admin, room["id"], today):
+            continue  # another job claimed this room-day between our read and now
         members = [m["user_id"] for m in admin.get("room_members", select="user_id", room_id=f"eq.{room['id']}")]
         posts = admin.get("quest_posts", select="user_id", room_id=f"eq.{room['id']}", quest_date=f"eq.{today}")
         todo = who_needs_reminder(members, {p["user_id"] for p in posts})
@@ -69,6 +86,5 @@ def run_daily_reminder(settings: Settings, admin: Admin, now: datetime | None = 
             "tag": "daily-reminder",
         }
         sent += push_to_users(settings, admin, todo, payload)
-        admin.patch("rooms", {"last_reminder_date": today}, id=f"eq.{room['id']}")
         rooms_done += 1
     return {"rooms": rooms_done, "sent": sent}

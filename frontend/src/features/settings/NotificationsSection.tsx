@@ -5,8 +5,10 @@ import { OFFLINE_HINT, useOnline } from '../../lib/online';
 const COPY: Record<Exclude<PushState, 'off' | 'on'>, string> = {
   unavailable: 'Notifications are not set up on this server yet.',
   unsupported: "This browser can't show notifications.",
-  'needs-install': 'On iPhone, notifications only work in the installed app. Add Pocket Home to your home screen (see below), open it from there, then come back here.',
-  denied: 'Notifications are blocked for this app. Allow them in your device settings, then reopen this page.',
+  'needs-install':
+    'On iPhone, notifications only work in the installed app. Add Pocket Home to your home screen (see below), open it from there, then come back here.',
+  denied:
+    'Notifications are blocked for this app. Allow them in your device settings, then reopen this page.',
 };
 
 export function NotificationsSection() {
@@ -43,14 +45,28 @@ export function NotificationsSection() {
       {state && !canToggle && <p>{COPY[state]}</p>}
       {canToggle && (
         <>
-          <p>Get a nudge when your partner posts their photo, and a reminder if you haven't posted yet today.</p>
-          <button className="pixel-btn w-full" onClick={() => void toggle()} disabled={busy || !online} title={!online ? OFFLINE_HINT : undefined}>
+          <p>
+            Get a nudge when your partner posts their photo, and a reminder if you haven't posted
+            yet today.
+          </p>
+          <button
+            className="pixel-btn w-full"
+            onClick={() => void toggle()}
+            disabled={busy || !online}
+            title={!online ? OFFLINE_HINT : undefined}
+          >
             {state === 'on' ? 'Turn notifications off' : 'Turn notifications on'}
           </button>
-          <p className="text-xs">Status: {state === 'on' ? 'on for this device' : 'off'}. iPhone delivery is best-effort.</p>
+          <p className="text-xs">
+            Status: {state === 'on' ? 'on for this device' : 'off'}. iPhone delivery is best-effort.
+          </p>
         </>
       )}
-      {msg && <p role="alert" className="text-berry-strong">{msg}</p>}
+      {msg && (
+        <p role="alert" className="text-berry-strong">
+          {msg}
+        </p>
+      )}
     </section>
   );
 }

@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { CATALOG, CATALOG_BY_KEY } from '../src/game/catalog';
 import { ROOM_ROWS, WALL_ROWS } from '../src/game/config';
 import { buildWalkGrid } from '../src/game/grid';
-import { blockedTiles, floorIsConnected, validatePlacement, type PlacedItem } from '../src/game/placement';
+import {
+  blockedTiles,
+  floorIsConnected,
+  validatePlacement,
+  type PlacedItem,
+} from '../src/game/placement';
 
 const item = (id: string, key: string, x: number, y: number): PlacedItem => ({ id, key, x, y });
 
@@ -36,7 +41,8 @@ describe('catalog', () => {
     }
   });
   it('food has a fullness value', () => {
-    for (const c of CATALOG.filter((c) => c.kind === 'food')) expect(c.foodValue).toBeGreaterThan(0);
+    for (const c of CATALOG.filter((c) => c.kind === 'food'))
+      expect(c.foodValue).toBeGreaterThan(0);
   });
 });
 
@@ -67,8 +73,12 @@ describe('placement rules', () => {
     expect(validatePlacement(items, { key: 'sofa_cream', x: 4, y: 3 }).ok).toBe(true);
   });
   it('never blocks a tile with an avatar on it', () => {
-    expect(validatePlacement([], { key: 'stool', x: 5, y: 5 }, [{ x: 5, y: 5 }])).toMatchObject({ ok: false });
-    expect(validatePlacement([], { key: 'rug_small_blue', x: 5, y: 5 }, [{ x: 5, y: 5 }]).ok).toBe(true);
+    expect(validatePlacement([], { key: 'stool', x: 5, y: 5 }, [{ x: 5, y: 5 }])).toMatchObject({
+      ok: false,
+    });
+    expect(validatePlacement([], { key: 'rug_small_blue', x: 5, y: 5 }, [{ x: 5, y: 5 }]).ok).toBe(
+      true,
+    );
   });
   it('refuses to seal off part of the floor', () => {
     // A column of tall furniture across the whole room splits it in two.
@@ -79,11 +89,19 @@ describe('placement rules', () => {
   });
   it('detects sealed pockets in a grid', () => {
     expect(floorIsConnected(buildWalkGrid())).toBe(true);
-    const blocked = [{ x: 4, y: 3 }, { x: 6, y: 3 }, { x: 5, y: 4 }]; // pocket at (5,3)
+    const blocked = [
+      { x: 4, y: 3 },
+      { x: 6, y: 3 },
+      { x: 5, y: 4 },
+    ]; // pocket at (5,3)
     expect(floorIsConnected(buildWalkGrid(16, 12, 3, blocked))).toBe(false);
   });
   it('rugs and wall items do not block walking', () => {
-    expect(blockedTiles([item('r', 'rug_red_gold', 2, 4), item('w', 'art_sunset', 2, 0)])).toEqual([]);
-    expect(blockedTiles([item('s', 'sofa_cream', 2, 4)]).length).toBe(CATALOG_BY_KEY.sofa_cream.footprint!.w * CATALOG_BY_KEY.sofa_cream.footprint!.h);
+    expect(blockedTiles([item('r', 'rug_red_gold', 2, 4), item('w', 'art_sunset', 2, 0)])).toEqual(
+      [],
+    );
+    expect(blockedTiles([item('s', 'sofa_cream', 2, 4)]).length).toBe(
+      CATALOG_BY_KEY.sofa_cream.footprint!.w * CATALOG_BY_KEY.sofa_cream.footprint!.h,
+    );
   });
 });

@@ -19,3 +19,10 @@ class Admin:
 
     def patch(self, table: str, body: dict, **params: str) -> None:
         httpx.patch(f"{self.base}/{table}", params=params, json=body, headers=self.headers, timeout=8).raise_for_status()
+
+    def patch_returning(self, table: str, body: dict, **params: str) -> list[dict]:
+        """PATCH that returns the rows it actually changed (empty if the filters matched nothing)."""
+        headers = {**self.headers, "Prefer": "return=representation"}
+        r = httpx.patch(f"{self.base}/{table}", params=params, json=body, headers=headers, timeout=8)
+        r.raise_for_status()
+        return r.json()

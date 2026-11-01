@@ -30,7 +30,7 @@ const cells = (line: string) => line.trim().replace(/^\||\|$/g, '').split('|').m
 const isTableSep = (line: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
 
 export function parseMarkdown(md: string): Block[] {
-  const lines = md.replace(/<!--[\s\S]*?-->/g, '').split('\n');
+  const lines = md.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n');
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -66,6 +66,8 @@ export function parseMarkdown(md: string): Block[] {
     }
     const para: string[] = [];
     while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|---+\s*$|\s*(\d+\.|[-*])\s)/.test(lines[i]) && !lines[i].trim().startsWith('|')) para.push(lines[i++].trim());
+    // A pipe-prefixed line without a table separator is ordinary text. Always advance.
+    if (para.length === 0) para.push(lines[i++].trim());
     blocks.push({ kind: 'paragraph', inline: parseInline(para.join(' ')) });
   }
   return blocks;

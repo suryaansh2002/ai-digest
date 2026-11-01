@@ -24,25 +24,38 @@ export const SPECIES: { key: string; name: string; rarity: Rarity; weight: numbe
 ];
 export const speciesOf = (key: string) => SPECIES.find((s) => s.key === key);
 
-type Meta = { frameW: number; frameH: number; counts: Record<string, number>; idleMs: number; runMs: number };
+type Meta = {
+  frameW: number;
+  frameH: number;
+  counts: Record<string, number>;
+  idleMs: number;
+  runMs: number;
+};
 export const petMeta = meta as Record<string, Meta>;
 export const petSheetUrl = (key: string) => `/assets/pets/${key}.png`;
 
 export type PetDir = 'front' | 'left' | 'right' | 'back';
 export type PetAnim = 'idle' | 'run';
 export const PET_DIRS: PetDir[] = ['front', 'left', 'right', 'back'];
-export const petDirOf = (d: Dir): PetDir => ({ down: 'front', up: 'back', left: 'left', right: 'right' })[d] as PetDir;
+export const petDirOf = (d: Dir): PetDir =>
+  ({ down: 'front', up: 'back', left: 'left', right: 'right' })[d] as PetDir;
 /** Sheet row for an animation: idle_front, idle_left, idle_right, idle_back, run_front, ... */
-export const petRow = (anim: PetAnim, dir: PetDir) => (anim === 'idle' ? 0 : 4) + PET_DIRS.indexOf(dir);
+export const petRow = (anim: PetAnim, dir: PetDir) =>
+  (anim === 'idle' ? 0 : 4) + PET_DIRS.indexOf(dir);
 
 // --- hunger. The server applies the same decay when feeding (feed_pet in the migration).
 export const DECAY_PER_HOUR = 4;
-export function currentFullness(fullness: number, lastFedAt: string | number | Date, now: number = Date.now()): number {
+export function currentFullness(
+  fullness: number,
+  lastFedAt: string | number | Date,
+  now: number = Date.now(),
+): number {
   const hours = (now - new Date(lastFedAt).getTime()) / 3_600_000;
   return Math.max(0, fullness - Math.floor(Math.max(0, hours) * DECAY_PER_HOUR));
 }
 export type Mood = 'happy' | 'ok' | 'hungry';
-export const moodFor = (fullness: number): Mood => (fullness >= 60 ? 'happy' : fullness >= 30 ? 'ok' : 'hungry');
+export const moodFor = (fullness: number): Mood =>
+  fullness >= 60 ? 'happy' : fullness >= 30 ? 'ok' : 'hungry';
 // Pets never die or run away: low fullness only changes how they look.
 export const MOOD_TEXT: Record<Mood, string> = { happy: 'Happy', ok: 'Fine', hungry: 'Hungry' };
 
@@ -60,14 +73,23 @@ export type PetSim = {
 };
 
 export const newPetSim = (id: string, at: Tile): PetSim => ({
-  id, ...tileCentre(at), dir: 'down', anim: 'idle', sleeping: false, path: [], wait: 0.5,
+  id,
+  ...tileCentre(at),
+  dir: 'down',
+  anim: 'idle',
+  sleeping: false,
+  path: [],
+  wait: 0.5,
 });
 
 /** Pick a random reachable floor tile within `radius` tiles. */
 function pickTarget(p: PetSim, grid: number[][], rng: () => number, radius = 5): Tile[] | null {
   const here = pxToTile(p.x, p.y);
   for (let tries = 0; tries < 8; tries++) {
-    const t = { x: here.x + Math.round((rng() * 2 - 1) * radius), y: here.y + Math.round((rng() * 2 - 1) * radius) };
+    const t = {
+      x: here.x + Math.round((rng() * 2 - 1) * radius),
+      y: here.y + Math.round((rng() * 2 - 1) * radius),
+    };
     if ((t.x === here.x && t.y === here.y) || !isWalkable(grid, t.x, t.y)) continue;
     const path = findPath(grid, here, t);
     if (path && path.length > 1) return path.slice(1);
@@ -81,11 +103,16 @@ export function stepPet(p: PetSim, dt: number, grid: number[][], rng: () => numb
   if (!isWalkable(grid, here.x, here.y)) {
     // Furniture landed on us: hop to the nearest free tile.
     for (let r = 1; r < 12; r++)
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++)
-        if (isWalkable(grid, here.x + dx, here.y + dy)) {
-          Object.assign(p, tileCentre({ x: here.x + dx, y: here.y + dy }), { path: [], wait: 0.5, anim: 'idle' });
-          return;
-        }
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++)
+          if (isWalkable(grid, here.x + dx, here.y + dy)) {
+            Object.assign(p, tileCentre({ x: here.x + dx, y: here.y + dy }), {
+              path: [],
+              wait: 0.5,
+              anim: 'idle',
+            });
+            return;
+          }
     return;
   }
   if (p.path.length) {

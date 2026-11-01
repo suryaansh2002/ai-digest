@@ -17,11 +17,23 @@ function Row({ label, check }: { label: string; check: Check }) {
   );
 }
 
+async function fetchMe(): Promise<Check> {
+  try {
+    const r = await apiFetch('/v1/me');
+    const j = await r.json();
+    return r.ok
+      ? { ok: true, message: `user_id ${j.user_id}` }
+      : { ok: false, message: j.detail ?? `Error ${r.status}` };
+  } catch {
+    return { ok: false, message: 'Server not reachable' };
+  }
+}
+
 /** Diagnostics: proves Supabase, FastAPI and the auth chain all connect. */
 export function StatusPanel() {
   const [sb, setSb] = useState<Check>(pending);
   const [api, setApi] = useState<Check>(pending);
-  const [me, setMe] = useState<Check>({ ok: null, message: 'Not tested yet' });
+  const [me, setMe] = useState<Check>(pending);
 
   useEffect(() => {
     checkSupabase().then((r) => setSb(r));
@@ -31,15 +43,14 @@ export function StatusPanel() {
       .catch(() => setApi({ ok: false, message: 'Server not reachable (core app still works)' }));
   }, []);
 
-  async function callMe() {
+  // Runs by itself when the panel mounts (the state already starts as "Checking...").
+  useEffect(() => {
+    void fetchMe().then(setMe);
+  }, []);
+
+  function callMe() {
     setMe({ ok: null, message: 'Waking the server...' });
-    try {
-      const r = await apiFetch('/v1/me');
-      const j = await r.json();
-      setMe(r.ok ? { ok: true, message: `user_id ${j.user_id}` } : { ok: false, message: j.detail ?? `Error ${r.status}` });
-    } catch {
-      setMe({ ok: false, message: 'Server not reachable' });
-    }
+    void fetchMe().then(setMe);
   }
 
   return (
@@ -50,7 +61,9 @@ export function StatusPanel() {
         <Row label="Server" check={api} />
         <Row label="Auth chain" check={me} />
       </ul>
-      <button className="pixel-btn mt-2" onClick={callMe}>Test /v1/me</button>
+      <button className="pixel-btn mt-2" onClick={callMe}>
+        Test again
+      </button>
     </section>
   );
 }

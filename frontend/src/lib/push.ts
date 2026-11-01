@@ -47,14 +47,23 @@ export async function enablePush(): Promise<void> {
     (await reg.pushManager.getSubscription()) ??
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(env.vapidPublicKey) }));
   const json = sub.toJSON();
-  const res = await apiFetch('/v1/push/subscribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
-  });
-  if (!res.ok) {
+  // apiFetch throws on a network error or timeout (e.g. the server is waking up) instead of
+  // returning a response. Treat that exactly like a refusal: if the server never learned about this
+  // subscription, don't keep it, or Settings would say "on" while no push can ever arrive.
+  let failure: unknown = null;
+  try {
+    const res = await apiFetch('/v1/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+    });
+    if (!res.ok) failure = new Error(`Registration failed with status ${res.status}`);
+  } catch (error) {
+    failure = error;
+  }
+  if (failure) {
     await sub.unsubscribe().catch(() => undefined);
-    throw new Error("Couldn't reach the server. Try again in a moment.");
+    throw new Error("Couldn't reach the server. Try again in a moment.", { cause: failure });
   }
 }
 

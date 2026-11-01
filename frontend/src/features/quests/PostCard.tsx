@@ -3,13 +3,15 @@ import { EMOJIS, toggleReaction, useQuests, type QuestPost } from '../../data/qu
 import { useSession } from '../../data/session';
 import { useOnline } from '../../lib/online';
 import { playSound } from '../../lib/sound';
+import { inkFor } from '../../lib/colour';
 import { PhotoViewer } from './PhotoViewer';
 
 export function PostCard({ post, thumbUrl }: { post: QuestPost; thumbUrl?: string }) {
   const { profile, members } = useSession();
   const reactions = useQuests((s) => s.reactions).filter((r) => r.post_id === post.id);
   const [open, setOpen] = useState(false);
-  const [broken, setBroken] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const broken = Boolean(thumbUrl && failedUrl === thumbUrl);
   const online = useOnline((s) => s.online);
   const author = members.find((m) => m.id === post.user_id);
   const isMine = post.user_id === profile?.id; // you can't react to your own post
@@ -31,10 +33,11 @@ export function PostCard({ post, thumbUrl }: { post: QuestPost; thumbUrl?: strin
       >
         {thumbUrl && !broken ? (
           <img
+            key={thumbUrl}
             src={thumbUrl}
             alt={post.caption ?? 'Quest photo'}
             className="h-full w-full object-cover"
-            onError={() => setBroken(true)}
+            onError={() => setFailedUrl(thumbUrl)}
           />
         ) : (
           <span className="font-pixel text-sm">
@@ -44,12 +47,13 @@ export function PostCard({ post, thumbUrl }: { post: QuestPost; thumbUrl?: strin
       </button>
       <div className="space-y-1 p-3">
         <p className="flex items-center justify-between">
-          <strong className="flex items-center gap-1 font-pixel">
-            <span
-              className="inline-block h-3 w-3"
-              style={{ background: author?.accent_color ?? 'var(--ink)' }}
-              aria-hidden
-            />
+          <strong
+            className="px-1.5 font-pixel"
+            style={{
+              background: author?.accent_color ?? 'var(--ink)',
+              color: inkFor(author?.accent_color ?? '#2A2145'),
+            }}
+          >
             {author?.display_name ?? 'Someone'}
           </strong>
           <span className="text-xs opacity-70">{time}</span>

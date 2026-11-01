@@ -29,21 +29,38 @@ export function AuthScreen() {
         options: { data: { display_name: String(f.get('name')).trim() } },
       });
       if (error) setError(error.message);
-      else if (!data.session) setInfo('Account created. Check your email to confirm, then sign in.');
+      else if (!data.session)
+        setInfo('Account created. Check your email to confirm, then sign in.');
     }
     setBusy(false);
   }
 
   return (
-    <div className="flex h-full items-center justify-center overflow-y-auto p-4">
+    <div
+      className="flex h-full items-center justify-center overflow-y-auto p-4"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top) + 16px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)',
+      }}
+    >
       <form onSubmit={submit} className="pixel-panel w-full max-w-sm space-y-3 p-5">
         <h1 className="font-pixel text-2xl">Pocket Home</h1>
         <p className="text-sm">A tiny home for two, in your pocket.</p>
-        {authMessage && <p className="text-sm text-berry-strong" role="alert">{authMessage}</p>}
+        {authMessage && (
+          <p className="text-sm text-berry-strong" role="alert">
+            {authMessage}
+          </p>
+        )}
         {mode === 'up' && (
           <label className="block text-sm">
             Your name
-            <input name="name" required maxLength={40} autoComplete="nickname" className={inputClass} />
+            <input
+              name="name"
+              required
+              maxLength={40}
+              autoComplete="nickname"
+              className={inputClass}
+            />
           </label>
         )}
         <label className="block text-sm">
@@ -61,8 +78,16 @@ export function AuthScreen() {
             className={inputClass}
           />
         </label>
-        {error && <p className="text-sm text-berry-strong" role="alert">{error}</p>}
-        {info && <p className="text-sm" role="status">{info}</p>}
+        {error && (
+          <p className="text-sm text-berry-strong" role="alert">
+            {error}
+          </p>
+        )}
+        {info && (
+          <p className="text-sm" role="status">
+            {info}
+          </p>
+        )}
         <button className="pixel-btn w-full" type="submit" disabled={busy}>
           {mode === 'in' ? 'Sign in' : 'Create account'}
         </button>

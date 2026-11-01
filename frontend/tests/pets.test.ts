@@ -2,7 +2,17 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildWalkGrid, isWalkable, pxToTile } from '../src/game/grid';
-import { SPECIES, currentFullness, isPetHost, moodFor, newPetSim, petDirOf, petMeta, petRow, stepPet } from '../src/game/pets';
+import {
+  SPECIES,
+  currentFullness,
+  isPetHost,
+  moodFor,
+  newPetSim,
+  petDirOf,
+  petMeta,
+  petRow,
+  stepPet,
+} from '../src/game/pets';
 
 // small deterministic random numbers so the simulation test is repeatable
 function seeded(seed: number) {
@@ -17,15 +27,26 @@ describe('species', () => {
     // 0002 seeded the species; 0009 re-upserts them all (later file wins per key).
     const byKey = new Map<string, { key: string; rarity: string; weight: number }>();
     for (const f of ['0002_seed.sql', '0009_dog.sql']) {
-      const sql = readFileSync(resolve(process.cwd(), `../backend/supabase/migrations/${f}`), 'utf8');
-      for (const m of sql.matchAll(/\('(\w+)',\s*'([^']+)',\s*'(\w+)',\s*(\d+),\s*(?:true|false)\)/g)) byKey.set(m[1], { key: m[1], rarity: m[3], weight: Number(m[4]) });
+      const sql = readFileSync(
+        resolve(process.cwd(), `../backend/supabase/migrations/${f}`),
+        'utf8',
+      );
+      for (const m of sql.matchAll(
+        /\('(\w+)',\s*'([^']+)',\s*'(\w+)',\s*(\d+),\s*(?:true|false)\)/g,
+      ))
+        byKey.set(m[1], { key: m[1], rarity: m[3], weight: Number(m[4]) });
     }
     const rows = [...byKey.values()];
     expect(rows.length).toBe(SPECIES.length);
-    for (const s of SPECIES) expect(rows.find((r) => r.key === s.key), s.key).toMatchObject({ rarity: s.rarity, weight: s.weight });
+    for (const s of SPECIES)
+      expect(
+        rows.find((r) => r.key === s.key),
+        s.key,
+      ).toMatchObject({ rarity: s.rarity, weight: s.weight });
   });
   it('has weights of about 70 / 25 / 5 and a sprite sheet for every species', () => {
-    const total = (r: string) => SPECIES.filter((s) => s.rarity === r).reduce((n, s) => n + s.weight, 0);
+    const total = (r: string) =>
+      SPECIES.filter((s) => s.rarity === r).reduce((n, s) => n + s.weight, 0);
     expect([total('common'), total('uncommon'), total('rare')]).toEqual([70, 25, 5]);
     for (const s of SPECIES) {
       expect(petMeta[s.key], s.key).toBeTruthy();
@@ -50,13 +71,24 @@ describe('hunger', () => {
     expect(currentFullness(50, fed + 5000, fed)).toBe(50);
   });
   it('moves from happy to hungry (pets never die)', () => {
-    expect([moodFor(100), moodFor(59), moodFor(29), moodFor(0)]).toEqual(['happy', 'ok', 'hungry', 'hungry']);
+    expect([moodFor(100), moodFor(59), moodFor(29), moodFor(0)]).toEqual([
+      'happy',
+      'ok',
+      'hungry',
+      'hungry',
+    ]);
   });
 });
 
 describe('wandering', () => {
   it('only ever stands on walkable tiles, moves, and sometimes sleeps', () => {
-    const blocked = [{ x: 5, y: 5 }, { x: 5, y: 6 }, { x: 6, y: 5 }, { x: 9, y: 8 }, { x: 10, y: 8 }];
+    const blocked = [
+      { x: 5, y: 5 },
+      { x: 5, y: 6 },
+      { x: 6, y: 5 },
+      { x: 9, y: 8 },
+      { x: 10, y: 8 },
+    ];
     const grid = buildWalkGrid(16, 12, 3, blocked);
     const rng = seeded(42);
     const pet = newPetSim('p', { x: 4, y: 4 });
@@ -84,7 +116,10 @@ describe('wandering', () => {
   it('drops a route that gets blocked mid-walk', () => {
     const pet = newPetSim('p', { x: 4, y: 4 });
     pet.wait = 0;
-    pet.path = [{ x: 5, y: 4 }, { x: 6, y: 4 }];
+    pet.path = [
+      { x: 5, y: 4 },
+      { x: 6, y: 4 },
+    ];
     const grid = buildWalkGrid(16, 12, 3, [{ x: 5, y: 4 }]);
     stepPet(pet, 0.05, grid, seeded(2));
     expect(pet.path).toEqual([]);
@@ -93,7 +128,12 @@ describe('wandering', () => {
 
 describe('helpers', () => {
   it('maps directions and sheet rows', () => {
-    expect([petDirOf('down'), petDirOf('up'), petDirOf('left'), petDirOf('right')]).toEqual(['front', 'back', 'left', 'right']);
+    expect([petDirOf('down'), petDirOf('up'), petDirOf('left'), petDirOf('right')]).toEqual([
+      'front',
+      'back',
+      'left',
+      'right',
+    ]);
     expect(petRow('idle', 'front')).toBe(0);
     expect(petRow('run', 'back')).toBe(7);
   });

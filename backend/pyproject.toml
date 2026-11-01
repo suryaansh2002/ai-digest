@@ -17,3 +17,18 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 include = ["pocket_home*"]
+
+[tool.coverage.run]
+branch = true
+source = ["pocket_home"]
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+
+[tool.coverage.html]
+directory = "coverage/html"
+
+[tool.coverage.xml]
+output = "coverage/coverage.xml"

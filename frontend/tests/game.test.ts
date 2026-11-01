@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildWalkGrid, isWalkable, pxToTile, tileCentre } from '../src/game/grid';
 import { findPath } from '../src/game/pathfinding';
-import { dirFromVector, easeToward, isNewerPacket, shouldSendMove, stepToward } from '../src/game/movement';
+import {
+  dirFromVector,
+  easeToward,
+  isNewerPacket,
+  shouldSendMove,
+  stepToward,
+} from '../src/game/movement';
 
 describe('grid', () => {
   it('blocks the wall band and out-of-bounds, allows floor', () => {
@@ -25,7 +31,11 @@ describe('grid', () => {
 
 describe('pathfinding', () => {
   it('finds a path around an obstacle', () => {
-    const g = buildWalkGrid(6, 6, 0, [{ x: 2, y: 0 }, { x: 2, y: 1 }, { x: 2, y: 2 }]);
+    const g = buildWalkGrid(6, 6, 0, [
+      { x: 2, y: 0 },
+      { x: 2, y: 1 },
+      { x: 2, y: 2 },
+    ]);
     const p = findPath(g, { x: 0, y: 0 }, { x: 4, y: 0 })!;
     expect(p[0]).toEqual({ x: 0, y: 0 });
     expect(p[p.length - 1]).toEqual({ x: 4, y: 0 });

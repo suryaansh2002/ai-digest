@@ -22,7 +22,8 @@ export function blockedTiles(items: PlacedItem[]): Tile[] {
     const def = CATALOG_BY_KEY[it.key];
     if (def?.placement !== 'floor' || !def.blocksWalking) continue;
     const r = rectOf(it);
-    for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) out.push({ x: r.x + dx, y: r.y + dy });
+    for (let dy = 0; dy < r.h; dy++)
+      for (let dx = 0; dx < r.w; dx++) out.push({ x: r.x + dx, y: r.y + dy });
   }
   return out;
 }
@@ -42,7 +43,12 @@ export function floorIsConnected(grid: number[][]): boolean {
   const stack = [start];
   while (stack.length) {
     const t = stack.pop()!;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
       const nx = t.x + dx;
       const ny = t.y + dy;
       const k = `${nx},${ny}`;
@@ -60,14 +66,21 @@ export function floorIsConnected(grid: number[][]): boolean {
  * and that the floor stays connected so nobody can be trapped.
  * `items` are all currently placed items (the one being moved is excluded by id).
  */
-export function validatePlacement(items: PlacedItem[], cand: Candidate, avatars: Tile[] = []): Verdict {
+export function validatePlacement(
+  items: PlacedItem[],
+  cand: Candidate,
+  avatars: Tile[] = [],
+): Verdict {
   const def = CATALOG_BY_KEY[cand.key];
   if (!def?.placement || !def.footprint) return { ok: false, reason: "This item can't be placed." };
   const rect = rectOf(cand);
   const minY = def.placement === 'wall' ? 0 : WALL_ROWS;
   const maxY = def.placement === 'wall' ? WALL_ROWS : ROOM_ROWS;
   if (rect.x < 0 || rect.x + rect.w > ROOM_COLS || rect.y < minY || rect.y + rect.h > maxY) {
-    return { ok: false, reason: def.placement === 'wall' ? 'Wall items go on the wall.' : 'Keep it on the floor.' };
+    return {
+      ok: false,
+      reason: def.placement === 'wall' ? 'Wall items go on the wall.' : 'Keep it on the floor.',
+    };
   }
 
   const others = items.filter((i) => i.id !== cand.id);
@@ -81,9 +94,15 @@ export function validatePlacement(items: PlacedItem[], cand: Candidate, avatars:
 
   if (def.placement === 'floor' && def.blocksWalking) {
     for (const a of avatars) {
-      if (rectsOverlap(rect, { x: a.x, y: a.y, w: 1, h: 1 })) return { ok: false, reason: 'Someone is standing there.' };
+      if (rectsOverlap(rect, { x: a.x, y: a.y, w: 1, h: 1 }))
+        return { ok: false, reason: 'Someone is standing there.' };
     }
-    const grid = buildWalkGrid(ROOM_COLS, ROOM_ROWS, WALL_ROWS, blockedTiles([...others, { id: 'cand', key: cand.key, x: cand.x, y: cand.y }]));
+    const grid = buildWalkGrid(
+      ROOM_COLS,
+      ROOM_ROWS,
+      WALL_ROWS,
+      blockedTiles([...others, { id: 'cand', key: cand.key, x: cand.x, y: cand.y }]),
+    );
     if (!floorIsConnected(grid)) return { ok: false, reason: 'That would block the way.' };
   }
   return { ok: true };

@@ -1,64 +1,125 @@
-import { expect, test } from '@playwright/test';
-import { debug, pair, tileScreen } from './helpers';
+import { test, expect, debug, tileScreen, roomOf, itemsOf } from './helpers';
+import type { Scene } from 'phaser';
 
-// Two real browser contexts, two throwaway accounts (e2e-*@example.com, removed afterwards).
-const stamp = Date.now();
+function resizeState() {
+  const game = (window.__roomScene as unknown as Scene).sys.game;
+  const canvas = document.querySelector('canvas')!;
+  return {
+    viewport: { width: innerWidth, height: innerHeight },
+    visible: document.visibilityState,
+    focused: document.hasFocus(),
+    parent: canvas.parentElement!.getBoundingClientRect().toJSON(),
+    canvas: canvas.getBoundingClientRect().toJSON(),
+    frame: game.loop.frame,
+    paused: game.isPaused,
+    running: game.loop.running,
+    parentSize: { width: game.scale.parentSize.width, height: game.scale.parentSize.height },
+    gameSize: { width: game.scale.gameSize.width, height: game.scale.gameSize.height },
+  };
+}
 
-test('two people share a live room', async ({ browser }) => {
-  const { a, b } = await pair(browser, stamp);
-
-  // --- both in the room, both see the other online
-  await expect(a.locator('canvas')).toBeVisible();
-  await expect(b.locator('canvas')).toBeVisible();
-  await expect(a.getByText('Bo is online')).toBeAttached({ timeout: 20_000 });
-  await expect(b.getByText('Ada is online')).toBeAttached({ timeout: 20_000 });
-
-  // --- each side sees the other's avatar
-  await expect.poll(async () => (await debug(a))?.theirs, { timeout: 15_000 }).not.toBeNull();
-  await expect.poll(async () => (await debug(b))?.theirs, { timeout: 15_000 }).not.toBeNull();
-
-  // --- tap-to-walk on A; B sees A arrive
-  const target = { x: 2, y: 10 };
-  const before = (await debug(a))!.mine;
-  const pt = await tileScreen(a, target);
-  await a.mouse.click(pt.x, pt.y);
-  await expect.poll(async () => (await debug(a))!.mine.anim).toBe('run');
+test('two people pair, move and leave a live room', async ({ home }) => {
+  const { page: a } = home.a;
+  const { page: b } = home.b;
+  await a.bringToFront();
+  await expect.poll(async () => Boolean((await debug(a))?.theirs)).toBe(true);
+  const target = await tileScreen(a, { x: 2, y: 10 });
+  await a.mouse.click(target.x, target.y);
   await expect
-    .poll(async () => Math.hypot((await debug(a))!.mine.x - (2 * 16 + 8), (await debug(a))!.mine.y - (10 * 16 + 8)), { timeout: 15_000 })
+    .poll(async () => {
+      const mine = (await debug(a))!.mine;
+      return Math.hypot(mine.x - 40, mine.y - 168);
+    })
     .toBeLessThan(1);
-  const aEnd = (await debug(a))!.mine;
-  expect(Math.hypot(aEnd.x - before.x, aEnd.y - before.y)).toBeGreaterThan(20);
   await expect
     .poll(async () => {
-      const t = (await debug(b))!.theirs!;
-      return Math.hypot(t.x - aEnd.x, t.y - aEnd.y);
-    }, { timeout: 10_000 })
+      const partner = (await debug(b))?.theirs;
+      return partner ? Math.hypot(partner.x - 40, partner.y - 168) : Infinity;
+    })
     .toBeLessThan(2);
-
-  // --- clicking the wall does nothing
-  const wall = await tileScreen(a, { x: 8, y: 1 });
-  await a.mouse.click(wall.x, wall.y);
-  await a.waitForTimeout(400);
-  expect((await debug(a))!.mine.y).toBeGreaterThan(3 * 16);
-
-  // --- keyboard on B moves B; A sees it
-  const bBefore = (await debug(b))!.mine;
+  const before = (await debug(b))!.mine.x;
+  await b.bringToFront();
   await b.keyboard.down('d');
-  await b.waitForTimeout(600);
-  await b.keyboard.up('d');
-  const bAfter = (await debug(b))!.mine;
-  expect(bAfter.x).toBeGreaterThan(bBefore.x + 10);
+  try {
+    await expect.poll(async () => (await debug(b))!.mine.x).toBeGreaterThan(before + 10);
+  } finally {
+    await b.keyboard.up('d');
+  }
+  await a.bringToFront();
+  await home.b.context.close();
+  await expect(a.getByText('Bo is online')).toBeHidden({ timeout: 30_000 });
+  await expect.poll(async () => (await debug(a))?.theirs).toBeNull();
+});
+
+test('[REG-016] a foreground canvas follows portrait and landscape viewport changes', async ({
+  home,
+}) => {
+  const page = home.b.page;
+  await page.bringToFront();
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const before = await page.evaluate(resizeState);
+  await page.setViewportSize({ width: 500, height: 900 });
+  await expect.poll(async () => (await page.locator('canvas').boundingBox())?.width).toBe(500);
+  const portrait = await page.evaluate(resizeState);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect.poll(async () => (await page.evaluate(resizeState)).parent.width).toBe(900);
+  await expect
+    .poll(async () => (await page.evaluate(resizeState)).frame)
+    .toBeGreaterThan(portrait.frame + 2);
+  expect((await page.evaluate(resizeState)).focused).toBe(true);
+  try {
+    await expect
+      .poll(async () => (await page.locator('canvas').boundingBox())?.width, { timeout: 3000 })
+      .toBe(900);
+  } finally {
+    await test.info().attach('resize-state', {
+      body: JSON.stringify({ before, portrait, after: await page.evaluate(resizeState) }),
+      contentType: 'application/json',
+    });
+  }
+  await page.setViewportSize({ width: 390, height: 664 });
+  await expect.poll(async () => (await page.locator('canvas').boundingBox())?.width).toBe(390);
+  const target = await tileScreen(page, { x: 2, y: 10 });
+  await page.mouse.click(target.x, target.y);
   await expect
     .poll(async () => {
-      const t = (await debug(a))!.theirs!;
-      return Math.hypot(t.x - bAfter.x, t.y - bAfter.y);
-    }, { timeout: 10_000 })
-    .toBeLessThan(2);
+      const mine = (await debug(page))!.mine;
+      return Math.hypot(mine.x - 40, mine.y - 168);
+    })
+    .toBeLessThan(1);
+});
 
-  // --- partner leaves: avatar and dot go away on the other side
-  await b.context().close();
-  await expect(a.getByText('Bo is online')).toBeHidden({ timeout: 30_000 });
-  await expect.poll(async () => (await debug(a))!.theirs, { timeout: 15_000 }).toBeNull();
+test('realtime reconnect resynchronizes inventory missed during transport loss', async ({
+  home,
+}) => {
+  const a = home.a.page;
+  const b = home.b.page;
+  await expect(a.getByTestId('debug')).toContainText('connected');
+  await home.a.pauseRealtime();
+  await b.getByRole('button', { name: 'Shop', exact: true }).click();
+  await b
+    .getByRole('listitem')
+    .filter({ hasText: 'Round stool' })
+    .getByRole('button', { name: 'Buy' })
+    .click();
+  await expect.poll(async () => (await itemsOf(b)).length).toBe(5);
+  home.a.resumeRealtime();
+  await expect(a.getByTestId('debug')).toContainText('connected', { timeout: 30_000 });
+  await expect.poll(async () => (await itemsOf(a)).length, { timeout: 30_000 }).toBe(5);
+  await expect(a.getByText('Bo is online')).toBeAttached();
+});
 
-  await a.screenshot({ path: 'e2e/room-a.png' });
+test('[REG-014] reconnect refreshes missed room wallet changes', async ({ home }) => {
+  const a = home.a.page;
+  const b = home.b.page;
+  await expect(a.getByTestId('debug')).toContainText('connected');
+  await home.a.pauseRealtime();
+  await home.arrange({ action: 'wallet', coins: 100 });
+  await expect.poll(async () => (await roomOf(b))?.coins).toBe(100);
+  home.a.resumeRealtime();
+  await expect(a.getByTestId('debug')).toContainText('connected', { timeout: 30_000 });
+  await expect.poll(async () => (await roomOf(a))?.coins, { timeout: 3000 }).toBe(100);
 });

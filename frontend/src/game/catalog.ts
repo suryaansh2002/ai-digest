@@ -25,22 +25,83 @@ export type CatalogEntry = {
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 const floorItem = (
-  key: string, kind: 'furniture' | 'decor', name: string, price: number,
-  sprite: Rect, w: number, h: number, extra: Partial<CatalogEntry> = {},
+  key: string,
+  kind: 'furniture' | 'decor',
+  name: string,
+  price: number,
+  sprite: Rect,
+  w: number,
+  h: number,
+  extra: Partial<CatalogEntry> = {},
 ): CatalogEntry => ({
-  key, kind, name, price, purchasable: true, placement: 'floor', footprint: { w, h }, blocksWalking: true, sprite, ...extra,
+  key,
+  kind,
+  name,
+  price,
+  purchasable: true,
+  placement: 'floor',
+  footprint: { w, h },
+  blocksWalking: true,
+  sprite,
+  ...extra,
 });
-const rug = (key: string, name: string, price: number, sprite: Rect, w: number, h: number): CatalogEntry => ({
-  key, kind: 'decor', name, price, purchasable: true, placement: 'rug', footprint: { w, h }, blocksWalking: false, sprite,
+const rug = (
+  key: string,
+  name: string,
+  price: number,
+  sprite: Rect,
+  w: number,
+  h: number,
+): CatalogEntry => ({
+  key,
+  kind: 'decor',
+  name,
+  price,
+  purchasable: true,
+  placement: 'rug',
+  footprint: { w, h },
+  blocksWalking: false,
+  sprite,
 });
-const wallItem = (key: string, name: string, price: number, sprite: Rect, w: number, h: number): CatalogEntry => ({
-  key, kind: 'decor', name, price, purchasable: true, placement: 'wall', footprint: { w, h }, blocksWalking: false, sprite,
+const wallItem = (
+  key: string,
+  name: string,
+  price: number,
+  sprite: Rect,
+  w: number,
+  h: number,
+): CatalogEntry => ({
+  key,
+  kind: 'decor',
+  name,
+  price,
+  purchasable: true,
+  placement: 'wall',
+  footprint: { w, h },
+  blocksWalking: false,
+  sprite,
 });
-const food = (key: string, name: string, price: number, sprite: Rect, foodValue: number): CatalogEntry => ({
-  key, kind: 'food', name, price, purchasable: true, sprite, foodValue,
+const food = (
+  key: string,
+  name: string,
+  price: number,
+  sprite: Rect,
+  foodValue: number,
+): CatalogEntry => ({
+  key,
+  kind: 'food',
+  name,
+  price,
+  purchasable: true,
+  sprite,
+  foodValue,
 });
 const theme = (key: string, kind: 'wall' | 'floor', name: string): CatalogEntry => ({
-  key, kind, name, price: 0, purchasable: true,
+  key,
+  kind,
+  name,
+  price: 0,
+  purchasable: true,
 });
 
 export const CATALOG: CatalogEntry[] = [
@@ -55,10 +116,22 @@ export const CATALOG: CatalogEntry[] = [
   theme('floor_grey', 'floor', 'Grey stone'),
 
   // --- starter pieces (free, already placed in a new room)
-  floorItem('bed_basic', 'furniture', 'Cozy bed', 0, r(92, 16, 42, 33), 3, 2, { purchasable: false, starter: { x: 2, y: 4 } }),
-  floorItem('sofa_basic', 'furniture', 'Little sofa', 0, r(17, 1156, 47, 28), 3, 2, { purchasable: false, starter: { x: 9, y: 5 } }),
-  floorItem('table_basic', 'furniture', 'Small table', 0, r(12, 160, 40, 36), 3, 2, { purchasable: false, starter: { x: 6, y: 8 } }),
-  floorItem('plant_basic', 'decor', 'Leafy plant', 0, r(167, 713, 18, 31), 1, 1, { purchasable: false, starter: { x: 13, y: 4 } }),
+  floorItem('bed_basic', 'furniture', 'Cozy bed', 0, r(92, 16, 42, 33), 3, 2, {
+    purchasable: false,
+    starter: { x: 2, y: 4 },
+  }),
+  floorItem('sofa_basic', 'furniture', 'Little sofa', 0, r(17, 1156, 47, 28), 3, 2, {
+    purchasable: false,
+    starter: { x: 9, y: 5 },
+  }),
+  floorItem('table_basic', 'furniture', 'Small table', 0, r(12, 160, 40, 36), 3, 2, {
+    purchasable: false,
+    starter: { x: 6, y: 8 },
+  }),
+  floorItem('plant_basic', 'decor', 'Leafy plant', 0, r(167, 713, 18, 31), 1, 1, {
+    purchasable: false,
+    starter: { x: 13, y: 4 },
+  }),
 
   // --- furniture
   floorItem('bed_cream', 'furniture', 'Cream bed', 90, r(92, 48, 42, 33), 3, 2),
@@ -111,6 +184,8 @@ export const CATALOG: CatalogEntry[] = [
   { key: 'egg_basic', kind: 'egg', name: 'Forest egg', price: 50, purchasable: true },
 ];
 
-export const CATALOG_BY_KEY: Record<string, CatalogEntry> = Object.fromEntries(CATALOG.map((c) => [c.key, c]));
+export const CATALOG_BY_KEY: Record<string, CatalogEntry> = Object.fromEntries(
+  CATALOG.map((c) => [c.key, c]),
+);
 
 export const entriesOfKind = (kind: Kind) => CATALOG.filter((c) => c.kind === kind);
