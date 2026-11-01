@@ -23,8 +23,12 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
 
   function teardown() {
     clearTimeout(retryTimer);
-    if (channel) void supabase.removeChannel(channel);
+    const old = channel;
+    // Detach before removing: removeChannel reports `CLOSED` synchronously when the channel can't
+    // push (e.g. iOS suspended the socket), and a channel that is no longer ours must not start
+    // a reconnect, which flashed "Reconnecting..." and queued a stray retry.
     channel = null;
+    if (old) void supabase.removeChannel(old);
   }
 
   function scheduleReconnect() {
@@ -40,6 +44,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
     const ch = supabase.channel(`room:${roomId}`, {
       config: { presence: { key: me.user_id }, broadcast: { self: false } },
     });
+    channel = ch; // current from the start, so only this channel's statuses pass the guard below
     ch.on('presence', { event: 'sync' }, () => {
       const others = Object.entries(ch.presenceState<PresenceMeta>())
         .filter(([key]) => key !== me.user_id)
@@ -118,7 +123,6 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
           scheduleReconnect();
         }
       });
-    channel = ch;
   }
 
   const offMove = bus.on('localMove', (packet) => {

@@ -20,6 +20,7 @@ Pocket Home is a tiny shared pixel room for exactly two people. You both live in
 | **Feed** | Browse every photo, react with ❤️ 😂 😮 🥹 🔥, view full-screen | Feed tab |
 | **Pets** | Hatch eggs, name pets, feed them, watch them wander | Pets tab |
 | **Notifications** | Get a nudge when your partner posts, and a daily reminder | Settings |
+| **Nudge** | Send your partner a sweet preset message like "thinking of you" | Room tab, Nudge button |
 | **Make it yours** | Name, accent colour, character, sound, animations | Settings |
 | **Offline** | Open a saved copy of your room with no signal | Automatic |
 | **Install** | Put it on your home screen like an app | Settings |
@@ -248,10 +249,13 @@ Open it with the gear in the top right.
 
 ## Notifications
 
-Pocket Home can send you two kinds of notification:
+Pocket Home can send you three kinds of notification:
 
 - **Your partner posted:** a few seconds after they post their first photo of the day (extra photos don't send one). Tapping it opens the Feed.
 - **Daily reminder:** once a day, **only if you haven't posted yet**. Tapping it opens the Quests tab. If you've already posted, you won't get one.
+- **A nudge from your partner:** a short sweet message they chose on purpose (see below). Tapping it opens the room.
+
+**Sending a nudge:** on the Room tab, tap **Nudge** (bottom left) and pick one of four messages: *Thinking of you*, *Miss you*, *Sending a hug* or *You've got this*. You can't type your own. Your partner gets it as a notification if they turned notifications on; if they haven't, nothing happens and you won't be told. The button needs a connection and the notification server, so if it can't send you'll see a short message and can try again.
 
 **Turning them on:** Settings → Notifications → **Turn notifications on**, then allow when your phone asks. It's per device, and you can turn it off the same way any time.
 
@@ -309,7 +313,8 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 | Wait a few hours | pets get hungrier (4% an hour) |
 | Feed a pet | its fullness rises by the food's value |
 | Change wall or floor | both rooms update at once, free |
-| Turn notifications on | your partner's posts and a daily reminder reach this device |
+| Turn notifications on | your partner's posts, nudges and a daily reminder reach this device |
+| Tap Nudge and pick a message | your partner gets that message as a notification |
 | Go offline | you see the saved copy; actions switch off |
 | Change character or colour | your partner sees it live |
 

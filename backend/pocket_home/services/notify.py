@@ -53,6 +53,34 @@ def notify_quest_posted(settings: Settings, admin: Admin, room_id: str, poster_i
     return push_to_users(settings, admin, partner_ids, payload)
 
 
+# Preset nudges: the client sends only a key, so it can never choose the wording or the recipient.
+NUDGES: dict[str, str] = {
+    "thinking": "{name} is thinking of you.",
+    "miss": "{name} misses you.",
+    "hug": "{name} sent you a hug.",
+    "cheer": "{name} says you've got this.",
+}
+
+
+def notify_nudge(settings: Settings, admin: Admin, sender_id: str, kind: str) -> int:
+    """Pushes a preset nudge from `sender_id` to the other member(s) of their room. Returns how many were sent."""
+    memberships = admin.get("room_members", select="room_id", user_id=f"eq.{sender_id}")
+    if not memberships:
+        return 0
+    room_id = memberships[0]["room_id"]
+    members = [m["user_id"] for m in admin.get("room_members", select="user_id", room_id=f"eq.{room_id}")]
+    partner_ids = [m for m in members if m != sender_id]
+    names = admin.get("profiles", select="display_name", id=f"eq.{sender_id}")
+    name = names[0]["display_name"] if names else "Your partner"
+    payload = {
+        "title": "Pocket Home",
+        "body": NUDGES[kind].format(name=name),
+        "url": "/",
+        "tag": "nudge",
+    }
+    return push_to_users(settings, admin, partner_ids, payload)
+
+
 def claim_reminder_day(admin: Admin, room_id: str, today: str) -> bool:
     """Atomically marks today's reminder as taken. Only one concurrent job gets True for a room-day.
 

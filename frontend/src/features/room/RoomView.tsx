@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLive } from '../../data/live';
 import { useSession } from '../../data/session';
+import { useAfterDelay } from '../../lib/useAfterDelay';
 import type { RoomGame } from '../../game/createGame';
 import { DebugOverlay } from './DebugOverlay';
 import { EditOverlay } from '../decorate/EditOverlay';
-import { stopEditing } from '../decorate/editStore';
+import { stopEditing, useEdit } from '../decorate/editStore';
+import { NudgeButton } from './NudgeButton';
+
+// Short drops (Wi-Fi/cellular handoff, resuming the app) recover in about a second: don't flash for those.
+const RECONNECT_BANNER_DELAY_MS = 2500;
 
 /** Hosts the Phaser canvas. Phaser is loaded on demand so the app shell opens fast. */
 export function RoomView() {
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<RoomGame | null>(null);
-  const { profile, room } = useSession();
-  const connection = useLive((s) => s.connection);
+  const { profile, room, members } = useSession();
+  const partner = members.find((m) => m.id !== profile?.id);
+  const editing = useEdit((s) => s.editing);
+  const showReconnecting = useAfterDelay(useLive((s) => s.connection) === 'reconnecting', RECONNECT_BANNER_DELAY_MS);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -57,8 +64,9 @@ export function RoomView() {
         </div>
       )}
       {ready && <EditOverlay />}
+      {ready && !editing && partner && <NudgeButton partnerName={partner.display_name} />}
       <DebugOverlay getFps={() => game.current?.fps() ?? 0} />
-      {connection === 'reconnecting' && (
+      {showReconnecting && (
         <p className="pixel-btn pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 text-sm leading-[44px]" role="status">
           Reconnecting...
         </p>
