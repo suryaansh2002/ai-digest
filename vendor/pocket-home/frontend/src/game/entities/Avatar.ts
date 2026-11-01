@@ -1,9 +1,11 @@
+import { inkFor } from '../../lib/colour';
 import Phaser from 'phaser';
 import { CHARACTERS, characterOrFallback, DIR_ORDER, FRAMES_PER_DIR } from '../characters';
 import { TILE_SIZE } from '../config';
 import type { Anim, Dir } from '../movement';
 
-export const spriteKey = (character: string, anim: Anim) => `${characterOrFallback(character)}_${anim}`;
+export const spriteKey = (character: string, anim: Anim) =>
+  `${characterOrFallback(character)}_${anim}`;
 
 /** Registers idle/run animations for every character, once. */
 export function createAvatarAnims(scene: Phaser.Scene) {
@@ -48,14 +50,15 @@ export class Avatar {
     this.x = x;
     this.y = y;
     this.character = characterOrFallback(character);
-    this.ring = scene.add.ellipse(x, y + 6, 14, 6).setStrokeStyle(1, Phaser.Display.Color.HexStringToColor(accent).color);
+    const ac = Phaser.Display.Color.HexStringToColor(accent).color;
+    this.ring = scene.add.ellipse(x, y + 6, 18, 8, ac, 0.55).setStrokeStyle(1, ac);
     this.sprite = scene.add.sprite(x, y + 8, spriteKey(this.character, 'idle')).setOrigin(0.5, 1);
     this.label = scene.add
       .text(x, y - 24, name, {
         fontFamily: '"Pixelify Sans", monospace',
         fontSize: '6px',
-        color: '#ffffff',
-        backgroundColor: '#2A2145',
+        color: inkFor(accent),
+        backgroundColor: accent,
         padding: { x: 2, y: 0 },
         resolution: 2,
       })
@@ -66,7 +69,9 @@ export class Avatar {
   setIdentity(character: string, name: string, accent: string) {
     this.character = characterOrFallback(character);
     this.label.setText(name);
-    this.ring.setStrokeStyle(1, Phaser.Display.Color.HexStringToColor(accent).color);
+    const ac = Phaser.Display.Color.HexStringToColor(accent).color;
+    this.ring.setFillStyle(ac, 0.55).setStrokeStyle(1, ac);
+    this.label.setColor(inkFor(accent)).setBackgroundColor(accent);
     this.refresh(true);
   }
 

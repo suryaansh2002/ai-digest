@@ -1,11 +1,11 @@
 import type { Dir } from './movement';
 
-// profiles.character_key -> LimeZu character file. Add a key here to offer a new character.
+// profiles.character_key -> character file (LimeZu free characters, hair recoloured by scripts/make_characters.py). Add a key here to offer a new character.
 export const CHARACTERS: Record<string, { name: string; file: string }> = {
-  char_01: { name: 'Adam', file: 'Adam' },
-  char_02: { name: 'Alex', file: 'Alex' },
-  char_03: { name: 'Amelia', file: 'Amelia' },
-  char_04: { name: 'Bob', file: 'Bob' },
+  char_01: { name: 'Luke', file: 'GuyBlonde' },
+  char_02: { name: 'Max', file: 'GuyBrunette' },
+  char_03: { name: 'Chloe', file: 'GirlBlonde' },
+  char_04: { name: 'Ella', file: 'GirlBrunette' },
 };
 
 export const characterKeys = Object.keys(CHARACTERS);

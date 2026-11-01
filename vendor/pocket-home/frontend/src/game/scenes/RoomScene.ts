@@ -1,10 +1,26 @@
 import Phaser from 'phaser';
 import { bus } from '../bus';
 import { characterKeys, CHARACTERS } from '../characters';
-import { HEARTBEAT_MS, ROOM_COLS, ROOM_H, ROOM_ROWS, ROOM_W, TILE_SIZE, WALK_SPEED, WALL_ROWS } from '../config';
+import {
+  HEARTBEAT_MS,
+  ROOM_COLS,
+  ROOM_H,
+  ROOM_ROWS,
+  ROOM_W,
+  TILE_SIZE,
+  WALK_SPEED,
+  WALL_ROWS,
+} from '../config';
 import { createAvatarAnims, spriteKey, Avatar } from '../entities/Avatar';
 import { buildWalkGrid, isWalkable, pxToTile, tileCentre, type Tile } from '../grid';
-import { dirFromVector, easeToward, isNewerPacket, shouldSendMove, stepToward, type MovePacket } from '../movement';
+import {
+  dirFromVector,
+  easeToward,
+  isNewerPacket,
+  shouldSendMove,
+  stepToward,
+  type MovePacket,
+} from '../movement';
 import { findPath } from '../pathfinding';
 import { floorFrame, wallFrame } from '../themes';
 import { useLive, type PresenceMeta } from '../../data/live';
@@ -36,7 +52,10 @@ export class RoomScene extends Phaser.Scene {
   private theirTarget: MovePacket | null = null;
   private theirLastT = 0;
   private path: Tile[] = [];
-  private keys!: Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'LEFT' | 'DOWN' | 'RIGHT', Phaser.Input.Keyboard.Key>;
+  private keys!: Record<
+    'W' | 'A' | 'S' | 'D' | 'UP' | 'LEFT' | 'DOWN' | 'RIGHT',
+    Phaser.Input.Keyboard.Key
+  >;
   private lastSent: MovePacket | null = null;
   private lastSentAt = 0;
   private cleanups: Array<() => void> = [];
@@ -58,14 +77,27 @@ export class RoomScene extends Phaser.Scene {
 
   preload() {
     for (const [species, m] of Object.entries(petMeta)) {
-      this.load.spritesheet(`pet_${species}`, `/assets/pets/${species}.png`, { frameWidth: m.frameW, frameHeight: m.frameH });
+      this.load.spritesheet(`pet_${species}`, `/assets/pets/${species}.png`, {
+        frameWidth: m.frameW,
+        frameHeight: m.frameH,
+      });
     }
     this.load.image('interiors', `${ASSET_BASE}/interiors.png`);
-    this.load.spritesheet('room_builder', `${ASSET_BASE}/room_builder.png`, { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
+    this.load.spritesheet('room_builder', `${ASSET_BASE}/room_builder.png`, {
+      frameWidth: TILE_SIZE,
+      frameHeight: TILE_SIZE,
+    });
     for (const key of characterKeys) {
       const file = CHARACTERS[key].file;
-      this.load.spritesheet(spriteKey(key, 'idle'), `${ASSET_BASE}/characters/${file}_idle_anim.png`, { frameWidth: 16, frameHeight: 32 });
-      this.load.spritesheet(spriteKey(key, 'run'), `${ASSET_BASE}/characters/${file}_run.png`, { frameWidth: 16, frameHeight: 32 });
+      this.load.spritesheet(
+        spriteKey(key, 'idle'),
+        `${ASSET_BASE}/characters/${file}_idle_anim.png`,
+        { frameWidth: 16, frameHeight: 32 },
+      );
+      this.load.spritesheet(spriteKey(key, 'run'), `${ASSET_BASE}/characters/${file}_run.png`, {
+        frameWidth: 16,
+        frameHeight: 32,
+      });
     }
   }
 
@@ -78,7 +110,14 @@ export class RoomScene extends Phaser.Scene {
     // Start on a tile that depends on the user id, so the two avatars don't spawn on top of each other.
     const slot = this.cfg.me.user_id.charCodeAt(0) % 2;
     const start = tileCentre({ x: slot ? 9 : 6, y: 7 });
-    this.mine = new Avatar(this, start.x, start.y, this.cfg.me.character_key, this.cfg.me.display_name, this.cfg.me.accent_color);
+    this.mine = new Avatar(
+      this,
+      start.x,
+      start.y,
+      this.cfg.me.character_key,
+      this.cfg.me.display_name,
+      this.cfg.me.accent_color,
+    );
 
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT') as typeof this.keys;
@@ -106,7 +145,12 @@ export class RoomScene extends Phaser.Scene {
         if (s.items !== prev.items) this.onItemsChanged();
       }),
       useEdit.subscribe((s, prev) => {
-        if (s.editing !== prev.editing || s.selectedId !== prev.selectedId || s.placingId !== prev.placingId) this.onEditChanged();
+        if (
+          s.editing !== prev.editing ||
+          s.selectedId !== prev.selectedId ||
+          s.placingId !== prev.placingId
+        )
+          this.onEditChanged();
       }),
     );
     this.onItemsChanged();
@@ -133,16 +177,25 @@ export class RoomScene extends Phaser.Scene {
     const toScreen = (t: Tile) => {
       const c = tileCentre(t);
       const rect = this.game.canvas.getBoundingClientRect();
-      return { x: rect.left + (c.x - cam.worldView.x) * cam.zoom, y: rect.top + (c.y - cam.worldView.y) * cam.zoom };
+      return {
+        x: rect.left + (c.x - cam.worldView.x) * cam.zoom,
+        y: rect.top + (c.y - cam.worldView.y) * cam.zoom,
+      };
     };
     return {
       mine: { x: this.mine.x, y: this.mine.y, anim: this.mine.anim },
-      theirs: this.theirs && this.theirTarget ? { x: this.theirs.x, y: this.theirs.y, anim: this.theirs.anim } : null,
+      theirs:
+        this.theirs && this.theirTarget
+          ? { x: this.theirs.x, y: this.theirs.y, anim: this.theirs.anim }
+          : null,
       tileToScreen: toScreen,
       pets: this.pets.debug(),
       worldToScreen: (wx: number, wy: number) => {
         const rect = this.game.canvas.getBoundingClientRect();
-        return { x: rect.left + (wx - cam.worldView.x) * cam.zoom, y: rect.top + (wy - cam.worldView.y) * cam.zoom };
+        return {
+          x: rect.left + (wx - cam.worldView.x) * cam.zoom,
+          y: rect.top + (wy - cam.worldView.y) * cam.zoom,
+        };
       },
     };
   }
@@ -164,8 +217,14 @@ export class RoomScene extends Phaser.Scene {
     this.tiles = [];
     for (let y = 0; y < ROOM_ROWS; y++) {
       for (let x = 0; x < ROOM_COLS; x++) {
-        const frame = y < WALL_ROWS ? wallFrame(wallKey, x, y, WALL_ROWS) : floorFrame(floorKey, x, y);
-        this.tiles.push(this.add.image(x * TILE_SIZE, y * TILE_SIZE, 'room_builder', frame).setOrigin(0).setDepth(-1000));
+        const frame =
+          y < WALL_ROWS ? wallFrame(wallKey, x, y, WALL_ROWS) : floorFrame(floorKey, x, y);
+        this.tiles.push(
+          this.add
+            .image(x * TILE_SIZE, y * TILE_SIZE, 'room_builder', frame)
+            .setOrigin(0)
+            .setDepth(-1000),
+        );
       }
     }
   }
@@ -196,7 +255,14 @@ export class RoomScene extends Phaser.Scene {
     const t = this.worldTile(pointer);
     if (this.dragId) {
       const item = this.itemById(this.dragId);
-      if (item) this.updateGhost(item.item_key, t.x - this.dragGrab.x, t.y - this.dragGrab.y, this.dragId, item.flipped);
+      if (item)
+        this.updateGhost(
+          item.item_key,
+          t.x - this.dragGrab.x,
+          t.y - this.dragGrab.y,
+          this.dragId,
+          item.flipped,
+        );
     } else if (useEdit.getState().placingId) {
       this.moveGhostTo(t);
     }
@@ -283,13 +349,31 @@ export class RoomScene extends Phaser.Scene {
     const item = this.itemById(useEdit.getState().placingId);
     if (!item) return;
     const fp = CATALOG_BY_KEY[item.item_key].footprint!;
-    this.updateGhost(item.item_key, t.x - Math.floor((fp.w - 1) / 2), t.y - Math.floor((fp.h - 1) / 2), undefined, false);
+    this.updateGhost(
+      item.item_key,
+      t.x - Math.floor((fp.w - 1) / 2),
+      t.y - Math.floor((fp.h - 1) / 2),
+      undefined,
+      false,
+    );
   }
 
-  private updateGhost(key: string, x: number, y: number, excludeId: string | undefined, flipped: boolean) {
-    const verdict = validatePlacement(this.placedItems(), { id: excludeId, key, x, y }, this.avatarTiles());
+  private updateGhost(
+    key: string,
+    x: number,
+    y: number,
+    excludeId: string | undefined,
+    flipped: boolean,
+  ) {
+    const verdict = validatePlacement(
+      this.placedItems(),
+      { id: excludeId, key, x, y },
+      this.avatarTiles(),
+    );
     this.furniture.showGhost(key, x, y, verdict.ok, flipped);
-    useEdit.setState({ ghost: { x, y, ok: verdict.ok, reason: verdict.ok ? null : verdict.reason } });
+    useEdit.setState({
+      ghost: { x, y, ok: verdict.ok, reason: verdict.ok ? null : verdict.reason },
+    });
   }
 
   private onEditChanged() {
@@ -319,9 +403,10 @@ export class RoomScene extends Phaser.Scene {
     const def = CATALOG_BY_KEY[key];
     const rows = def.placement === 'wall' ? [0, 1, 2] : [6, 7, 8, 5, 9, 4, 10, 3, 11];
     const placed = this.placedItems();
-    for (const y of rows) for (const x of [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12, 0, 13]) {
-      if (validatePlacement(placed, { key, x, y }, this.avatarTiles()).ok) return { x, y };
-    }
+    for (const y of rows)
+      for (const x of [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12, 0, 13]) {
+        if (validatePlacement(placed, { key, x, y }, this.avatarTiles()).ok) return { x, y };
+      }
     return { x: 6, y: def.placement === 'wall' ? 0 : 6 + Math.min(0, h - w) };
   }
 
@@ -337,7 +422,8 @@ export class RoomScene extends Phaser.Scene {
       // Conflict rule: the partner moved/removed the thing we're dragging, so cancel gracefully.
       const item = this.itemById(this.dragId);
       const o = this.dragOrigin;
-      if (!item || !item.is_placed || (o && (item.tile_x !== o.x || item.tile_y !== o.y))) this.endDrag();
+      if (!item || !item.is_placed || (o && (item.tile_x !== o.x || item.tile_y !== o.y)))
+        this.endDrag();
     }
     this.path = this.path.filter((t) => isWalkable(this.grid, t.x, t.y));
     this.keepAvatarOnFloor();
@@ -349,7 +435,16 @@ export class RoomScene extends Phaser.Scene {
     const me = this.mine;
     if (Math.hypot(me.x - x, me.y - y) > 8 || this.path.length) return;
     const here = pxToTile(me.x, me.y);
-    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    for (const [dx, dy] of [
+      [2, 0],
+      [-2, 0],
+      [0, 2],
+      [0, -2],
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ]) {
       if (isWalkable(this.grid, here.x + dx, here.y + dy)) {
         this.path = [{ x: here.x + dx, y: here.y + dy }];
         return;
@@ -364,15 +459,16 @@ export class RoomScene extends Phaser.Scene {
     const here = pxToTile(me.x, me.y);
     if (isWalkable(this.grid, here.x, here.y)) return;
     for (let r = 1; r < 12; r++) {
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        if (isWalkable(this.grid, here.x + dx, here.y + dy)) {
-          const c = tileCentre({ x: here.x + dx, y: here.y + dy });
-          me.x = c.x;
-          me.y = c.y;
-          this.path = [];
-          return;
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (isWalkable(this.grid, here.x + dx, here.y + dy)) {
+            const c = tileCentre({ x: here.x + dx, y: here.y + dy });
+            me.x = c.x;
+            me.y = c.y;
+            this.path = [];
+            return;
+          }
         }
-      }
     }
   }
 
@@ -389,7 +485,14 @@ export class RoomScene extends Phaser.Scene {
       this.theirs.setIdentity(meta.character_key, meta.display_name, meta.accent_color);
     } else {
       // Hidden until their first position packet arrives.
-      this.theirs = new Avatar(this, -100, -100, meta.character_key, meta.display_name, meta.accent_color);
+      this.theirs = new Avatar(
+        this,
+        -100,
+        -100,
+        meta.character_key,
+        meta.display_name,
+        meta.accent_color,
+      );
       this.theirs.setVisible(false);
       this.theirLastT = 0;
       this.sendMove(true); // tell them where we are right away
@@ -398,7 +501,8 @@ export class RoomScene extends Phaser.Scene {
 
   private onRemoteMove(p: MovePacket) {
     if (this.disposed) return;
-    if (!this.theirs || p.user_id === this.cfg.me.user_id || !isNewerPacket(this.theirLastT, p.t)) return;
+    if (!this.theirs || p.user_id === this.cfg.me.user_id || !isNewerPacket(this.theirLastT, p.t))
+      return;
     this.theirLastT = p.t;
     if (!this.theirTarget) {
       this.theirs.x = p.x;
@@ -419,14 +523,20 @@ export class RoomScene extends Phaser.Scene {
 
   private updatePets(dt: number) {
     const partnerId = useLive.getState().partner?.user_id ?? null;
-    this.pets.update(dt, isPetHost(this.cfg.me.user_id, partnerId), this.cfg.me.user_id, (p) => bus.emit('localPets', p));
+    this.pets.update(dt, isPetHost(this.cfg.me.user_id, partnerId), this.cfg.me.user_id, (p) =>
+      bus.emit('localPets', p),
+    );
   }
 
   private updateMine(dt: number) {
     const k = this.keys;
     const editing = useEdit.getState().editing;
-    const kx = editing ? 0 : Number(k.D.isDown || k.RIGHT.isDown) - Number(k.A.isDown || k.LEFT.isDown);
-    const ky = editing ? 0 : Number(k.S.isDown || k.DOWN.isDown) - Number(k.W.isDown || k.UP.isDown);
+    const kx = editing
+      ? 0
+      : Number(k.D.isDown || k.RIGHT.isDown) - Number(k.A.isDown || k.LEFT.isDown);
+    const ky = editing
+      ? 0
+      : Number(k.S.isDown || k.DOWN.isDown) - Number(k.W.isDown || k.UP.isDown);
     const me = this.mine;
     let dx = 0;
     let dy = 0;
@@ -481,7 +591,12 @@ export class RoomScene extends Phaser.Scene {
   private sendMove(force: boolean) {
     const now = Date.now();
     const me = this.mine;
-    const next = { x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, dir: me.dir, anim: me.anim };
+    const next = {
+      x: Math.round(me.x * 10) / 10,
+      y: Math.round(me.y * 10) / 10,
+      dir: me.dir,
+      anim: me.anim,
+    };
     const changed = shouldSendMove(this.lastSent, next, now, this.lastSentAt);
     const heartbeat = now - this.lastSentAt >= HEARTBEAT_MS;
     if (!force && !changed && !heartbeat) return;

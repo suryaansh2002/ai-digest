@@ -3,7 +3,7 @@ import { useOnline } from '../lib/online';
 import { AuthScreen } from '../features/auth/AuthScreen';
 import { PairingScreen } from '../features/pairing/PairingScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
-import { startSession, useSession } from '../data/session';
+import { retryLoad, startSession, useSession } from '../data/session';
 import { useLive } from '../data/live';
 import { RealtimeBridge } from '../data/RealtimeBridge';
 import { RoomView } from '../features/room/RoomView';
@@ -19,6 +19,7 @@ import { dateInTz } from '../lib/date';
 import { displayStreak } from '../lib/streak';
 import { InstallHint } from '../ui/InstallHint';
 import { UpdateBanner } from '../ui/UpdateBanner';
+import { LoadError } from '../ui/LoadError';
 
 const TABS = [
   { id: 'room', label: 'Room', icon: '🏠' },
@@ -38,7 +39,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const online = useOnline((s) => s.online);
   const fromSnapshot = useSession((s) => s.fromSnapshot);
-  const { status, room } = useSession();
+  const { status, room, authMessage } = useSession();
   const partner = useLive((s) => s.partner);
   useEffect(() => startSession(), []);
   useEffect(() => {
@@ -54,6 +55,7 @@ export function App() {
   if (status === 'loading') {
     return <div className="flex h-full items-center justify-center font-pixel text-xl">Loading...</div>;
   }
+  if (status === 'error') return <LoadError message={authMessage} onRetry={retryLoad} />;
   if (status === 'signedOut') return <AuthScreen />;
   if (status === 'noRoom') return <PairingScreen />;
   if (settingsOpen) {

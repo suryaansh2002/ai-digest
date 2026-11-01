@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Profile, Room } from './types';
 
-type Status = 'loading' | 'signedOut' | 'noRoom' | 'ready';
+type Status = 'loading' | 'signedOut' | 'noRoom' | 'ready' | 'error';
 
 type SessionState = {
   status: Status;
@@ -73,7 +73,9 @@ export const useSession = create<SessionState>((set, get) => ({
         set({ session });
         offline.hydrate(snap);
       } else {
-        set({ session, authMessage: "Couldn't load your room. Check your connection and try again." });
+        // Signed in, but no live data and no saved copy to fall back on: show a retry screen instead
+        // of leaving the app on "Loading..." forever. Foregrounding or coming back online retries too.
+        set({ session, status: 'error', authMessage: "Couldn't load your room. Check your connection and try again." });
       }
     }
   },
@@ -83,6 +85,20 @@ export const useSession = create<SessionState>((set, get) => ({
     await get().refresh();
   },
 }));
+
+/** "Try again" on the load-error screen: show the loading state again, then reload. */
+export function retryLoad() {
+  useSession.setState({ status: 'loading', authMessage: null });
+  void useSession.getState().refresh();
+}
+
+/** Refresh shared room fields without reloading identity or restoring a previous room. */
+export async function refreshRoom(roomId: string) {
+  const { data, error } = await supabase.from('rooms').select('*').eq('id', roomId).single();
+  if (!error && data && useSession.getState().room?.id === roomId) {
+    useSession.setState({ room: data as Room });
+  }
+}
 
 let started = false;
 /** Call once at startup: loads state, then reacts to sign-in/out and expired sessions. */

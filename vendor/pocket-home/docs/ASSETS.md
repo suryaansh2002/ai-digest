@@ -43,7 +43,7 @@ Pixelify Sans (OFL) and Inter (OFL), self-hosted via @fontsource.
 
 ## Files in use (frontend/public/assets/limezu)
 - `room_builder.png` (LimeZu Room_Builder_free_16x16): wall and floor tiles.
-- `characters/{Adam,Alex,Amelia,Bob}_{idle_anim,run}.png` (LimeZu free characters).
+- `characters/{GuyBlonde,GuyBrunette,GirlBlonde,GirlBrunette}_{idle_anim,run}.png`: the LimeZu free characters Alex, Bob and Amelia with the hair recoloured (and a blue top on the brunette girl) by `frontend/scripts/make_characters.py`; editing is allowed for non-commercial use. Adam is no longer offered.
 Copied by `frontend/scripts/process_art.py`. Licence: non-commercial only.
 
 ## Pets in use (frontend/public/assets/pets)

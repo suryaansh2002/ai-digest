@@ -15,7 +15,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <h1 className="font-pixel text-2xl">Something went wrong</h1>
         <p className="max-w-xs text-sm">Your home is safe. Reload to try again.</p>
-        <button className="pixel-btn" onClick={() => location.reload()}>Reload</button>
+        <button className="pixel-btn" onClick={() => location.reload()}>
+          Reload
+        </button>
       </div>
     );
   }

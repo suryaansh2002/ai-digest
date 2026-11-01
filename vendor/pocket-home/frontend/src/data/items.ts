@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { CATALOG_BY_KEY } from '../game/catalog';
+import { useOnline } from '../lib/online';
 import { supabase } from './supabase';
-import { useSession } from './session';
-import type { Room } from './types';
+import { refreshRoom, useSession } from './session';
 
 export type Item = {
   id: string;
@@ -40,11 +40,6 @@ export function applyItemChange(kind: 'INSERT' | 'UPDATE' | 'DELETE', row: Parti
   });
 }
 
-async function refreshRoom(roomId: string) {
-  const { data } = await supabase.from('rooms').select('*').eq('id', roomId).single();
-  if (data) useSession.setState({ room: data as Room });
-}
-
 /** Buys through the server (atomic coin spend). Returns an error message or null. */
 export async function buyItem(roomId: string, key: string): Promise<string | null> {
   const { data, error } = await supabase.rpc('buy_item', { p_room: roomId, p_item_key: key });
@@ -62,6 +57,7 @@ export async function updateItem(
   id: string,
   patch: Partial<Pick<Item, 'is_placed' | 'tile_x' | 'tile_y' | 'flipped'>>,
 ): Promise<boolean> {
+  if (!useOnline.getState().online) return false;
   const before = useItems.getState().items.find((i) => i.id === id);
   if (!before) return false;
   useItems.setState((s) => ({ items: s.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));

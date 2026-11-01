@@ -8,6 +8,13 @@ Thin service for server-side extras (push, scheduled jobs, webhooks). Core gamep
     uvicorn pocket_home.main:app --reload
     pytest && ruff check .
 
+For development/testing, also install `pip install -r requirements-test.txt`.
+Run `python -m pytest -q --cov --cov-report=term-missing --cov-report=xml --cov-report=html`
+for the coverage baseline. Unit tests use temporary settings and in-process ASGI
+clients; they require no Supabase project or private keys. See
+[`../docs/TESTING.md`](../docs/TESTING.md) and the
+[testing phase tracker](../docs/TESTING_PHASES.md).
+
 Supabase SQL lives in `supabase/`. In production this package is not run on its own: the `ai-digest` repo vendors it
 (`git subtree`, `vendor/pocket-home`), `pip install`s `backend/` and mounts `pocket_home.main:app` at `/pocket`. See the
 root README, Deployment. It can also run standalone (the uvicorn command above, or any host).

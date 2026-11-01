@@ -13,9 +13,12 @@
 
 ## Set up from scratch
 
-You need Node 22+, Python 3.11+, and (for the database tests and e2e) Docker and Chrome.
+Use Node 22.22.2 (pinned in `.nvmrc`) and Python 3.11+. The scratch database tests
+and browser tests need a running Docker engine. Browser tests use disposable local
+Supabase services and Playwright's Chromium/WebKit binaries; see
+[testing instructions](docs/TESTING.md). No personal Supabase project is needed for tests.
 
-1. **Supabase.** Create a free project. In the SQL Editor run, in order, everything in `backend/supabase/migrations/` (`0001_init.sql` to `0009_dog.sql`) and then `backend/supabase/seed_catalog.sql`.
+1. **Supabase.** Create a free project. In the SQL Editor run, in order, everything in `backend/supabase/migrations/` (`0001_init.sql` to `0010_testing_defect_fixes.sql`) and then `backend/supabase/seed_catalog.sql`.
    - Authentication: for two known users, turn off "Confirm email" (the default email sending is heavily rate-limited).
    - When you are both signed in, turn off public sign-ups (Authentication, Sign In / Providers).
 2. **Environment files** (all git-ignored):
@@ -26,7 +29,7 @@ You need Node 22+, Python 3.11+, and (for the database tests and e2e) Docker and
    ```
    cd frontend && npm install && npm run dev      # http://localhost:5173
    cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-   .venv/bin/uvicorn app.main:app --reload         # optional: only needed for server extras
+   .venv/bin/uvicorn pocket_home.main:app --reload # optional: only needed for server extras
    ```
 4. **Create your room.** Sign up, tap Create our room, share the invite code. The other person signs up and joins.
 
@@ -38,10 +41,14 @@ The core app needs only Supabase. The FastAPI server is for extras (push notific
 |---|---|
 | `npm run dev` | start the app locally |
 | `npm test` | unit tests (logic, catalog, guide accuracy) |
-| `npm run e2e` | Playwright: two real browsers, live sync, offline (uses throwaway `e2e-*` accounts on your Supabase project; see `docs/TESTING.md`) |
+| `npm run test:coverage` | Node + DOM tests with coverage for all frontend source files |
+| `npm run e2e` | Isolated Chromium/WebKit journeys with disposable Supabase, realtime and production offline checks; automatic fixture cleanup |
 | `npm run test:db` | the security and economy rules against a scratch Postgres in Docker |
 | `npm run lint` / `npm run typecheck` / `npm run build` | quality gates (CI runs these) |
 | `npm run catalog:sync` | regenerate `seed_catalog.sql` and the price tables in the guide from `catalog.ts` |
+
+Testing work is tracked in [docs/TESTING_PHASES.md](docs/TESTING_PHASES.md).
+See [docs/TESTING.md](docs/TESTING.md) for setup, backend checks and test conventions.
 
 ## How to change things
 
@@ -50,7 +57,7 @@ The core app needs only Supabase. The FastAPI server is for extras (push notific
 - **Change colours:** the palette is a set of CSS variables at the top of `frontend/src/styles/index.css`. A test checks text contrast stays readable.
 - **Change the guide:** edit `docs/GUIDE.md`. It is shown in the app and on GitHub. The price tables between the `CATALOG` markers are generated.
 - **Sound and motion:** on by default; each person can change them in Settings. The sounds are tiny synthesized beeps in `frontend/src/lib/sound.ts`.
-- **Hide a partner's photo until you post yours:** set `REVEAL_AFTER_POSTING` to `true` in `frontend/src/lib/flags.ts` (currently `false`).
+- **Hide a partner's photo until you post yours:** `REVEAL_AFTER_POSTING` in `frontend/src/lib/flags.ts` (currently `true`). It is a display rule in the app, not enforced by the database.
 
 ## Push notifications (Phase 7)
 

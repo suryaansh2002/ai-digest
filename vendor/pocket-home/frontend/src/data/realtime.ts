@@ -3,10 +3,10 @@ import { bus } from '../game/bus';
 import type { MovePacket } from '../game/movement';
 import type { PetsPacket } from '../game/petsNet';
 import { applyItemChange, fetchItems, type Item } from './items';
-import { fetchPets, onEggChange, onPetChange, type Egg, type Pet } from './pets';
+import { fetchPets, onEggChange, onPetChange, usePets, type Egg, type Pet } from './pets';
 import { fetchQuests, onPostInserted, onReactionChange, type QuestPost, type Reaction } from './quests';
 import { useLive, type PresenceMeta } from './live';
-import { useSession } from './session';
+import { refreshRoom, useSession } from './session';
 import { supabase } from './supabase';
 import type { Room } from './types';
 
@@ -80,7 +80,13 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pets', filter: `room_id=eq.${roomId}` }, (change) => {
         const row = (change.eventType === 'DELETE' ? change.old : change.new) as Partial<Pet> & { id: string };
+        const previous = usePets.getState().pets.find((pet) => pet.id === row.id);
         onPetChange(change.eventType, row);
+        // Feeding also deletes inventory. A key-only DELETE cannot match our room filter;
+        // reconcile through the authenticated room-scoped read when feeding changes a pet.
+        if (change.eventType === 'UPDATE' && row.last_fed_at !== previous?.last_fed_at) {
+          void fetchItems(roomId);
+        }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'eggs', filter: `room_id=eq.${roomId}` }, (change) => {
         const row = (change.eventType === 'DELETE' ? change.old : change.new) as Partial<Egg> & { id: string };
@@ -104,6 +110,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
           retries = 0;
           useLive.setState({ connection: 'connected' });
           void ch.track(me);
+          void refreshRoom(roomId);
           void fetchItems(roomId); // (re)sync everything we may have missed while disconnected
           void fetchQuests(roomId);
           void fetchPets(roomId);

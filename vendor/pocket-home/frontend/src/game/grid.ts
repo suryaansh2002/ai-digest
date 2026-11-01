@@ -9,7 +9,9 @@ export function buildWalkGrid(
   wallRows = WALL_ROWS,
   blocked: Tile[] = [],
 ): number[][] {
-  const grid = Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, () => (y < wallRows ? 1 : 0)));
+  const grid = Array.from({ length: rows }, (_, y) =>
+    Array.from({ length: cols }, () => (y < wallRows ? 1 : 0)),
+  );
   for (const t of blocked) if (inBounds(grid, t.x, t.y)) grid[t.y][t.x] = 1;
   return grid;
 }
@@ -23,5 +25,11 @@ export function isWalkable(grid: number[][], x: number, y: number) {
 }
 
 /** Avatars are positioned at the centre of the tile they stand on. */
-export const tileCentre = (t: Tile) => ({ x: t.x * TILE_SIZE + TILE_SIZE / 2, y: t.y * TILE_SIZE + TILE_SIZE / 2 });
-export const pxToTile = (x: number, y: number): Tile => ({ x: Math.floor(x / TILE_SIZE), y: Math.floor(y / TILE_SIZE) });
+export const tileCentre = (t: Tile) => ({
+  x: t.x * TILE_SIZE + TILE_SIZE / 2,
+  y: t.y * TILE_SIZE + TILE_SIZE / 2,
+});
+export const pxToTile = (x: number, y: number): Tile => ({
+  x: Math.floor(x / TILE_SIZE),
+  y: Math.floor(y / TILE_SIZE),
+});

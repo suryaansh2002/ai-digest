@@ -16,3 +16,7 @@ test-results/
 playwright-report/
 backend/render.env
 backend/supabase/push_hooks.filled.sql
+coverage/
+.coverage
+coverage.xml
+*.tsbuildinfo

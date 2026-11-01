@@ -28,7 +28,7 @@ Pocket Home is a tiny shared pixel room for exactly two people. You both live in
 
 | Option | Choices | Default | Where |
 |---|---|---|---|
-| Character | Adam, Alex, Amelia, Bob | the one you picked at sign-up | Settings |
+| Character | Luke, Max, Chloe, Ella | the one you picked at sign-up | Settings |
 | Accent colour | 5 colours | the first | Settings |
 | Display name | up to 40 characters | what you signed up with | Settings |
 | Sound effects | on / off | **on** | Settings |
@@ -90,13 +90,13 @@ Coins are only ever added or removed by the server, so nobody can cheat them, in
 - All photos from both of you, newest day first, with the caption, who posted and when.
 - Tap a photo to see it full-screen.
 - **React** with one of five emoji: ❤️ 😂 😮 🥹 🔥. You get **one reaction per photo**. Tap a different one to switch, or tap the same one again to remove it. You **can't react to your own photos**, but you can see the reactions your partner leaves on them.
-- There is an optional rule (`REVEAL_AFTER_POSTING` in the code) that hides your partner's photo for today until you've posted yours. It is currently **off**.
+- **Post to peek:** your partner's photos from **today** stay hidden until you've posted your own. Earlier days are always visible. (This is the `REVEAL_AFTER_POSTING` setting in the code.)
 
 ## Decorating your room
 
 1. Tap **Edit room** (bottom right of the Room tab). Walking is switched off while you edit.
 2. **Place something new:** tap **Inventory**, pick an item, then tap or drag in the room to choose a spot. It glows **green** where it fits and **pink** where it doesn't, and tells you why. Tap **Place item**.
-3. **Move something:** tap it, then drag it. It snaps to the grid and saves when you let go.
+3. **Move something:** tap it (its name shows at the bottom as "Selected: ..."), then drag it. It snaps to the grid and saves when you let go.
 4. **Flip** mirrors it. **Store** puts it back in your inventory.
 5. Tap **Done** when you've finished.
 
@@ -239,7 +239,7 @@ You can have several pets, including more than one of the same kind.
 Open it with the gear in the top right.
 
 - **Room:** the name, the invite code (with a Copy button) and who is in it.
-- **Your profile:** your display name, your **accent colour** (the ring around your character and your name colour on posts) and your **character** (Adam, Alex, Amelia or Bob). Your partner sees changes live.
+- **Your profile:** your display name, your **accent colour** (the glowing ring under your character, your name tag in the room, and your name tag and the edge of your cards in the Feed) and your **character** (Luke, Max, Chloe or Ella). Your partner sees changes live.
 - **Sound:** short sound effects for coins, buying, placing things and hatching. They are **on by default**. Switch them off any time here. On iPhone, sound starts after your first tap.
 - **Motion:** follow your device setting, always reduce animations, or always allow them.
 - **Notifications:** turn push notifications on or off for this device (see below).

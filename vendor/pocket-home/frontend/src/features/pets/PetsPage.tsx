@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CATALOG_BY_KEY } from '../../game/catalog';
 import { speciesOf } from '../../game/pets';
 import { useItems } from '../../data/items';
@@ -21,6 +21,8 @@ export function PetsPage() {
   const items = useItems((s) => s.items);
   const now = useNow(1000);
   const online = useOnline((s) => s.online);
+  const pendingHatches = useRef(new Set<string>());
+  const [hatching, setHatching] = useState<ReadonlySet<string>>(() => new Set());
   const waiting = eggs.filter((e) => !e.hatched);
   const fridge = useMemo(() => {
     const m = new Map<string, number>();
@@ -29,13 +31,21 @@ export function PetsPage() {
   }, [items]);
 
   async function hatch(id: string) {
-    const r = await hatchEgg(id);
-    if ('error' in r) {
-      playSound('error');
-      toast(r.error);
-    } else {
-      playSound('hatch');
-      usePetUi.setState({ hatched: r.pet.id });
+    if (!useOnline.getState().online || pendingHatches.current.has(id)) return;
+    pendingHatches.current.add(id);
+    setHatching(new Set(pendingHatches.current));
+    try {
+      const r = await hatchEgg(id);
+      if ('error' in r) {
+        playSound('error');
+        toast(r.error);
+      } else {
+        playSound('hatch');
+        usePetUi.setState({ hatched: r.pet.id });
+      }
+    } finally {
+      pendingHatches.current.delete(id);
+      setHatching(new Set(pendingHatches.current));
     }
   }
 
@@ -58,7 +68,15 @@ export function PetsPage() {
                   <p className="font-pixel">Forest egg</p>
                   <p>{ready ? 'Ready to hatch!' : `Hatches in ${countdown(left)}`}</p>
                 </div>
-                <button className="pixel-btn" disabled={!ready || !online} title={online ? undefined : "You're offline"} onClick={() => void hatch(e.id)}>Hatch</button>
+                <button
+                  className="pixel-btn"
+                  disabled={!ready || !online || hatching.has(e.id)}
+                  aria-busy={hatching.has(e.id)}
+                  title={online ? undefined : "You're offline"}
+                  onClick={() => void hatch(e.id)}
+                >
+                  Hatch
+                </button>
               </li>
             );
           })}

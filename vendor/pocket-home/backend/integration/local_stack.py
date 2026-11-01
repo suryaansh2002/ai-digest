@@ -1,0 +1,230 @@
+"""Session-owned Supabase services with real Auth, PostgREST and Storage APIs."""
+
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from tempfile import TemporaryDirectory, gettempdir
+from uuid import uuid4
+
+import httpx
+import psycopg
+
+from .safety import (
+    isolated_environment,
+    stop_arguments,
+    validate_project_id,
+    validate_status,
+)
+
+BACKEND = Path(__file__).resolve().parents[1]
+CLI = BACKEND.parent / "frontend/node_modules/supabase/dist/supabase.js"
+EXCLUDED = "realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
+
+
+def unused_ports(count: int) -> list[int]:
+    # Reserve different ports together, then release them immediately before startup.
+    sockets = []
+    try:
+        for _ in range(count):
+            listener = socket.socket()
+            listener.bind(("127.0.0.1", 0))
+            sockets.append(listener)
+        return [listener.getsockname()[1] for listener in sockets]
+    finally:
+        for listener in sockets:
+            listener.close()
+
+
+def redact(text: str) -> str:
+    text = re.sub(r"eyJ[A-Za-z0-9_.-]+", "<redacted-jwt>", text)
+    text = re.sub(r"sb_(?:secret|publishable)_[A-Za-z0-9_-]+", "<redacted-key>", text)
+    return re.sub(r"postgres(?:ql)?://[^\s]+", "<redacted-database-url>", text)
+
+
+def run_cli(workdir: Path, arguments: list[str], timeout: int = 600) -> str:
+    if not CLI.is_file():
+        raise RuntimeError(
+            "Install frontend dependencies with npm ci before integration tests"
+        )
+    # Local commands never need account credentials or the application's environment.
+    env = isolated_environment(os.environ)
+    command = ["node", str(CLI), *arguments, "--workdir", str(workdir), "--yes"]
+    result = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=timeout,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(
+            f"Local Supabase {arguments[0]} failed: {redact(result.stderr[-6000:])}"
+        )
+    return result.stdout
+
+
+@dataclass
+class Actor:
+    id: str
+    token: str = field(repr=False)
+
+
+@dataclass
+class LocalStack:
+    project_id: str
+    api_url: str
+    db_url: str = field(repr=False)
+    anon_key: str = field(repr=False)
+    service_key: str = field(repr=False)
+    secret_key: str = field(repr=False)
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        actor: Actor | None = None,
+        admin: bool = False,
+        **kwargs,
+    ) -> httpx.Response:
+        if not path.startswith(("/auth/v1/", "/rest/v1/", "/storage/v1/")):
+            raise ValueError("Only relative local Supabase API paths are permitted")
+        key = self.service_key if admin else self.anon_key
+        token = self.service_key if admin else actor.token if actor else self.anon_key
+        headers = {
+            "apikey": key,
+            "Authorization": f"Bearer {token}",
+            **kwargs.pop("headers", {}),
+        }
+        return httpx.request(
+            method,
+            self.api_url + path,
+            headers=headers,
+            timeout=20,
+            trust_env=False,
+            **kwargs,
+        )
+
+    def connect(self, *, autocommit: bool = True):
+        # Status and Docker port ownership were verified before this object was created.
+        return psycopg.connect(
+            self.db_url,
+            autocommit=autocommit,
+            connect_timeout=5,
+            options="-c statement_timeout=12000 -c lock_timeout=10000",
+        )
+
+    def sql(self, query: str, params=()):
+        with self.connect() as connection:
+            cursor = connection.execute(query, params)
+            return cursor.fetchall() if cursor.description else []
+
+    def new_actor(self) -> Actor:
+        email = f"integration-{uuid4().hex}@example.test"
+        password = f"test-{uuid4().hex}-Password1!"
+        response = self.request(
+            "POST",
+            "/auth/v1/admin/users",
+            admin=True,
+            json={
+                "email": email,
+                "password": password,
+                "email_confirm": True,
+                "user_metadata": {"display_name": "Test person"},
+            },
+        )
+        assert response.status_code in (200, 201), (
+            f"Create test user: {response.status_code}"
+        )
+        user_id = response.json()["id"]
+        response = self.request(
+            "POST",
+            "/auth/v1/token?grant_type=password",
+            json={"email": email, "password": password},
+        )
+        assert response.status_code == 200, f"Sign in test user: {response.status_code}"
+        return Actor(user_id, response.json()["access_token"])
+
+
+@contextmanager
+def disposable_stack(*, realtime: bool = False):
+    subprocess.run(
+        ["docker", "info", "--format", "{{.ServerVersion}}"],
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+    project_id = f"pocket-test-{uuid4().hex[:12]}"
+    validate_project_id(project_id)
+    api_port, db_port, shadow_port = unused_ports(3)
+    with TemporaryDirectory(prefix="pocket-home-integration-") as directory:
+        workdir = Path(directory).resolve()
+        # TemporaryDirectory will recursively remove only this verified child of the OS temp directory.
+        if workdir.parent != Path(gettempdir()).resolve():
+            raise RuntimeError("Unexpected integration working directory")
+        supabase = workdir / "supabase"
+        supabase.mkdir()
+        config = (BACKEND / "integration/supabase.toml").read_text(encoding="utf-8")
+        for name, value in {
+            "PROJECT_ID": project_id,
+            "API_PORT": api_port,
+            "DB_PORT": db_port,
+            "SHADOW_PORT": shadow_port,
+        }.items():
+            config = config.replace(f"__{name}__", str(value))
+        (supabase / "config.toml").write_text(config, encoding="utf-8")
+        shutil.copytree(BACKEND / "supabase/migrations", supabase / "migrations")
+        shutil.copyfile(BACKEND / "supabase/seed_catalog.sql", supabase / "seed.sql")
+        print(
+            f"Starting disposable Supabase project {project_id}; first run may download images.",
+            flush=True,
+        )
+        try:
+            excluded = EXCLUDED.split(",")
+            if realtime:
+                excluded.remove("realtime")
+            run_cli(workdir, ["start", "--exclude", ",".join(excluded)])
+            status = json.loads(
+                run_cli(workdir, ["status", "--output", "json"], timeout=30)
+            )
+            validate_status(status, api_port, db_port)
+            # Ensure SQL points to the database container this run owns, not another local project.
+            container = f"supabase_db_{project_id}"
+            result = subprocess.run(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{json .NetworkSettings.Ports}}",
+                    container,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=True,
+            )
+            published = json.loads(result.stdout).get("5432/tcp", [])
+            if not any(int(binding["HostPort"]) == db_port for binding in published):
+                raise RuntimeError(
+                    "Integration database port does not belong to this run"
+                )
+            yield LocalStack(
+                project_id,
+                status["API_URL"].rstrip("/"),
+                status["DB_URL"],
+                status["ANON_KEY"],
+                status["SERVICE_ROLE_KEY"],
+                status["SECRET_KEY"],
+            )
+        finally:
+            print(f"Stopping only disposable project {project_id}.", flush=True)
+            run_cli(workdir, stop_arguments(project_id), timeout=90)

@@ -10,7 +10,4 @@ OUT = Path(__file__).resolve().parents[1] / "public/assets/limezu"
 
 shutil.copy(RAW / "Interiors_free/16x16/Room_Builder_free_16x16.png", OUT / "room_builder.png")
 shutil.copy(RAW / "Interiors_free/16x16/Interiors_free_16x16.png", OUT / "interiors.png")
-for name in ["Adam", "Alex", "Amelia", "Bob"]:
-    for kind in ["idle_anim", "run"]:
-        shutil.copy(RAW / f"Characters_free/{name}_{kind}_16x16.png", OUT / f"characters/{name}_{kind}.png")
-print("copied to", OUT)
+print("copied to", OUT, "(characters are built by scripts/make_characters.py)")

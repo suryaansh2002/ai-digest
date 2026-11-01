@@ -20,7 +20,11 @@ export function CoinCounter({ coins, streak }: { coins: number; streak: number }
     <span className="relative">
       🪙 {coins} · 🔥 {streak}
       {gain && (
-        <span key={gain.id} className="coin-gain pointer-events-none absolute -top-1 right-0 font-pixel text-butter" aria-live="polite">
+        <span
+          key={gain.id}
+          className="coin-gain pointer-events-none absolute -top-1 right-0 font-pixel text-butter"
+          aria-live="polite"
+        >
           +{gain.n}
         </span>
       )}

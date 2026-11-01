@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest-cov==7.0.0
+# Windows does not ship the IANA database used by zoneinfo-based tests.
+tzdata; sys_platform == "win32"

@@ -1,40 +1,51 @@
 from datetime import UTC, datetime
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from pocket_home.config import Settings, get_settings
-from pocket_home.main import app
 from pocket_home.services import notify
 from pocket_home.services.push import is_gone
 
-client = TestClient(app)
 SECRET = "s3cret"
 
 
-def override(**kw):
-    app.dependency_overrides[get_settings] = lambda: Settings(webhook_secret=SECRET, **kw)
+def override(app: FastAPI, **kw):
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        webhook_secret=SECRET, **kw
+    )
 
 
-def teardown_function():
-    app.dependency_overrides.clear()
-
-
-def test_hooks_and_jobs_need_the_secret():
-    override()
+def test_hooks_and_jobs_need_the_secret(app: FastAPI, client: TestClient):
+    override(app)
     assert client.post("/v1/hooks/quest-posted", json={}).status_code == 401
-    assert client.post("/v1/hooks/quest-posted", json={}, headers={"x-webhook-secret": "nope"}).status_code == 401
+    assert (
+        client.post(
+            "/v1/hooks/quest-posted", json={}, headers={"x-webhook-secret": "nope"}
+        ).status_code
+        == 401
+    )
     assert client.post("/v1/jobs/daily-reminder").status_code == 401
 
 
-def test_secret_unset_means_locked():
+def test_secret_unset_means_locked(app: FastAPI, client: TestClient):
     app.dependency_overrides[get_settings] = lambda: Settings(webhook_secret="")
-    assert client.post("/v1/jobs/daily-reminder", headers={"x-webhook-secret": ""}).status_code == 401
+    assert (
+        client.post(
+            "/v1/jobs/daily-reminder", headers={"x-webhook-secret": ""}
+        ).status_code
+        == 401
+    )
 
 
-def test_webhook_ignores_non_insert_and_never_errors(monkeypatch):
-    override()
+def test_webhook_ignores_non_insert_and_never_errors(
+    app: FastAPI, client: TestClient, monkeypatch
+):
+    override(app)
     h = {"x-webhook-secret": SECRET}
-    assert client.post("/v1/hooks/quest-posted", json={"type": "UPDATE"}, headers=h).json() == {"sent": 0}
+    assert client.post(
+        "/v1/hooks/quest-posted", json={"type": "UPDATE"}, headers=h
+    ).json() == {"sent": 0}
 
     def boom(*a, **k):
         raise RuntimeError("db down")
@@ -45,9 +56,23 @@ def test_webhook_ignores_non_insert_and_never_errors(monkeypatch):
     assert r.status_code == 200 and r.json() == {"sent": 0}
 
 
-def test_subscribe_requires_token():
-    assert client.post("/v1/push/subscribe", json={"endpoint": "https://x.example/abc", "keys": {"p256dh": "a", "auth": "b"}}).status_code == 401
-    assert client.request("DELETE", "/v1/push/subscribe", json={"endpoint": "https://x.example/abc"}).status_code == 401
+def test_subscribe_requires_token(client: TestClient):
+    assert (
+        client.post(
+            "/v1/push/subscribe",
+            json={
+                "endpoint": "https://x.example/abc",
+                "keys": {"p256dh": "a", "auth": "b"},
+            },
+        ).status_code
+        == 401
+    )
+    assert (
+        client.request(
+            "DELETE", "/v1/push/subscribe", json={"endpoint": "https://x.example/abc"}
+        ).status_code
+        == 401
+    )
 
 
 def test_reminder_only_for_people_who_have_not_posted():
@@ -80,19 +105,29 @@ class FakeAdmin:
     def delete(self, table, **p):
         self.deleted.append((table, p))
 
-    def patch(self, table, body, **p):
+    def patch_returning(self, table, body, **p):
         self.patched.append((table, body))
+        return [{"id": "r1"}]  # the claim succeeded: this job changed the row
 
 
 def test_daily_reminder_is_once_per_local_day(monkeypatch):
     sent_to = []
-    monkeypatch.setattr(notify, "push_to_users", lambda s, a, ids, payload: sent_to.append(ids) or len(ids))
+    monkeypatch.setattr(
+        notify,
+        "push_to_users",
+        lambda s, a, ids, payload: sent_to.append(ids) or len(ids),
+    )
     now = datetime(2026, 10, 30, 12, 0, tzinfo=UTC)
     already = FakeAdmin(last="2026-10-30")
-    assert notify.run_daily_reminder(Settings(), already, now) == {"rooms": 0, "sent": 0}
+    assert notify.run_daily_reminder(Settings(), already, now) == {
+        "rooms": 0,
+        "sent": 0,
+    }
     fresh = FakeAdmin(last="2026-10-29")
     assert notify.run_daily_reminder(Settings(), fresh, now) == {"rooms": 1, "sent": 1}
-    assert sent_to == [["b"]] and fresh.patched == [("rooms", {"last_reminder_date": "2026-10-30"})]
+    assert sent_to == [["b"]] and fresh.patched == [
+        ("rooms", {"last_reminder_date": "2026-10-30"})
+    ]
 
 
 def test_dead_subscriptions_are_pruned(monkeypatch):
@@ -105,7 +140,9 @@ def test_dead_subscriptions_are_pruned(monkeypatch):
 def test_failed_send_keeps_subscription(monkeypatch):
     monkeypatch.setattr(notify, "send_one", lambda s, sub, p: "failed")
     admin = FakeAdmin()
-    assert notify.push_to_users(Settings(), admin, ["b"], {}) == 0 and admin.deleted == []
+    assert (
+        notify.push_to_users(Settings(), admin, ["b"], {}) == 0 and admin.deleted == []
+    )
 
 
 def test_gone_status_codes():
@@ -137,24 +174,30 @@ def test_send_one_classifies_results(monkeypatch):
 
     monkeypatch.setattr(push, "webpush", flaky)
     assert push.send_one(cfg, sub, {}) == "failed"
-    monkeypatch.setattr(push, "webpush", lambda **kw: (_ for _ in ()).throw(OSError("offline")))
+    monkeypatch.setattr(
+        push, "webpush", lambda **kw: (_ for _ in ()).throw(OSError("offline"))
+    )
     assert push.send_one(cfg, sub, {}) == "failed"
     assert push.send_one(Settings(), sub, {}) == "failed"  # no private key configured
 
 
 def test_generated_vapid_private_key_loads():
+    import base64
+
     from py_vapid import Vapid
 
-    from pocket_home.config import get_settings
-
-    key = get_settings().vapid_private_key
-    if key:  # present locally, absent in CI
-        assert Vapid.from_string(key).public_key is not None
+    vapid = Vapid()
+    vapid.generate_keys()
+    raw = vapid.private_key.private_numbers().private_value.to_bytes(32, "big")
+    key = base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    assert Vapid.from_string(key).public_key is not None
 
 
 def test_only_the_first_photo_of_the_day_notifies(monkeypatch):
     sent = []
-    monkeypatch.setattr(notify, "push_to_users", lambda s, a, ids, payload: sent.append(ids) or len(ids))
+    monkeypatch.setattr(
+        notify, "push_to_users", lambda s, a, ids, payload: sent.append(ids) or len(ids)
+    )
 
     class Posts(FakeAdmin):
         def __init__(self, n):

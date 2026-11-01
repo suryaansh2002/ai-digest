@@ -167,7 +167,13 @@ export async function signedUrls(paths: string[]): Promise<Record<string, string
       if (row.path && row.signedUrl)
         cache.set(row.path, { url: row.signedUrl, expires: now + TTL * 1000 });
   }
-  return Object.fromEntries(paths.flatMap((p) => (cache.get(p) ? [[p, cache.get(p)!.url]] : [])));
+  // Never hand back a URL past its expiry (renewal can fail, e.g. offline): it would only 403.
+  return Object.fromEntries(
+    paths.flatMap((p) => {
+      const hit = cache.get(p);
+      return hit && hit.expires > now ? [[p, hit.url]] : [];
+    }),
+  );
 }
 
 /** React hook: signed URLs for a list of storage paths (empty until they arrive). */

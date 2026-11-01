@@ -2,7 +2,18 @@ import Phaser from 'phaser';
 import { TILE_SIZE } from '../config';
 import { easeToward } from '../movement';
 import { buildWalkGrid, isWalkable, tileCentre } from '../grid';
-import { currentFullness, moodFor, newPetSim, petDirOf, petMeta, petRow, PET_DIRS, stepPet, type PetAnim, type PetSim } from '../pets';
+import {
+  currentFullness,
+  moodFor,
+  newPetSim,
+  petDirOf,
+  petMeta,
+  petRow,
+  PET_DIRS,
+  stepPet,
+  type PetAnim,
+  type PetSim,
+} from '../pets';
 import type { PetState, PetsPacket } from '../petsNet';
 import type { Pet } from '../../data/pets';
 
@@ -28,7 +39,13 @@ export function createPetAnims(scene: Phaser.Scene) {
   }
 }
 
-type Entry = { pet: Pet; sim: PetSim; sprite: Phaser.GameObjects.Sprite; emote: Phaser.GameObjects.Text; target: PetState | null };
+type Entry = {
+  pet: Pet;
+  sim: PetSim;
+  sprite: Phaser.GameObjects.Sprite;
+  emote: Phaser.GameObjects.Text;
+  target: PetState | null;
+};
 
 /** Pets wandering the room. The pet host simulates; the other client follows the host's broadcasts. */
 export class PetsLayer {
@@ -38,7 +55,10 @@ export class PetsLayer {
   private lastSentAt = 0;
   private moodTimer = 0;
 
-  constructor(private scene: Phaser.Scene, private rng: () => number = Math.random) {}
+  constructor(
+    private scene: Phaser.Scene,
+    private rng: () => number = Math.random,
+  ) {}
 
   setGrid(grid: number[][]) {
     this.grid = grid;
@@ -62,7 +82,10 @@ export class PetsLayer {
       if (!petMeta[pet.species_key]) continue; // unknown species (older app version): skip
       const sim = newPetSim(pet.id, this.spawnTile());
       const sprite = this.scene.add.sprite(sim.x, sim.y, key(pet.species_key)).setOrigin(0.5, 1);
-      const emote = this.scene.add.text(sim.x, sim.y, '', { fontSize: '8px', resolution: 3 }).setOrigin(0.5, 1).setDepth(9500);
+      const emote = this.scene.add
+        .text(sim.x, sim.y, '', { fontSize: '8px', resolution: 3 })
+        .setOrigin(0.5, 1)
+        .setDepth(9500);
       this.entries.set(pet.id, { pet, sim, sprite, emote, target: null });
     }
     this.refreshEmotes();
@@ -96,7 +119,8 @@ export class PetsLayer {
         e.sim.x = easeToward(e.sim.x, e.target.x, dtSeconds, 8);
         e.sim.y = easeToward(e.sim.y, e.target.y, dtSeconds, 8);
         e.sim.dir = e.target.dir;
-        e.sim.anim = Math.hypot(e.target.x - e.sim.x, e.target.y - e.sim.y) > 0.6 ? 'run' : e.target.anim;
+        e.sim.anim =
+          Math.hypot(e.target.x - e.sim.x, e.target.y - e.sim.y) > 0.6 ? 'run' : e.target.anim;
         e.sim.sleeping = e.target.sleeping;
       }
       this.draw(e);
@@ -108,7 +132,18 @@ export class PetsLayer {
     }
     if (hosting && isHost && this.entries.size && now - this.lastSentAt >= 500) {
       this.lastSentAt = now;
-      emit({ host: myId, t: now, pets: [...this.entries.values()].map((e) => ({ id: e.sim.id, x: round(e.sim.x), y: round(e.sim.y), dir: e.sim.dir, anim: e.sim.anim as PetAnim, sleeping: e.sim.sleeping })) });
+      emit({
+        host: myId,
+        t: now,
+        pets: [...this.entries.values()].map((e) => ({
+          id: e.sim.id,
+          x: round(e.sim.x),
+          y: round(e.sim.y),
+          dir: e.sim.dir,
+          anim: e.sim.anim as PetAnim,
+          sleeping: e.sim.sleeping,
+        })),
+      });
     }
   }
 
@@ -118,7 +153,10 @@ export class PetsLayer {
     if (e.sprite.anims.currentAnim?.key !== anim) e.sprite.play(anim, true);
     e.sprite.setPosition(Math.round(sim.x), Math.round(sim.y + TILE_SIZE / 2)).setDepth(sim.y);
     e.sprite.setAlpha(sim.sleeping ? 0.85 : 1);
-    e.emote.setPosition(Math.round(sim.x), Math.round(sim.y + TILE_SIZE / 2 - petMeta[pet.species_key].frameH));
+    e.emote.setPosition(
+      Math.round(sim.x),
+      Math.round(sim.y + TILE_SIZE / 2 - petMeta[pet.species_key].frameH),
+    );
   }
 
   private refreshEmotes() {
@@ -137,13 +175,25 @@ export class PetsLayer {
       const cx = e.sim.x;
       const cy = e.sim.y + TILE_SIZE / 2 - m.frameH / 2;
       const d = Math.hypot(wx - cx, wy - cy);
-      if (Math.abs(wx - cx) <= m.frameW / 2 + 4 && Math.abs(wy - cy) <= m.frameH / 2 + 4 && (!best || d < best.d)) best = { id: e.sim.id, d };
+      if (
+        Math.abs(wx - cx) <= m.frameW / 2 + 4 &&
+        Math.abs(wy - cy) <= m.frameH / 2 + 4 &&
+        (!best || d < best.d)
+      )
+        best = { id: e.sim.id, d };
     }
     return best?.id ?? null;
   }
 
   debug() {
-    return [...this.entries.values()].map((e) => ({ id: e.sim.id, x: e.sim.x, y: e.sim.y, anim: e.sim.anim, sleeping: e.sim.sleeping, sprite: [e.sprite.x, e.sprite.y] }));
+    return [...this.entries.values()].map((e) => ({
+      id: e.sim.id,
+      x: e.sim.x,
+      y: e.sim.y,
+      anim: e.sim.anim,
+      sleeping: e.sim.sleeping,
+      sprite: [e.sprite.x, e.sprite.y],
+    }));
   }
 
   destroy() {

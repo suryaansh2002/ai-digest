@@ -15,7 +15,9 @@ log = logging.getLogger("pocket.push")
 @router.post("/quest-posted")
 def quest_posted(payload: dict, settings: Annotated[Settings, Depends(get_settings)]) -> dict:
     """Supabase Database Webhook on quest_posts INSERT. Always answers 200 once authorised: the post already happened."""
-    record = payload.get("record") or {}
+    record = payload.get("record")
+    if not isinstance(record, dict):
+        return {"sent": 0}
     room_id, poster_id = record.get("room_id"), record.get("user_id")
     if payload.get("type") != "INSERT" or not room_id or not poster_id:
         return {"sent": 0}

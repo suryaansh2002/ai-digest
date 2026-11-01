@@ -30,7 +30,10 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!profile) return;
-    const { error } = await supabase.from('profiles').update({ display_name: name.trim(), accent_color: accent, character_key: character }).eq('id', profile.id);
+    const { error } = await supabase
+      .from('profiles')
+      .update({ display_name: name.trim(), accent_color: accent, character_key: character })
+      .eq('id', profile.id);
     setMsg(error ? "Couldn't save. Try again." : 'Saved.');
     if (!error) await refresh();
   }
@@ -46,25 +49,43 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}>
+    <div
+      className="h-full overflow-y-auto p-4"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top) + 16px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)',
+      }}
+    >
       <div className="mx-auto max-w-xl space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="font-pixel text-2xl">Settings</h1>
-          <button className="pixel-btn" onClick={onClose}>Done</button>
+          <button className="pixel-btn" onClick={onClose}>
+            Done
+          </button>
         </div>
 
-        <button className="pixel-btn w-full" onClick={() => setGuide(true)}>How Pocket Home works</button>
+        <button className="pixel-btn w-full" onClick={() => setGuide(true)}>
+          How Pocket Home works
+        </button>
 
         {room && (
           <section className="pixel-panel space-y-2 p-4 text-sm" aria-label="Room">
             <h2 className="font-pixel text-lg">{room.name}</h2>
             <p>
-              Invite code: <strong className="font-mono text-lg font-bold tracking-widest">{room.invite_code}</strong>{' '}
-              <button className="underline" onClick={copyCode}>{copied ? 'Copied' : 'Copy'}</button>
+              Invite code:{' '}
+              <strong className="font-mono text-lg font-bold tracking-widest">
+                {room.invite_code}
+              </strong>{' '}
+              <button className="underline" onClick={copyCode}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
             </p>
             <p>{members.map((m) => m.display_name).join(' and ')}</p>
             {members.length >= 2 && (
-              <p className="text-berry-strong">You're both in. In the Supabase dashboard, turn off public sign-ups (Authentication, Sign In / Providers).</p>
+              <p className="text-berry-strong">
+                You're both in. In the Supabase dashboard, turn off public sign-ups (Authentication,
+                Sign In / Providers).
+              </p>
             )}
           </section>
         )}
@@ -73,7 +94,13 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           <h2 className="font-pixel text-lg">Your profile</h2>
           <label className="block text-sm">
             Display name
-            <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} className={inputClass} />
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={40}
+              className={inputClass}
+            />
           </label>
           <fieldset>
             <legend className="text-sm">Character</legend>
@@ -88,7 +115,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
                   className={`flex flex-col items-center gap-1 border-2 p-2 text-xs ${character === c ? 'border-berry-strong bg-butter' : 'border-ink/40 bg-white'}`}
                   style={{ minHeight: 44 }}
                 >
-                  <CharacterIcon character={c} />
+                  <CharacterIcon character={c} accent={accent} />
                   <span className="font-pixel">{CHARACTERS[c].name}</span>
                 </button>
               ))}
@@ -105,13 +132,26 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
                   aria-pressed={accent === c}
                   onClick={() => setAccent(c)}
                   className="h-11 w-11 border-2 border-ink"
-                  style={{ background: c, outline: accent === c ? '3px solid var(--ink)' : undefined }}
+                  style={{
+                    background: c,
+                    outline: accent === c ? '3px solid var(--ink)' : undefined,
+                  }}
                 />
               ))}
             </div>
           </fieldset>
-          <button className="pixel-btn" disabled={!online} title={online ? undefined : OFFLINE_HINT}>Save profile</button>
-          {msg && <p className="text-sm" role="status">{msg}</p>}
+          <button
+            className="pixel-btn"
+            disabled={!online}
+            title={online ? undefined : OFFLINE_HINT}
+          >
+            Save profile
+          </button>
+          {msg && (
+            <p className="text-sm" role="status">
+              {msg}
+            </p>
+          )}
         </form>
 
         <section className="pixel-panel space-y-3 p-4" aria-label="Sound and motion">
@@ -131,7 +171,11 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </label>
           <label className="block text-sm">
             Animations
-            <select value={motion} onChange={(e) => setMotion(e.target.value as MotionPref)} className={inputClass}>
+            <select
+              value={motion}
+              onChange={(e) => setMotion(e.target.value as MotionPref)}
+              className={inputClass}
+            >
               <option value="system">Follow my device</option>
               <option value="reduce">Reduce animations</option>
               <option value="full">Always animate</option>
@@ -148,8 +192,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           ) : (
             <>
               <p>
-                Pocket Home is a PWA, so there is no App Store. Your browser installs it, and you get a home-screen
-                icon that opens it full-screen without browser bars.
+                Pocket Home is a PWA, so there is no App Store. Your browser installs it, and you
+                get a home-screen icon that opens it full-screen without browser bars.
               </p>
               <p className="font-semibold">On iPhone (Safari only)</p>
               <ol className="list-decimal space-y-1 pl-5">
@@ -157,7 +201,10 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
                 <li>Tap Share, then Add to Home Screen, then Add.</li>
                 <li>Open Pocket Home from the new icon and sign in again there.</li>
               </ol>
-              <p>It must be the deployed (HTTPS) address, not a localhost one. On Android, use Install app in Chrome's menu.</p>
+              <p>
+                It must be the deployed (HTTPS) address, not a localhost one. On Android, use
+                Install app in Chrome's menu.
+              </p>
             </>
           )}
         </section>
@@ -165,15 +212,22 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         <section className="pixel-panel space-y-2 p-4 text-sm" aria-label="About">
           <h2 className="font-pixel text-lg">About</h2>
           <p>Pocket Home version {__APP_VERSION__}</p>
-          <p>Art: LimeZu, Modern Interiors (limezu.itch.io). Animals: inkBubi, Forest Animal Pack (CC0); the dog is original art. Fonts: Pixelify Sans and Inter (OFL).</p>
+          <p>
+            Art: LimeZu, Modern Interiors (limezu.itch.io). Animals: inkBubi, Forest Animal Pack
+            (CC0); the dog is original art. Fonts: Pixelify Sans and Inter (OFL).
+          </p>
         </section>
 
         <details className="pixel-panel p-4 text-sm">
           <summary className="cursor-pointer font-pixel text-lg">Connection check</summary>
-          <div className="mt-2"><StatusPanel /></div>
+          <div className="mt-2">
+            <StatusPanel />
+          </div>
         </details>
 
-        <button className="pixel-btn" onClick={() => void signOut()}>Sign out</button>
+        <button className="pixel-btn" onClick={() => void signOut()}>
+          Sign out
+        </button>
       </div>
     </div>
   );
