@@ -1,8 +1,9 @@
+import { useHouseWritable } from '../../data/readiness';
 import { useState, type FormEvent } from 'react';
 import { supabase } from '../../data/supabase';
 import { useSession } from '../../data/session';
 import { CHARACTERS, characterKeys } from '../../game/characters';
-import { OFFLINE_HINT, useOnline } from '../../lib/online';
+import { OFFLINE_HINT } from '../../lib/online';
 import { setMotion, setSound, useSettings, type MotionPref } from '../../lib/settings';
 import { playSound } from '../../lib/sound';
 import { isStandalone } from '../../lib/standalone';
@@ -10,13 +11,14 @@ import { CharacterIcon } from '../../ui/CharacterIcon';
 import { StatusPanel } from '../status/StatusPanel';
 import { GuideScreen } from './GuideScreen';
 import { NotificationsSection } from './NotificationsSection';
+import { RenameHouse } from './RenameHouse';
 
 const COLOURS = ['#E8527A', '#7FD6B2', '#8CC8FF', '#FFD86B', '#FF8FA3'];
 const inputClass = 'w-full border-2 border-ink bg-white p-2 text-ink';
 
 export function SettingsScreen({ onClose }: { onClose: () => void }) {
   const { profile, room, members, refresh, signOut } = useSession();
-  const online = useOnline((s) => s.online);
+  const online = useHouseWritable();
   const { sound, motion } = useSettings();
   const [guide, setGuide] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!profile) return;
+    if (!profile || !online) return;
     const { error } = await supabase
       .from('profiles')
       .update({ display_name: name.trim(), accent_color: accent, character_key: character })
@@ -70,7 +72,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
         {room && (
           <section className="pixel-panel space-y-2 p-4 text-sm" aria-label="Room">
-            <h2 className="font-pixel text-lg">{room.name}</h2>
+            <RenameHouse />
             <p>
               Invite code:{' '}
               <strong className="font-mono text-lg font-bold tracking-widest">

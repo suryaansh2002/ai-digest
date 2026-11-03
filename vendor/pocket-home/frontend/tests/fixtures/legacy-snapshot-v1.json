@@ -1,0 +1,97 @@
+{
+  "v": 1,
+  "savedAt": 1793404800000,
+  "profile": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "display_name": "Ada",
+    "character_key": "char_01",
+    "accent_color": "#E8527A"
+  },
+  "room": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Existing nook",
+    "invite_code": "ABC123",
+    "timezone": "Asia/Singapore",
+    "wall_key": "wall_mint",
+    "floor_key": "floor_teal",
+    "coins": 137,
+    "streak_count": 6,
+    "best_streak": 9,
+    "last_streak_date": "2026-10-30"
+  },
+  "members": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "display_name": "Ada",
+      "character_key": "char_01",
+      "accent_color": "#E8527A"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "display_name": "Sam",
+      "character_key": "char_02",
+      "accent_color": "#41857C"
+    }
+  ],
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "room_id": "00000000-0000-4000-8000-000000000002",
+      "item_key": "stool",
+      "is_placed": true,
+      "tile_x": 7,
+      "tile_y": 8,
+      "flipped": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "room_id": "00000000-0000-4000-8000-000000000002",
+      "item_key": "food_berries",
+      "is_placed": false,
+      "tile_x": null,
+      "tile_y": null,
+      "flipped": false
+    }
+  ],
+  "pets": [
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "room_id": "00000000-0000-4000-8000-000000000002",
+      "species_key": "dog",
+      "name": "Biscuit",
+      "fullness": 61,
+      "last_fed_at": "2026-10-31T00:00:00Z",
+      "created_at": "2026-10-30T00:00:00Z"
+    }
+  ],
+  "eggs": [
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "room_id": "00000000-0000-4000-8000-000000000002",
+      "egg_key": "egg_basic",
+      "hatches_at": "2026-10-31T00:30:00Z",
+      "hatched": false,
+      "created_at": "2026-10-31T00:00:00Z"
+    }
+  ],
+  "posts": [
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "room_id": "00000000-0000-4000-8000-000000000002",
+      "user_id": "00000000-0000-4000-8000-000000000001",
+      "quest_date": "2026-10-31",
+      "prompt_key": "free",
+      "photo_path": "synthetic/owner/photo.jpg",
+      "thumb_path": "synthetic/owner/thumb.jpg",
+      "caption": "Our old home",
+      "created_at": "2026-10-31T00:00:00Z"
+    }
+  ],
+  "reactions": [
+    {
+      "post_id": "00000000-0000-4000-8000-000000000008",
+      "user_id": "00000000-0000-4000-8000-000000000003",
+      "emoji": "🔥"
+    }
+  ]
+}

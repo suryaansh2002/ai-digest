@@ -28,26 +28,64 @@ function ensureContext(): AudioContext | null {
   return ctx;
 }
 
-/** Call from a user gesture (first tap): creates and resumes the audio engine. */
+/** Call from a user gesture (a tap): creates the audio engine and asks it to start. */
 export function unlockAudio() {
   const c = ensureContext();
-  if (c && c.state === 'suspended') void c.resume();
+  if (!c) return;
+  if (c.state !== 'running') void c.resume().catch(() => undefined);
+  // iOS only opens the output when something is actually played inside the gesture, so play one
+  // silent sample (resume() alone leaves the context suspended there).
+  try {
+    const source = c.createBufferSource();
+    source.buffer = c.createBuffer(1, 1, 22050);
+    source.connect(c.destination);
+    source.start(0);
+  } catch {
+    /* the engine is not usable yet; the next tap tries again */
+  }
 }
 
-if (typeof window !== 'undefined') {
-  const once = () => {
-    unlockAudio();
-    window.removeEventListener('pointerdown', once);
-    window.removeEventListener('keydown', once);
-  };
-  window.addEventListener('pointerdown', once);
-  window.addEventListener('keydown', once);
+// iOS Safari only counts a finished touch (touchend, pointerup, click) or a key press as a user gesture
+// for audio. pointerdown does not unlock it, and the old one-shot listener on pointerdown was removed
+// after the first tap, so on an iPhone the engine stayed suspended for good and every sound was skipped.
+// So: listen to the events that do count, keep listening until the engine is really running, and start
+// listening again whenever it stops (the app going to the background suspends it).
+const GESTURES = ['touchend', 'pointerup', 'click', 'keydown'] as const;
+let armed = false;
+
+function onGesture() {
+  unlockAudio();
+  if (ctx?.state === 'running') disarm();
 }
+function arm() {
+  if (armed || typeof window === 'undefined') return;
+  armed = true;
+  for (const type of GESTURES)
+    window.addEventListener(type, onGesture, { passive: true, capture: true });
+}
+function disarm() {
+  armed = false;
+  for (const type of GESTURES) window.removeEventListener(type, onGesture, { capture: true });
+  const c = ctx;
+  // 'interrupted' is iOS's word for suspended by a call, an alarm or the app leaving the foreground.
+  if (c && !c.onstatechange)
+    c.onstatechange = () => {
+      if (c.state !== 'running') arm();
+    };
+}
+
+arm();
 
 export function playSound(name: SoundName) {
   if (!useSettings.getState().sound) return;
   const c = ctx;
-  if (!c || c.state !== 'running') return; // not unlocked yet (iOS) or unavailable
+  if (!c) return; // unavailable
+  if (c.state !== 'running') {
+    // Not unlocked yet, or suspended since (iOS does this when the app leaves the foreground). A resume
+    // from here works if this call came from a tap; this sound is skipped either way.
+    void c.resume().catch(() => undefined);
+    return;
+  }
   const now = c.currentTime;
   for (const n of SOUNDS[name] as Note[]) {
     const osc = c.createOscillator();

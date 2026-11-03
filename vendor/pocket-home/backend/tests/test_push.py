@@ -45,7 +45,7 @@ def test_webhook_ignores_non_insert_and_never_errors(
     h = {"x-webhook-secret": SECRET}
     assert client.post(
         "/v1/hooks/quest-posted", json={"type": "UPDATE"}, headers=h
-    ).json() == {"sent": 0}
+    ).json() == {"queued": False}
 
     def boom(*a, **k):
         raise RuntimeError("db down")
@@ -53,7 +53,9 @@ def test_webhook_ignores_non_insert_and_never_errors(
     monkeypatch.setattr("pocket_home.routers.hooks.notify_quest_posted", boom)
     body = {"type": "INSERT", "record": {"room_id": "r", "user_id": "u"}}
     r = client.post("/v1/hooks/quest-posted", json=body, headers=h)
-    assert r.status_code == 200 and r.json() == {"sent": 0}
+    assert r.status_code == 200 and r.json() == {
+        "queued": True
+    }  # a failing send never reaches the caller
 
 
 def test_subscribe_requires_token(client: TestClient):
@@ -206,7 +208,7 @@ def test_only_the_first_photo_of_the_day_notifies(monkeypatch):
 
         def get(self, table, **p):
             if table == "quest_posts":
-                return [{"id": str(i)} for i in range(self.n)]
+                return [{"id": str(i), "user_id": "a"} for i in range(self.n)]
             if table == "room_members":
                 return [{"user_id": "a"}, {"user_id": "b"}]
             return []

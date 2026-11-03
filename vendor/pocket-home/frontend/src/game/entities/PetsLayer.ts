@@ -54,6 +54,9 @@ export class PetsLayer {
   private lastRemoteAt = 0;
   private lastSentAt = 0;
   private moodTimer = 0;
+  private visible = true;
+  private remoteHost: string | null = null;
+  private remoteTime = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -62,6 +65,14 @@ export class PetsLayer {
 
   setGrid(grid: number[][]) {
     this.grid = grid;
+  }
+
+  setVisible(visible: boolean) {
+    this.visible = visible;
+    for (const e of this.entries.values()) {
+      e.sprite.setVisible(visible);
+      e.emote.setVisible(visible);
+    }
   }
 
   sync(pets: Pet[]) {
@@ -87,6 +98,8 @@ export class PetsLayer {
         .setOrigin(0.5, 1)
         .setDepth(9500);
       this.entries.set(pet.id, { pet, sim, sprite, emote, target: null });
+      sprite.setVisible(this.visible);
+      emote.setVisible(this.visible);
     }
     this.refreshEmotes();
   }
@@ -101,6 +114,9 @@ export class PetsLayer {
   }
 
   applyRemote(packet: PetsPacket) {
+    if (this.remoteHost === packet.host && packet.t <= this.remoteTime) return;
+    this.remoteHost = packet.host;
+    this.remoteTime = packet.t;
     this.lastRemoteAt = Date.now();
     for (const s of packet.pets) {
       const e = this.entries.get(s.id);
@@ -169,6 +185,7 @@ export class PetsLayer {
 
   /** The pet under a world point (a little forgiving so small pets are easy to tap). */
   hit(wx: number, wy: number): string | null {
+    if (!this.visible) return null;
     let best: { id: string; d: number } | null = null;
     for (const e of this.entries.values()) {
       const m = petMeta[e.pet.species_key];
@@ -192,6 +209,7 @@ export class PetsLayer {
       y: e.sim.y,
       anim: e.sim.anim,
       sleeping: e.sim.sleeping,
+      wait: e.sim.wait,
       sprite: [e.sprite.x, e.sprite.y],
     }));
   }

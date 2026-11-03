@@ -18,7 +18,7 @@ and browser tests need a running Docker engine. Browser tests use disposable loc
 Supabase services and Playwright's Chromium/WebKit binaries; see
 [testing instructions](docs/TESTING.md). No personal Supabase project is needed for tests.
 
-1. **Supabase.** Create a free project. In the SQL Editor run, in order, everything in `backend/supabase/migrations/` (`0001_init.sql` to `0010_testing_defect_fixes.sql`) and then `backend/supabase/seed_catalog.sql`.
+1. **Supabase.** Create a free project. In the SQL Editor run, in filename order, everything in `backend/supabase/migrations/` (currently through `0019_word_guess.sql`) and then `backend/supabase/seed_catalog.sql`. Apply the complete 0011 file in one transaction; see [the database/operator notes](docs/ISSUE_1_PHASE_2_DATABASE.md). Its expansion switch defaults off until the area-aware client is ready.
    - Authentication: for two known users, turn off "Confirm email" (the default email sending is heavily rate-limited).
    - When you are both signed in, turn off public sign-ups (Authentication, Sign In / Providers).
 2. **Environment files** (all git-ignored):

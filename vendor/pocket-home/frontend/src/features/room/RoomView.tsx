@@ -5,8 +5,10 @@ import { useAfterDelay } from '../../lib/useAfterDelay';
 import type { RoomGame } from '../../game/createGame';
 import { DebugOverlay } from './DebugOverlay';
 import { EditOverlay } from '../decorate/EditOverlay';
-import { stopEditing, useEdit } from '../decorate/editStore';
-import { NudgeButton } from './NudgeButton';
+import { stopEditing } from '../decorate/editStore';
+import { useAreas } from '../../data/areas';
+import { RoomControls } from './RoomControls';
+import { RoomNavigator } from './RoomNavigator';
 
 // Short drops (Wi-Fi/cellular handoff, resuming the app) recover in about a second: don't flash for those.
 const RECONNECT_BANNER_DELAY_MS = 2500;
@@ -17,8 +19,12 @@ export function RoomView() {
   const game = useRef<RoomGame | null>(null);
   const { profile, room, members } = useSession();
   const partner = members.find((m) => m.id !== profile?.id);
-  const editing = useEdit((s) => s.editing);
-  const showReconnecting = useAfterDelay(useLive((s) => s.connection) === 'reconnecting', RECONNECT_BANNER_DELAY_MS);
+  const areas = useAreas();
+  const living = areas.status === 'legacy' || areas.activeAreaId === areas.livingAreaId;
+  const showReconnecting = useAfterDelay(
+    useLive((s) => s.connection) === 'reconnecting',
+    RECONNECT_BANNER_DELAY_MS,
+  );
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -29,10 +35,19 @@ export function RoomView() {
       const { createRoomGame } = await import('../../game/createGame');
       if (cancelled || !host.current) return;
       game.current = createRoomGame(host.current, {
-        me: { user_id: profile.id, display_name: profile.display_name, character_key: profile.character_key, accent_color: profile.accent_color },
+        me: {
+          user_id: profile.id,
+          display_name: profile.display_name,
+          character_key: profile.character_key,
+          accent_color: profile.accent_color,
+        },
         onReady: () => !cancelled && setReady(true),
-        wallKey: room.wall_key,
-        floorKey: room.floor_key,
+        wallKey: living ? room.wall_key : 'wall_default',
+        floorKey: living ? room.floor_key : 'floor_default',
+        areaId: useAreas.getState().activeAreaId,
+        livingAreaId: useAreas.getState().livingAreaId,
+        viewEpoch: useAreas.getState().viewEpoch,
+        legacy: useAreas.getState().status === 'legacy',
       });
     })();
     return () => {
@@ -47,27 +62,43 @@ export function RoomView() {
   }, [room?.id, profile?.id]);
 
   useEffect(() => {
-    game.current?.scene.setThemes(room?.wall_key ?? '', room?.floor_key ?? '');
-  }, [room?.wall_key, room?.floor_key]);
+    game.current?.scene.setThemes(
+      living ? (room?.wall_key ?? 'wall_default') : 'wall_default',
+      living ? (room?.floor_key ?? 'floor_default') : 'floor_default',
+    );
+  }, [room?.wall_key, room?.floor_key, living, areas.activeAreaId]);
 
   useEffect(() => {
     if (!profile) return;
-    game.current?.scene.setMe({ user_id: profile.id, display_name: profile.display_name, character_key: profile.character_key, accent_color: profile.accent_color });
+    game.current?.scene.setMe({
+      user_id: profile.id,
+      display_name: profile.display_name,
+      character_key: profile.character_key,
+      accent_color: profile.accent_color,
+    });
   }, [profile]);
 
   return (
     <div className="relative h-full w-full bg-dusk">
       <div ref={host} className="h-full w-full" style={{ touchAction: 'none' }} />
       {!ready && (
-        <div className="skeleton absolute inset-0 flex items-center justify-center" role="status" aria-label="Loading your room">
+        <div
+          className="skeleton absolute inset-0 flex items-center justify-center"
+          role="status"
+          aria-label="Loading your room"
+        >
           <span className="pixel-panel px-4 py-2 font-pixel">Loading your room...</span>
         </div>
       )}
       {ready && <EditOverlay />}
-      {ready && !editing && partner && <NudgeButton partnerName={partner.display_name} />}
+      {ready && <RoomNavigator />}
+      {ready && <RoomControls partnerName={partner?.display_name} />}
       <DebugOverlay getFps={() => game.current?.fps() ?? 0} />
       {showReconnecting && (
-        <p className="pixel-btn pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 text-sm leading-[44px]" role="status">
+        <p
+          className="pixel-btn pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 text-sm leading-[44px]"
+          role="status"
+        >
           Reconnecting...
         </p>
       )}

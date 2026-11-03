@@ -95,9 +95,22 @@ export function runDatabaseTests({
 
     for (const file of files) {
       log(`Database: ${file}`);
-      // Exceptions preserve psql's nonzero exit status; stop before the next file.
+      // A migration is atomic, not just fail-fast. SQL suites manage their own
+      // BEGIN/ROLLBACK and must not be nested in psql's transaction wrapper.
       const output = command(
-        ['exec', '-i', name, 'psql', '-X', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q'],
+        [
+          'exec',
+          '-i',
+          name,
+          'psql',
+          '-X',
+          '-U',
+          'postgres',
+          '-v',
+          'ON_ERROR_STOP=1',
+          '-q',
+          ...(migrations.includes(file) ? ['--single-transaction'] : []),
+        ],
         { input: readFileSync(join(root, file), 'utf8') },
       );
       if (output.trim()) log(output.trim());

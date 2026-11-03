@@ -5,6 +5,7 @@ import { supabase } from '../../src/data/supabase';
 import * as sound from '../../src/lib/sound';
 import { useOnline } from '../../src/lib/online';
 import { makeProfile, makeRoom } from '../fixtures/room';
+import { seedAreas } from '../fixtures/areas';
 
 /** Real stores and a fixed date; replace only external/session and feedback effects. */
 export function componentHome() {
@@ -31,5 +32,6 @@ export function componentHome() {
     signOut,
   });
   useOnline.setState({ online: true });
+  seedAreas();
   return { profile, partner, room, refresh, signOut };
 }

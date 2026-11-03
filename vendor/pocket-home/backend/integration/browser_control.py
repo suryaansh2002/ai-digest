@@ -15,9 +15,12 @@ if TYPE_CHECKING:
 
 class Arrange(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["wallet", "egg-ready", "pet-hunger"]
+    action: Literal[
+        "wallet", "egg-ready", "pet-hunger", "expansion", "many-rooms", "word-seed"
+    ]
     coins: int = Field(default=200, ge=0, le=4000)
     fullness: int = Field(default=10, ge=0, le=100)
+    seed: int = Field(default=777, ge=1, le=2_000_000_000)
 
 
 @dataclass
@@ -32,6 +35,7 @@ class BrowserControl:
         self.token = token_urlsafe(32)
         self.scopes: dict[str, Scope] = {}
         self.publish_update: Callable[[], str] | None = None
+        self.publish_baseline: Callable[[], str] | None = None
 
     def rows(self, query, params=()):
         from psycopg.rows import dict_row
@@ -75,6 +79,14 @@ class BrowserControl:
             ),
             "posts": self.rows(
                 "select * from public.quest_posts where room_id=any(%s)", (rooms,)
+            ),
+            "areas": self.rows(
+                "select * from public.areas where room_id=any(%s) order by created_at,id",
+                (rooms,),
+            ),
+            "area_purchases": self.rows(
+                "select * from public.area_purchases where room_id=any(%s) order by created_at,id",
+                (rooms,),
             ),
         }
 
@@ -166,6 +178,43 @@ class BrowserControl:
                     "update public.pets set fullness=%s, last_fed_at=now() where room_id=%s",
                     (body.fullness, room_id),
                 )
+            elif body.action == "expansion":
+                self.stack.sql(
+                    "update public.rooms set area_expansion_enabled=true,coins=%s where id=%s",
+                    (body.coins, room_id),
+                )
+            elif body.action == "word-seed":
+                # Gives the room's open word-guess round a known seed, so a browser test can work out the
+                # secret word from the answers file without the app ever exposing it.
+                self.stack.sql(
+                    "update public.game_sessions set seed=%s where room_id=%s and game_key='word_guess' and status='active'",
+                    (body.seed, room_id),
+                )
+            elif body.action == "many-rooms":
+                key = "browser_" + uuid4().hex
+                with self.stack.connect(autocommit=False) as connection:
+                    connection.execute(
+                        "insert into public.house_types(key,version,name,max_total_rooms) values (%s,1,'Large test house',110)",
+                        (key,),
+                    )
+                    for template, count in (
+                        ("living_room", 101),
+                        ("kitchen", 1),
+                        ("bedroom", 1),
+                        ("bathroom", 1),
+                    ):
+                        connection.execute(
+                            "insert into public.house_type_rooms values (%s,1,%s,%s,%s)",
+                            (key, template, count, count + 2),
+                        )
+                    connection.execute(
+                        "update public.rooms set house_type_key=%s,house_type_version=1,area_expansion_enabled=true where id=%s",
+                        (key, room_id),
+                    )
+                    connection.execute(
+                        "insert into public.areas(room_id,template_key,name,starter_slot) select %s,'living_room','Living room '||n,n from generate_series(2,101) n",
+                        (room_id,),
+                    )
             return self.state(scope)
 
         @app.post("/__test/scopes/{scope_id}/publish-update", dependencies=dependencies)
@@ -173,6 +222,14 @@ class BrowserControl:
             if self.publish_update is None:
                 raise HTTPException(409, "The owned production build is not ready")
             return {"version": self.publish_update()}
+
+        @app.post(
+            "/__test/scopes/{scope_id}/publish-baseline", dependencies=dependencies
+        )
+        def publish_baseline(scope: Annotated[Scope, Depends(owned)]):
+            if self.publish_baseline is None:
+                raise HTTPException(409, "The owned baseline build is not ready")
+            return {"revision": self.publish_baseline()}
 
         @app.delete("/__test/scopes/{scope_id}", dependencies=dependencies)
         def remove(scope: Annotated[Scope, Depends(owned)]):

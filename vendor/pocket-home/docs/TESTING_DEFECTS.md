@@ -1,6 +1,6 @@
 # Defects reproduced by the testing programme
 
-All sixteen tracked defects now have fixes in this PR. Their regressions run as
+The testing programme fixed all sixteen tracked defects in PR #20. Their regressions run as
 ordinary assertions: no expected-failure markers remain in the frontend, backend
 or browser suites. The user approved fixing the final nine defects on 2026-11-01,
 on the same branch and PR #20. Physical-device and deployed-service checks remain

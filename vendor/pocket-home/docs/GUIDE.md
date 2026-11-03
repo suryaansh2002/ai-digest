@@ -1,11 +1,34 @@
 # How Pocket Home works
 
-Pocket Home is a tiny shared pixel room for exactly two people. You both live in the same room, decorate it, look after pets, and swap a photo every day. Everything you do earns or spends **coins** that you share.
+Pocket Home is a tiny shared pixel home for exactly two people. You decorate together, look after pets, and swap a photo every day. Everything you do earns or spends **coins** that you share.
+
+## Rooms and house expansion
+
+Your starter house includes one living room, kitchen, bedroom and bathroom. Once
+expansion is available for your house, tap **Rooms** to enter any room or rename
+it. Each person chooses their own room; your partner's avatar appears when you
+are in the same room. Furniture belongs to your shared inventory and stays in
+the room where you place it. Pets and wall/floor changes stay in the living room.
+
+The starter cottage can grow to six rooms total, with limits of one living room,
+one kitchen, three bedrooms and two bathrooms. Renaming a room does not change
+its template or free an expansion space.
+
+Choose **Rooms → Add a room**, select a template, give it a name of 1–40 characters
+and tap **Check price**. Confirm the displayed price to spend shared coins. Paid
+additions of each template cost 200, 400, 600, 1,000 coins and so on, subject to
+the house's limits. Free starters do not increase that price. If a purchase is
+interrupted, use **Check purchase result** or **Retry same purchase** before
+buying another room; this avoids paying twice.
+
+If Rooms says more rooms will be available soon, your house is still in the
+living-room stage. Offline, your saved house is read only; you can browse saved
+rooms, but changes wait until the house has reconnected.
 
 ## The big picture
 
-- **One room, two people.** One of you creates the room and gets a 6-character invite code. The other joins with it. A third person can never join.
-- **One shared wallet.** Coins belong to the room, not to either of you.
+- **One house, two people.** One of you creates the home and gets a 6-character invite code. The other joins with it. A third person can never join.
+- **One shared wallet.** Coins belong to the house, not to either of you.
 - **Five tabs:** Room, Quests, Feed, Pets and Shop. The gear in the top right opens Settings.
 - **It's live.** When your partner walks, decorates, buys something, posts a photo or feeds a pet, you see it within a second or two.
 
@@ -13,14 +36,15 @@ Pocket Home is a tiny shared pixel room for exactly two people. You both live in
 
 | Area | What you can do | Where |
 |---|---|---|
-| **Room** | Walk around together, see your partner live, tap pets | Room tab |
+| **Room** | Walk around together, switch/name rooms and buy permitted additions; tap living-room pets | Room tab, Rooms button |
 | **Decorate** | Move, flip and store furniture; change walls and floors | Room tab, Edit button |
 | **Shop** | Buy furniture, decor, food and eggs with coins | Shop tab |
 | **Daily photo** | Post photos from your day (anything goes, up to 5); your first one earns coins and grows your streak | Quests tab |
 | **Feed** | Browse every photo, react with ❤️ 😂 😮 🥹 🔥, view full-screen | Feed tab |
 | **Pets** | Hatch eggs, name pets, feed them, watch them wander | Pets tab |
+| **Mini-games** | Play Memory match, Tic-tac-toe and Word guess on your own time and compare with your partner | Room tab, Games button |
 | **Notifications** | Get a nudge when your partner posts, and a daily reminder | Settings |
-| **Nudge** | Send your partner a sweet preset message like "thinking of you" | Room tab, Nudge button |
+| **Nudge** | Send your partner a sweet preset message like "thinking of you" or "good morning" | Room tab, Nudge button |
 | **Make it yours** | Name, accent colour, character, sound, animations | Settings |
 | **Offline** | Open a saved copy of your room with no signal | Automatic |
 | **Install** | Put it on your home screen like an app | Settings |
@@ -50,9 +74,12 @@ Pocket Home is a tiny shared pixel room for exactly two people. You both live in
 
 - **Walk around:** tap or click any free floor tile and your character walks there along a path. On a computer you can also use **W A S D** or the **arrow keys**.
 - **Walls, furniture and the wall edge** block you. Rugs don't.
-- **Your partner** appears as a second character with a name label and a coloured ring (their accent colour). If they close the app, their character disappears.
-- **Pets** wander around by themselves. Tap one to open its details.
-- **Top bar:** the room name, a green square when your partner is online, your coins, your streak and the gear for Settings.
+- **Your partner** appears as a second character with a name label and a coloured ring (their accent colour) when you visit the same room. If they close the app or visit another room, their character disappears from your room.
+- **Pets** wander around the living room by themselves. Tap one to open its details.
+- **Top bar:** the house name, a green square when your partner is online, your coins, your streak and the gear for Settings.
+- **Which room you're in:** the **chip** under the top bar (a little house, the room's name and an arrow). Tap it to see your rooms, switch between them and buy more.
+- **Things you can do from the room:** three buttons in a small panel at the bottom, above the tab bar. **Nudge** sends your partner a sweet message, **Games** opens the mini-games, and **Edit** lets you decorate. (Nudge appears once your partner has joined, and Games once there are games.) On a phone held sideways the panel moves to the right edge so it doesn't cover the room.
+- **While you decorate**, the panel is replaced by the editing buttons (Inventory, and Place, Flip or Store when you've picked something). **Done** is the one pink button, at the bottom right where your thumb is.
 
 ## Coins: how to earn and spend
 
@@ -64,11 +91,53 @@ Every new room starts with **200 coins**.
 | Post another photo the same day (up to 5 a day) | nothing, just for fun |
 | Your partner also posts the same day | +20 extra (paid to whoever posts second, so that post earns 30) |
 | Every 7th day in a row that you both post | +50 extra on top of that |
+| Play a mini-game round (see below) | +5 for each round you play, up to 20 a day each |
 | Buy furniture, decor, food or an egg | spend the item's price |
 | Change a wall or floor | free |
 | Move, flip or store furniture | free |
 
 Coins are only ever added or removed by the server, so nobody can cheat them, including you.
+
+### Memory match
+
+The first mini-game. Sixteen cards lie face down: eight pictures, each hiding twice.
+
+- Tap two cards to turn them over. If they match, they stay up. If not, they turn back after a moment, so remember where they were.
+- Every pair of cards you turn over is **one move**. Your score is your number of moves, so **fewer is better**. The best you can do is 8.
+- You and your partner get **exactly the same board**, so the scores are fair. Whoever finishes in fewer moves wins the round. Equal moves is a tie.
+- Open it from the **Games** button on the Room tab. Your partner's best, your record against each other and your own best score show on the list.
+- The pictures differ in shape as well as colour, so you never have to rely on colour.
+
+### Tic-tac-toe
+
+A turn game for the two of you, played on your own time.
+
+- Whoever starts is X and moves first. Tap an empty square on your turn; then it is your partner's turn, and it can wait until they next open the app.
+- Three in a row wins, across, down or diagonally. A full board with no line is a draw.
+- Moves appear live if you are both looking. You are told if it is not your turn; you can never move twice.
+- When it ends, **both of you** get the round's coins. **Play again** starts a new board; the list keeps your running score.
+- X and O differ in shape, so colour is never the only clue.
+
+### Word guess
+
+Guess a secret five-letter word in six tries, then compare with your partner.
+
+- Type or tap a word and press Enter. Each letter shows **green** (right place), **yellow** (in the word, elsewhere) or **grey** (not in the word). Yellow and green also differ by border style, so colour is not the only cue.
+- You and your partner guess the **same word** each round, privately. The word never leaves the server, which scores every guess.
+- Fewer guesses wins. Not solving it in six scores 7. Equal is a tie. **New word** appears once you have both finished.
+- Guesses must be real words from a built-in list; anything else is not sent and costs nothing.
+
+### Mini-game coins
+
+Mini-games are small games you play **on your own time**, one round at a time, and the two of you compare. They pay a little, but photos stay the main way to earn.
+
+- **A round is shared.** There is one round of each game at a time. You both play the same board when you each get to it. Open it with the **Games** button on the Room tab (it shows up once there are games to play).
+- **+5 coins for every round you play**, win or lose. The coins go to the shared wallet, because the house owns them, not either of you. There is no bonus for winning.
+- **Up to 20 coins a day each**, so at most 40 a day for the house. After your 20, you can still play, you just don't earn more that day. The day follows your room's time zone, like photos.
+- **You can only score a round once**, so replaying the same round can't earn extra.
+- **If your partner never plays a round, it expires after 48 hours** and a fresh one starts, so nothing gets stuck.
+- **Offline:** you can play without a connection. A score you finish offline is kept on your phone and sent when you're back online, and the coins arrive then. If you start a game while offline, it's a practice round: it isn't recorded and pays nothing.
+- **Notifications:** if your partner has notifications on, they hear when you've played ("Ada played. Your turn to beat it.") or when a round is finished.
 
 ### A typical week
 
@@ -80,18 +149,24 @@ Coins are only ever added or removed by the server, so nobody can cheat them, in
 ## Daily photos (Quests tab)
 
 - There's **no theme or prompt**. Each day, share **any photo from your day**: a random moment, your view, your lunch, anything.
-- Tap **Take photo**. On a phone this opens the camera (or your photo library). Add an optional caption (up to 200 characters), then **Post**.
+- Tap **Take photo** to use the camera, or **Choose from library** to pick a photo you already have. A full-screen **post screen** opens with your photo large. Add an optional caption (up to 200 characters), then tap **Post**. The Post button stays above the keyboard, so you can always reach it. Need a different photo? **Retake** or **Choose another** are at the top. If you've typed a caption, closing asks before it throws your words away.
+- While it posts you see a progress bar. If something goes wrong (no signal, for example), your photo and caption stay put so you can just tap Post again. After you post, a short **+coins** moment shows what you earned.
 - You can post **up to 5 photos a day**. Only your **first** one earns coins and counts for the streak; extras are just for sharing. A day starts and ends at midnight in the room's timezone, not yours.
-- Your photo is **shrunk on your phone** before upload (long edge 1600 pixels, about half a megabyte) and location data is removed.
+- Your photo is **resized on your phone** before upload into three sizes and location data is removed: a sharp one for the Feed (long edge 1080 pixels, made for a phone screen), a full one for viewing (1600 pixels), and a tiny one that shows blurred for a moment while the sharp one loads. Photos you posted before this still show correctly, using their full-size version.
 - The Quests card shows who has posted and your **streak** (the flame).
 - Photos are **private**. Only the two of you can see them, through links that expire after about an hour.
 
 ## The Feed tab
 
 - All photos from both of you, newest day first, with the caption, who posted and when.
-- Tap a photo to see it full-screen.
-- **React** with one of five emoji: ❤️ 😂 😮 🥹 🔥. You get **one reaction per photo**. Tap a different one to switch, or tap the same one again to remove it. You **can't react to your own photos**, but you can see the reactions your partner leaves on them.
-- **Post to peek:** your partner's photos from **today** stay hidden until you've posted your own. Earlier days are always visible. (This is the `REVEAL_AFTER_POSTING` setting in the code.)
+- Tap a photo to open the **gallery**, full-screen over the Feed:
+  - **Swipe left and right** to go through every photo (on a computer, use the arrow keys or the side buttons). The top shows where you are, like **3 / 12**.
+  - **Pinch** to zoom in and drag to look around, or tap **Zoom**. **Swipe down** to close, or tap Close (or press Escape).
+  - **Tap once** to hide or show the controls. **Double-tap** a photo to send a quick ❤️.
+  - At the bottom you see who posted it, when, the caption, and the **reaction buttons**, big enough for your thumb, so you can react without closing the gallery. On your own photo you see who reacted with what, live.
+  - The page behind stays put, and when you close you're back where you were in the Feed.
+- **React** with one of five emoji: ❤️ 😂 😮 🥹 🔥, either from the gallery or from the card: tap **React** under the photo to open the five, then pick one. Cards stay calm: they show a small summary of what's been given. You get **one reaction per photo**. Tap a different one to switch, or tap the same one again to remove it. You **can't react to your own photos**, but you can see the reactions your partner leaves on them.
+- **Post to peek:** your partner's photos from **today** stay hidden until you've posted your own. Earlier days are always visible. While one is waiting for you, the Feed shows a card saying so ("Ben posted today's photo. Post yours to see it.") with a **Take your photo** button that takes you straight to the Quests tab. (This is the `REVEAL_AFTER_POSTING` setting in the code.)
 
 ## Decorating your room
 
@@ -239,9 +314,9 @@ You can have several pets, including more than one of the same kind.
 
 Open it with the gear in the top right.
 
-- **Room:** the name, the invite code (with a Copy button) and who is in it.
+- **Room:** the house name with a **Rename** button (either of you can change it, 1 to 40 characters, and the other person sees it straight away), the invite code (with a Copy button) and who is in it.
 - **Your profile:** your display name, your **accent colour** (the glowing ring under your character, your name tag in the room, and your name tag and the edge of your cards in the Feed) and your **character** (Luke, Max, Chloe or Ella). Your partner sees changes live.
-- **Sound:** short sound effects for coins, buying, placing things and hatching. They are **on by default**. Switch them off any time here. On iPhone, sound starts after your first tap.
+- **Sound:** short sound effects for coins, buying, placing things and hatching. They are **on by default**. Switch them off any time here. On iPhone, sound starts after your first tap, and it follows your phone's silent switch: if the switch is set to silent, or the volume is down, you won't hear them. If they go quiet after the app was in the background, tap anywhere and they come back.
 - **Motion:** follow your device setting, always reduce animations, or always allow them.
 - **Notifications:** turn push notifications on or off for this device (see below).
 - **Install this app:** how a PWA gets onto your home screen, with the iPhone steps (Share, Add to Home Screen, Add).
@@ -249,13 +324,15 @@ Open it with the gear in the top right.
 
 ## Notifications
 
-Pocket Home can send you three kinds of notification:
+Pocket Home can send you these kinds of notification:
 
-- **Your partner posted:** a few seconds after they post their first photo of the day (extra photos don't send one). Tapping it opens the Feed.
+- **Your partner posted:** a few seconds after they post their first photo of the day (extra photos don't send one). If you haven't posted yet, it says "Post yours to see it." and tapping it opens the Quests tab, where you can post. If you already have, it says "Come and see." and opens the Feed. A notification that fails to send is tried once more.
+- **A hungry pet:** when one of your pets drops below 30% fullness, **both of you** get one gentle message ("Mochi is getting a little hungry. A snack would be lovely."). If several pets get hungry at the same time you get a single message ("Two of your pets are getting hungry"). You won't be reminded again for the same pet until it has been fed and later gets hungry again. Pets never die or run away. Tapping it opens the Pets tab.
+- **Little surprises:** every so often, at no fixed time, one of you gets a short warm message such as "Mochi misses you! Come say hi." or "Your streak says hello." Messages that mention a pet or your partner use their real names, and the same message never arrives twice in a row.
 - **Daily reminder:** once a day, **only if you haven't posted yet**. Tapping it opens the Quests tab. If you've already posted, you won't get one.
 - **A nudge from your partner:** a short sweet message they chose on purpose (see below). Tapping it opens the room.
 
-**Sending a nudge:** on the Room tab, tap **Nudge** (bottom left) and pick one of four messages: *Thinking of you*, *Miss you*, *Sending a hug* or *You've got this*. You can't type your own. Your partner gets it as a notification if they turned notifications on; if they haven't, nothing happens and you won't be told. The button needs a connection and the notification server, so if it can't send you'll see a short message and can try again.
+**Sending a nudge:** on the Room tab, tap **Nudge** (bottom left) and pick one of ten messages, grouped as *Affection* (Thinking of you, Miss you, Hug, Kiss, Love you), *Support* (You've got this, Drink some water) and *Through the day* (No photo yet?, Good morning, Goodnight). The last three you sent appear first under *Recent*. You can't type your own. Tapping *No photo yet?* opens your partner's quest screen. Your partner gets it as a notification, so only if they have notifications on.
 
 **Turning them on:** Settings → Notifications → **Turn notifications on**, then allow when your phone asks. It's per device, and you can turn it off the same way any time.
 
@@ -313,6 +390,8 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 | Wait a few hours | pets get hungrier (4% an hour) |
 | Feed a pet | its fullness rises by the food's value |
 | Change wall or floor | both rooms update at once, free |
+| A pet drops below 30% fullness | you both get one notification, once until it is fed |
+| Finish a mini-game round (Memory match, Tic-tac-toe, Word guess) | +5 coins for the house (up to 20 a day each) |
 | Turn notifications on | your partner's posts, nudges and a daily reminder reach this device |
 | Tap Nudge and pick a message | your partner gets that message as a notification |
 | Go offline | you see the saved copy; actions switch off |

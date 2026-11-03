@@ -10,9 +10,15 @@ export function RealtimeBridge() {
   const name = useSession((s) => s.profile?.display_name);
   const character = useSession((s) => s.profile?.character_key);
   const accent = useSession((s) => s.profile?.accent_color);
+  const fromSnapshot = useSession((s) => s.fromSnapshot);
   useEffect(() => {
-    if (!roomId || !id || !name || !character || !accent) return;
-    return startRealtime(roomId, { user_id: id, display_name: name, character_key: character, accent_color: accent });
-  }, [roomId, id, name, character, accent]);
+    if (!roomId || !id || !name || !character || !accent || fromSnapshot) return;
+    return startRealtime(roomId, {
+      user_id: id,
+      display_name: name,
+      character_key: character,
+      accent_color: accent,
+    });
+  }, [roomId, id, name, character, accent, fromSnapshot]);
   return null;
 }

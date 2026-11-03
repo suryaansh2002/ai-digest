@@ -93,3 +93,62 @@ test('[REG-015] food consumed by one partner disappears from the other inventory
     })
     .toBe(false);
 });
+
+test('the pet host keeps the living-room simulation running while visiting another room', async ({
+  home,
+}) => {
+  await adopt(home);
+  await home.arrange({ action: 'expansion', coins: 2000 });
+  const a = home.a.page,
+    b = home.b.page;
+  await a.getByRole('button', { name: 'Room', exact: true }).click();
+  await b.getByRole('button', { name: 'Room', exact: true }).click();
+  const aId = await a.evaluate(() => window.__pocket.session.getState().profile.id);
+  const bId = await b.evaluate(() => window.__pocket.session.getState().profile.id);
+  const host = aId < bId ? a : b,
+    guest = aId < bId ? b : a;
+  await host.bringToFront();
+  await expect.poll(() => host.evaluate(() => document.visibilityState)).toBe('visible');
+  await host.getByRole('button', { name: 'Rooms', exact: true }).click();
+  await host.getByRole('button', { name: 'Enter Bedroom (Bedroom 1)', exact: true }).click();
+  await expect
+    .poll(() => host.evaluate(() => window.__roomScene?.debugState()?.pets.length))
+    .toBe(0);
+  await expect
+    .poll(() => guest.evaluate(() => window.__roomScene?.debugState()?.pets.length))
+    .toBe(1);
+  const initial = await host.evaluate(() => window.__roomScene?.debugState()?.simulatedPets[0]);
+  expect(initial).toBeTruthy();
+  expect(initial?.wait).toEqual(expect.any(Number));
+  await expect
+    .poll(() =>
+      host.evaluate((origin) => {
+        const pet = window.__roomScene?.debugState()?.simulatedPets[0];
+        // Advancing the idle/sleep timer also proves simulation: sleeping pets
+        // legitimately keep the same position for as long as sixteen seconds.
+        return (
+          !!pet &&
+          !!origin &&
+          (Math.hypot(pet.x - origin.x, pet.y - origin.y) > 3 || origin.wait - pet.wait > 0.2)
+        );
+      }, initial!),
+    )
+    .toBe(true);
+  await guest.bringToFront();
+  await expect
+    .poll(async () => {
+      const h = await host.evaluate(() => window.__roomScene?.debugState()?.simulatedPets[0]);
+      const g = await guest.evaluate(() => window.__roomScene?.debugState()?.pets[0]);
+      return h && g ? Math.hypot(h.x - g.x, h.y - g.y) : 1000;
+    })
+    .toBeLessThan(20);
+  await host.bringToFront();
+  await host.getByRole('button', { name: 'Rooms', exact: true }).click();
+  await host
+    .getByRole('button', { name: 'Enter Living room (Living room 1)', exact: true })
+    .click();
+  await expect
+    .poll(() => host.evaluate(() => window.__roomScene?.debugState()?.pets.length))
+    .toBe(1);
+  expect((await home.state()).pets).toHaveLength(1);
+});

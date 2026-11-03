@@ -22,6 +22,9 @@ export function makeRoom(overrides: Partial<Room> = {}): Room {
     streak_count: 0,
     best_streak: 0,
     last_streak_date: null,
+    house_type_key: 'starter_cottage',
+    house_type_version: 1,
+    area_expansion_enabled: true,
     ...overrides,
   };
 }

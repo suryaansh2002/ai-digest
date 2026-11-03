@@ -3,7 +3,16 @@ import { MOVE_SEND_INTERVAL_MS } from './config';
 export type Dir = 'right' | 'up' | 'left' | 'down';
 export type Anim = 'idle' | 'run';
 
-export type MovePacket = { user_id: string; x: number; y: number; dir: Dir; anim: Anim; t: number };
+export type MovePacket = {
+  user_id: string;
+  x: number;
+  y: number;
+  dir: Dir;
+  anim: Anim;
+  t: number;
+  area_id?: string | null;
+  view_epoch?: string;
+};
 
 export function dirFromVector(dx: number, dy: number, fallback: Dir): Dir {
   if (dx === 0 && dy === 0) return fallback;

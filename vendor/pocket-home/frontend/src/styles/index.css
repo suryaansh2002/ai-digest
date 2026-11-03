@@ -93,6 +93,100 @@ button {
   opacity: 0.5;
 }
 
+/*
+ * Quiet controls. .pixel-btn (pink) is the one primary action on a screen; everything else is quiet so the
+ * primary action stands out. See docs/ROOM_CONTROLS_DESIGN.md.
+ */
+.pixel-quiet {
+  font-family: var(--font-pixel);
+  background: var(--dusk);
+  color: var(--mist);
+  border: 2px solid color-mix(in srgb, var(--mist) 55%, transparent);
+  padding: 0 12px;
+  box-shadow: inset -2px -2px 0 rgb(0 0 0 / 0.25), inset 2px 2px 0 rgb(255 255 255 / 0.08);
+}
+.pixel-quiet:disabled {
+  opacity: 0.5;
+}
+/* The room chip: where you are, not something to do. */
+.pixel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-family: var(--font-pixel);
+  background: color-mix(in srgb, var(--dusk) 90%, transparent);
+  color: var(--mist);
+  border: 2px solid color-mix(in srgb, var(--mist) 55%, transparent);
+  padding: 0 12px;
+}
+.pixel-chip:disabled {
+  opacity: 0.5;
+}
+/* Where the dock sits: bottom-centre, above the tab bar. On a short landscape screen the room fills the
+   height and leaves empty space at the sides, so the dock becomes a vertical strip on the right instead of
+   covering the bottom of the room. */
+.room-dock {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  padding-inline: 12px;
+  pointer-events: none;
+}
+.room-dock > * {
+  pointer-events: auto;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .room-dock {
+    inset-inline: auto 12px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    padding-inline: 0;
+  }
+  .room-dock .pixel-dock {
+    flex-direction: column;
+  }
+}
+/* The action dock above the tab bar, with its icon-over-label buttons. */
+.pixel-dock {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--dusk) 92%, transparent);
+  border: 2px solid color-mix(in srgb, var(--mist) 55%, transparent);
+  box-shadow: inset -2px -2px 0 rgb(0 0 0 / 0.25), inset 2px 2px 0 rgb(255 255 255 / 0.08);
+}
+.dock-btn {
+  display: flex;
+  min-width: 64px;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 8px;
+  color: var(--mist);
+  font-family: var(--font-pixel);
+  font-size: 12px;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+}
+.dock-btn:active:not(:disabled) {
+  background: rgb(255 255 255 / 0.14);
+}
+.dock-btn:disabled {
+  opacity: 0.45;
+}
+.dock-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
 /* Motion: follows the device setting unless Settings overrides it (data-motion on <html>). */
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion='full']) * {
@@ -135,4 +229,27 @@ html[data-motion='reduce'] * {
 }
 .hatch-pop {
   animation: hatch-pop 0.25s ease-out;
+}
+
+/* The +coins moment after posting. Reduced motion removes the animation; the element is removed by a timer. */
+.reward-burst {
+  transform: translateX(-50%);
+  animation: reward-rise 1.4s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes reward-rise {
+  0% { opacity: 0; transform: translate(-50%, 12px); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -64px); }
+}
+
+/* The heart that floats up after a double tap in the photo gallery. */
+.heart-pop {
+  transform: translate(-50%, -50%);
+  animation: heart-rise 0.8s ease-out forwards;
+}
+@keyframes heart-rise {
+  0% { opacity: 0; transform: translate(-50%, -40%) scale(0.5); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+  100% { opacity: 0; transform: translate(-50%, -120%) scale(1); }
 }

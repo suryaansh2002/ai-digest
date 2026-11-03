@@ -5,7 +5,8 @@ import { useSession } from '../src/data/session';
 import { useOnline } from '../src/lib/online';
 import { supabase } from '../src/data/supabase';
 import { makeEgg, makeItem, makePet } from './fixtures/data';
-import { makeRoom } from './fixtures/room';
+import { makeProfile, makeRoom } from './fixtures/room';
+import { seedAreas } from './fixtures/areas';
 import { apiError, deferred, jsonResponse, mockHttp } from './support/http';
 
 it('refuses offline renaming at the data boundary without changing the pet', async () => {
@@ -18,6 +19,13 @@ it('refuses offline renaming at the data boundary without changing the pet', asy
 });
 
 beforeEach(() => {
+  useSession.setState({
+    status: 'ready',
+    room: makeRoom(),
+    profile: makeProfile(),
+    fromSnapshot: false,
+  });
+  seedAreas();
   useOnline.setState({ online: true });
   vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
 });

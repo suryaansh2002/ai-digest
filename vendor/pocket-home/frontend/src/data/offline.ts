@@ -3,29 +3,62 @@ import { useItems, type Item } from './items';
 import { usePets, type Egg, type Pet } from './pets';
 import { useQuests, type QuestPost, type Reaction } from './quests';
 import { useSession } from './session';
-import type { Profile, Room } from './types';
+import { clearAreas, useAreas, validAreaContext } from './areas';
+import type { Area, AreaTemplate, HouseRule, HouseType, Profile, Room } from './types';
 
-// A small copy of the last room state, so the app can open without signal and show what it knew.
-// Photos are not cached. Anything important lives in Supabase; this is only a convenience.
-export type Snapshot = {
-  v: 1;
+type SharedSnapshot = {
   savedAt: number;
   profile: Profile;
-  room: Room;
   members: Profile[];
-  items: Item[];
   pets: Pet[];
   eggs: Egg[];
   posts: QuestPost[];
   reactions: Reaction[];
 };
+export type LegacySnapshot = SharedSnapshot & {
+  v: 1;
+  room: Omit<Room, 'house_type_key' | 'house_type_version' | 'area_expansion_enabled'>;
+  items: Omit<Item, 'area_id'>[];
+};
+export type Snapshot = SharedSnapshot & {
+  v: 2;
+  room: Room;
+  items: Item[];
+  areaContext: {
+    areas: Area[];
+    templates: AreaTemplate[];
+    rules: HouseRule[];
+    policy: HouseType;
+    activeAreaId: string;
+    complete: boolean;
+  };
+};
+export type SavedSnapshot = Snapshot | LegacySnapshot;
 const KEY = 'pocket-home.snapshot';
+let writes = Promise.resolve();
+let generation = 0;
 
 export function buildSnapshot(): Snapshot | null {
-  const s = useSession.getState();
-  if (s.status !== 'ready' || !s.profile || !s.room) return null;
+  const s = useSession.getState(),
+    a = useAreas.getState();
+  if (
+    s.status !== 'ready' ||
+    s.fromSnapshot ||
+    !s.profile ||
+    !s.room ||
+    a.status !== 'ready' ||
+    !a.complete ||
+    !a.policy ||
+    !a.activeAreaId ||
+    a.houseId !== s.room.id ||
+    a.userId !== s.profile.id ||
+    !useItems.getState().loaded ||
+    !usePets.getState().loaded ||
+    !useQuests.getState().loaded
+  )
+    return null;
   return {
-    v: 1,
+    v: 2,
     savedAt: Date.now(),
     profile: s.profile,
     room: s.room,
@@ -35,38 +68,135 @@ export function buildSnapshot(): Snapshot | null {
     eggs: usePets.getState().eggs,
     posts: useQuests.getState().posts,
     reactions: useQuests.getState().reactions,
+    areaContext: {
+      areas: a.areas,
+      templates: a.templates,
+      rules: a.rules,
+      policy: a.policy,
+      activeAreaId: a.activeAreaId,
+      complete: true,
+    },
   };
 }
 
 export async function saveSnapshot() {
   const snap = buildSnapshot();
   if (!snap) return;
+  const revision = generation;
+  writes = writes
+    .catch(() => undefined)
+    .then(async () => {
+      if (revision === generation && useSession.getState().profile?.id === snap.profile.id)
+        await set(KEY, snap);
+    });
   try {
-    await set(KEY, snap);
+    await writes;
   } catch {
     /* storage unavailable */
   }
 }
 
-export async function loadSnapshot(): Promise<Snapshot | null> {
+function isSaved(value: unknown): value is SavedSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const s = value as SavedSnapshot;
+  if (
+    (s.v !== 1 && s.v !== 2) ||
+    !s.profile?.id ||
+    !s.room?.id ||
+    !Array.isArray(s.members) ||
+    !Array.isArray(s.items) ||
+    !Array.isArray(s.pets) ||
+    !Array.isArray(s.eggs) ||
+    !Array.isArray(s.posts) ||
+    !Array.isArray(s.reactions)
+  )
+    return false;
+  if ([...s.items, ...s.pets, ...s.eggs, ...s.posts].some((row) => row.room_id !== s.room.id))
+    return false;
+  if (s.v === 1) return true;
+  const a = s.areaContext;
+  if (
+    !a ||
+    !Array.isArray(a.areas) ||
+    !Array.isArray(a.templates) ||
+    !Array.isArray(a.rules) ||
+    !a.policy ||
+    typeof a.complete !== 'boolean' ||
+    !validAreaContext(a.areas, a.policy, a.rules, s.room)
+  )
+    return false;
+  return (
+    a.areas.some((area) => area.id === a.activeAreaId) &&
+    s.items.every((item) =>
+      item.is_placed ? a.areas.some((area) => area.id === item.area_id) : item.area_id === null,
+    )
+  );
+}
+
+export async function loadSnapshot(): Promise<SavedSnapshot | null> {
   try {
-    const snap = (await get(KEY)) as Snapshot | undefined;
-    return snap && snap.v === 1 ? snap : null;
+    await writes.catch(() => undefined);
+    const value: unknown = await get(KEY);
+    return isSaved(value) ? value : null;
   } catch {
     return null;
   }
 }
 
-/** Puts a snapshot into the stores (read-only view while offline). */
-export function hydrate(snap: Snapshot) {
-  useItems.setState({ items: snap.items, loaded: true });
+/** A v1 copy has no area UUIDs. Its legacy view is explicitly read-only. */
+export function hydrate(snap: SavedSnapshot) {
+  clearAreas();
+  if (snap.v === 2) {
+    const a = snap.areaContext;
+    const livingAreaId = a.areas.find(
+      (area) => area.template_key === 'living_room' && area.starter_slot === 1,
+    )!.id;
+    useAreas.setState({
+      ...a,
+      houseId: snap.room.id,
+      userId: snap.profile.id,
+      status: 'ready',
+      activeAreaId: snap.room.area_expansion_enabled ? a.activeAreaId : livingAreaId,
+      livingAreaId,
+      scopeId: crypto.randomUUID(),
+      expansionEnabled: snap.room.area_expansion_enabled,
+      viewEpoch: crypto.randomUUID(),
+    });
+  } else {
+    useAreas.setState({
+      houseId: snap.room.id,
+      userId: snap.profile.id,
+      status: 'legacy',
+      complete: false,
+      scopeId: crypto.randomUUID(),
+      viewEpoch: 'legacy',
+    });
+  }
+  const room: Room =
+    snap.v === 2
+      ? snap.room
+      : {
+          ...snap.room,
+          house_type_key: '',
+          house_type_version: 0,
+          area_expansion_enabled: false,
+        };
+  const items: Item[] =
+    snap.v === 2 ? snap.items : snap.items.map((item) => ({ ...item, area_id: null }));
+  useItems.setState({ items, loaded: true });
   usePets.setState({ pets: snap.pets, eggs: snap.eggs, loaded: true });
   useQuests.setState({ posts: snap.posts, reactions: snap.reactions, loaded: true });
-  useSession.setState({ status: 'ready', profile: snap.profile, room: snap.room, members: snap.members, fromSnapshot: true, authMessage: null });
+  useSession.setState({
+    status: 'ready',
+    profile: snap.profile,
+    room,
+    members: snap.members,
+    fromSnapshot: true,
+    authMessage: null,
+  });
 }
 
 let started = false;
-/** Saves a fresh snapshot (debounced) whenever the live data changes. */
 export function startSnapshotting() {
   if (started) return;
   started = true;
@@ -77,13 +207,15 @@ export function startSnapshotting() {
       if (!useSession.getState().fromSnapshot && navigator.onLine) void saveSnapshot();
     }, 1500);
   };
-  for (const store of [useSession, useItems, usePets, useQuests]) store.subscribe(queue);
+  for (const store of [useSession, useAreas, useItems, usePets, useQuests]) store.subscribe(queue);
 }
 
 export async function clearSnapshot() {
+  generation++;
+  writes = writes.catch(() => undefined).then(() => set(KEY, undefined));
   try {
-    await set(KEY, undefined);
+    await writes;
   } catch {
-    /* ignore */
+    /* storage unavailable */
   }
 }

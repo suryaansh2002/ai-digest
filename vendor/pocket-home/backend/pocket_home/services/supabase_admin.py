@@ -14,6 +14,10 @@ class Admin:
         r.raise_for_status()
         return r.json()
 
+    def insert(self, table: str, rows: list[dict]) -> None:
+        headers = {**self.headers, "Prefer": "return=minimal"}
+        httpx.post(f"{self.base}/{table}", json=rows, headers=headers, timeout=8).raise_for_status()
+
     def delete(self, table: str, **params: str) -> None:
         httpx.delete(f"{self.base}/{table}", params=params, headers=self.headers, timeout=8).raise_for_status()
 

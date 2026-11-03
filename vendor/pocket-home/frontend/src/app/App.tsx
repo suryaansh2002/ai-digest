@@ -1,3 +1,4 @@
+import { OPEN_TAB_EVENT } from '../lib/navigation';
 import { useEffect, useState } from 'react';
 import { useOnline } from '../lib/online';
 import { AuthScreen } from '../features/auth/AuthScreen';
@@ -49,11 +50,22 @@ export function App() {
       if (next) setTab(next);
     };
     navigator.serviceWorker?.addEventListener('message', onMessage);
-    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+    // A screen inside the app (for example the locked-photo card in the Feed) asking for another tab.
+    const onOpenTab = (e: Event) => {
+      const next = asTab((e as CustomEvent<unknown>).detail);
+      if (next) setTab(next);
+    };
+    window.addEventListener(OPEN_TAB_EVENT, onOpenTab);
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onMessage);
+      window.removeEventListener(OPEN_TAB_EVENT, onOpenTab);
+    };
   }, []);
 
   if (status === 'loading') {
-    return <div className="flex h-full items-center justify-center font-pixel text-xl">Loading...</div>;
+    return (
+      <div className="flex h-full items-center justify-center font-pixel text-xl">Loading...</div>
+    );
   }
   if (status === 'error') return <LoadError message={authMessage} onRetry={retryLoad} />;
   if (status === 'signedOut') return <AuthScreen />;
@@ -83,17 +95,37 @@ export function App() {
         <header className="flex items-center justify-between px-4 py-2 font-pixel">
           <span className="text-lg">{room?.name ?? 'Pocket Home'}</span>
           <span className="flex items-center gap-3 text-sm text-butter">
-            <span className="flex items-center gap-1 text-mist" title={partner ? `${partner.display_name} is online` : 'Partner offline'}>
+            <span
+              className="flex items-center gap-1 text-mist"
+              title={partner ? `${partner.display_name} is online` : 'Partner offline'}
+            >
               <span className={`h-3 w-3 ${partner ? 'bg-mint' : 'bg-mist/30'}`} aria-hidden />
-              <span className="sr-only">{partner ? `${partner.display_name} is online` : 'Partner is offline'}</span>
+              <span className="sr-only">
+                {partner ? `${partner.display_name} is online` : 'Partner is offline'}
+              </span>
             </span>
-            <CoinCounter coins={room?.coins ?? 0} streak={room ? displayStreak(room.streak_count, room.last_streak_date, dateInTz(room.timezone)) : 0} />
-            <button onClick={() => setSettingsOpen(true)} aria-label="Settings" className="text-xl">⚙️</button>
+            <CoinCounter
+              coins={room?.coins ?? 0}
+              streak={
+                room
+                  ? displayStreak(room.streak_count, room.last_streak_date, dateInTz(room.timezone))
+                  : 0
+              }
+            />
+            <button onClick={() => setSettingsOpen(true)} aria-label="Settings" className="text-xl">
+              ⚙️
+            </button>
           </span>
         </header>
         {!online && (
           <p className="bg-blush px-4 py-1 text-center text-sm text-ink" role="status">
-            You're offline. {fromSnapshot ? 'Showing your last saved copy. ' : ''}Some things won't work until you're back.
+            You're offline. {fromSnapshot ? 'Showing your last saved copy. ' : ''}Some things won't
+            work until you're back.
+          </p>
+        )}
+        {online && fromSnapshot && (
+          <p className="bg-blush px-4 py-1 text-center text-sm text-ink" role="status">
+            Showing your saved house. Reconnect and load your house before making changes.
           </p>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -130,7 +162,9 @@ export function App() {
               tab === t.id ? 'text-butter' : 'text-mist'
             }`}
           >
-            <span className="text-xl" aria-hidden>{t.icon}</span>
+            <span className="text-xl" aria-hidden>
+              {t.icon}
+            </span>
             {t.label}
           </button>
         ))}

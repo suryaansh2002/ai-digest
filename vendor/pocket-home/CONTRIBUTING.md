@@ -59,6 +59,7 @@ Suggested order: #4 → #12, then #8 → #17 → #18 → #19, then #11 → #16, 
 - Lint, typecheck and tests pass, including `npm run test:db` and `pytest` when backend or SQL changed.
 - Tests are added or updated (vitest, SQL tests in `backend/supabase/tests/`, Playwright where a UI flow changes).
 - `docs/GUIDE.md` and `PROJECT_SPEC.md` match the new behaviour. Run `npm run catalog:sync` when the catalogue changes.
+- New catalogue items are priced with the bands in `frontend/src/game/economy.ts` (see `docs/ECONOMY.md`); `npm test` fails if one is outside its band.
 - Sound toggle and reduced-motion setting are respected, and it works on a phone (tap targets, iOS safe areas).
 - Core features still work without the FastAPI server.
 

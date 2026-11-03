@@ -10,6 +10,8 @@ import type { Item } from '../src/data/items';
 import type { Pet, Egg } from '../src/data/pets';
 import type { QuestPost } from '../src/data/quests';
 import type { Profile, Room } from '../src/data/types';
+import type { Area, AreaReceipt } from '../src/data/types';
+import type { AreaState } from '../src/data/areas';
 import { browserEnvironment } from '../scripts/browser-environment';
 
 export { expect } from '@playwright/test';
@@ -18,6 +20,10 @@ export type Debug = {
   theirs: { x: number; y: number; anim: string } | null;
   tileToScreen: (tile: { x: number; y: number }) => { x: number; y: number };
   pets: Array<{ id: string; x: number; y: number }>;
+  simulatedPets: Array<{ id: string; x: number; y: number; wait: number }>;
+  areaId: string | null;
+  visibleItemIds: string[];
+  walkable: (tile: { x: number; y: number }) => boolean;
 };
 type Pocket = {
   items: { getState: () => { items: Item[] } };
@@ -25,6 +31,7 @@ type Pocket = {
   pets: { getState: () => { pets: Pet[] } };
   quests: { getState: () => { posts: QuestPost[] } };
   supabase: SupabaseClient;
+  areas: { getState: () => AreaState };
 };
 declare global {
   interface Window {
@@ -40,11 +47,16 @@ type ScopeState = {
   eggs: Egg[];
   posts: QuestPost[];
   users: Array<{ id: string; email: string }>;
+  areas: Area[];
+  area_purchases: AreaReceipt[];
 };
 type Arrange =
   | { action: 'wallet'; coins: number }
   | { action: 'egg-ready' }
-  | { action: 'pet-hunger'; fullness: number };
+  | { action: 'pet-hunger'; fullness: number }
+  | { action: 'expansion'; coins: number }
+  | { action: 'many-rooms' }
+  | { action: 'word-seed'; seed: number };
 type Actor = {
   page: Page;
   context: BrowserContext;
@@ -60,12 +72,24 @@ type People = {
   state: () => Promise<ScopeState>;
   arrange: (body: Arrange) => Promise<void>;
   publishUpdate: () => Promise<string>;
+  publishBaseline: () => Promise<string>;
 };
 export type Home = People;
 
-export const test = base.extend<{ people: People; home: Home }>({
+export const test = base.extend<{ people: People; home: Home; debugOverlay: boolean }>({
+  debugOverlay: [true, { option: true }],
   people: async (
-    { browser, request, baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch },
+    {
+      browser,
+      request,
+      baseURL,
+      viewport,
+      userAgent,
+      deviceScaleFactor,
+      isMobile,
+      hasTouch,
+      debugOverlay,
+    },
     run,
     testInfo,
   ) => {
@@ -122,7 +146,7 @@ export const test = base.extend<{ people: People; home: Home }>({
           context,
           page,
           credentials,
-          entryPath: baseURL === env.productionURL ? '/' : '/?debug=1',
+          entryPath: baseURL === env.productionURL || !debugOverlay ? '/' : '/?debug=1',
           pauseRealtime: async () => {
             paused = true;
             await Promise.all(
@@ -161,7 +185,15 @@ export const test = base.extend<{ people: People; home: Home }>({
         expect(result.ok()).toBe(true);
         return ((await result.json()) as { version: string }).version;
       };
-      await run({ a, b, c, state, arrange, publishUpdate });
+      const publishBaseline = async () => {
+        const result = await request.post(
+          `${env.controlURL}/__test/scopes/${scope.id}/publish-baseline`,
+          { headers, timeout: 180_000 },
+        );
+        expect(result.ok()).toBe(true);
+        return ((await result.json()) as { revision: string }).revision;
+      };
+      await run({ a, b, c, state, arrange, publishUpdate, publishBaseline });
       expect(outbound, 'Unexpected external browser origins').toEqual([]);
       expect(pageErrors, 'Uncaught browser JavaScript errors').toEqual([]);
     } finally {
@@ -245,8 +277,9 @@ export async function bigJpeg(page: Page): Promise<Buffer> {
 }
 export async function postPhoto(page: Page, caption: string) {
   await page.getByRole('button', { name: 'Quests', exact: true }).click();
+  // The photo library path: the camera input forces the camera, which a browser test can't drive.
   await page
-    .locator('input[type=file]')
+    .getByTestId('library-input')
     .setInputFiles({ name: 'moment.jpg', mimeType: 'image/jpeg', buffer: await bigJpeg(page) });
   await page.getByLabel('Caption (optional)').fill(caption);
   await page.getByRole('button', { name: 'Post', exact: true }).click();

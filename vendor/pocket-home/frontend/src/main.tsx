@@ -8,9 +8,18 @@ import { useSession } from './data/session';
 import { useQuests } from './data/quests';
 import { usePets } from './data/pets';
 import { supabase } from './data/supabase';
+import { useAreas } from './data/areas';
 
 // Dev-only handles so end-to-end tests can read app state.
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__pocket = { items: useItems, session: useSession, quests: useQuests, pets: usePets, supabase };
+if (import.meta.env.DEV)
+  (window as unknown as Record<string, unknown>).__pocket = {
+    items: useItems,
+    session: useSession,
+    quests: useQuests,
+    pets: usePets,
+    areas: useAreas,
+    supabase,
+  };
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

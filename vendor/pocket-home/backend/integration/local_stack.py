@@ -15,6 +15,7 @@ from uuid import uuid4
 import httpx
 import psycopg
 
+from .migrations import migration_files
 from .safety import (
     isolated_environment,
     stop_arguments,
@@ -67,7 +68,8 @@ def run_cli(workdir: Path, arguments: list[str], timeout: int = 600) -> str:
     )
     if result.returncode:
         raise RuntimeError(
-            f"Local Supabase {arguments[0]} failed: {redact(result.stderr[-6000:])}"
+            f"Local Supabase {arguments[0]} failed: "
+            f"{redact(result.stderr[-3000:] + chr(10) + result.stdout[-3000:])}"
         )
     return result.stdout
 
@@ -86,6 +88,11 @@ class LocalStack:
     anon_key: str = field(repr=False)
     service_key: str = field(repr=False)
     secret_key: str = field(repr=False)
+    workdir: Path = field(repr=False, kw_only=True)
+
+    def apply_pending_migrations(self) -> None:
+        """Run the pinned CLI against this run's local project, never a linked DB."""
+        run_cli(self.workdir, ["migration", "up", "--local"])
 
     def request(
         self,
@@ -156,11 +163,14 @@ class LocalStack:
 
 
 @contextmanager
-def disposable_stack(*, realtime: bool = False):
+def disposable_stack(*, realtime: bool = False, migration_through: str | None = None):
+    migrations = migration_files(
+        BACKEND / "supabase/migrations", through=migration_through
+    )
     subprocess.run(
         ["docker", "info", "--format", "{{.ServerVersion}}"],
         capture_output=True,
-        timeout=5,
+        timeout=30,
         check=True,
     )
     project_id = f"pocket-test-{uuid4().hex[:12]}"
@@ -182,7 +192,10 @@ def disposable_stack(*, realtime: bool = False):
         }.items():
             config = config.replace(f"__{name}__", str(value))
         (supabase / "config.toml").write_text(config, encoding="utf-8")
-        shutil.copytree(BACKEND / "supabase/migrations", supabase / "migrations")
+        migration_dir = supabase / "migrations"
+        migration_dir.mkdir()
+        for migration in migrations:
+            shutil.copyfile(migration, migration_dir / migration.name)
         shutil.copyfile(BACKEND / "supabase/seed_catalog.sql", supabase / "seed.sql")
         print(
             f"Starting disposable Supabase project {project_id}; first run may download images.",
@@ -224,6 +237,7 @@ def disposable_stack(*, realtime: bool = False):
                 status["ANON_KEY"],
                 status["SERVICE_ROLE_KEY"],
                 status["SECRET_KEY"],
+                workdir=workdir,
             )
         finally:
             print(f"Stopping only disposable project {project_id}.", flush=True)

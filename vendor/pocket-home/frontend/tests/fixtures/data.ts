@@ -3,6 +3,7 @@ import type { Snapshot } from '../../src/data/offline';
 import type { Egg, Pet } from '../../src/data/pets';
 import type { QuestPost } from '../../src/data/quests';
 import { makeProfile, makeRoom } from './room';
+import { areaFixture, livingId } from './areas';
 
 export function makeItem(overrides: Partial<Item> = {}): Item {
   return {
@@ -13,6 +14,7 @@ export function makeItem(overrides: Partial<Item> = {}): Item {
     tile_x: 2,
     tile_y: 4,
     flipped: false,
+    area_id: overrides.is_placed === false ? null : livingId,
     ...overrides,
   };
 }
@@ -51,6 +53,7 @@ export function makePost(overrides: Partial<QuestPost> = {}): QuestPost {
     prompt_key: 'free',
     photo_path: 'room/user/photo.jpg',
     thumb_path: 'room/user/photo-thumb.jpg',
+    feed_path: 'room/user/photo-feed.jpg',
     caption: null,
     created_at: '2026-10-31T00:00:00Z',
     ...overrides,
@@ -60,7 +63,7 @@ export function makePost(overrides: Partial<QuestPost> = {}): QuestPost {
 export function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   const profile = makeProfile();
   return {
-    v: 1,
+    v: 2,
     savedAt: Date.parse('2026-10-31T00:00:00Z'),
     profile,
     room: makeRoom(),
@@ -70,6 +73,7 @@ export function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     eggs: [makeEgg()],
     posts: [makePost()],
     reactions: [],
+    areaContext: areaFixture(),
     ...overrides,
   };
 }
