@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeProfile, makeRoom } from './fixtures/room';
+import { seedAreas } from './fixtures/areas';
 
 describe('offline snapshot', () => {
   it('round-trips the room state through the stores', async () => {
@@ -32,11 +33,13 @@ describe('offline snapshot', () => {
           tile_x: 1,
           tile_y: 4,
           flipped: false,
+          area_id: '00000000-0000-4000-8000-000000000010',
         },
       ],
       loaded: true,
     });
     usePets.setState({ pets: [], eggs: [], loaded: true });
+    seedAreas();
     useQuests.setState({ posts: [], reactions: [], loaded: true });
     const snap = buildSnapshot()!;
     expect(snap.room.coins).toBe(42);

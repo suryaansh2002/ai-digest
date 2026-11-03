@@ -13,7 +13,7 @@ test('a nudge is sent through the real server and only for a signed-in user and 
   const sent = a.waitForResponse(
     (r) => r.url().endsWith('/v1/nudge') && r.request().method() === 'POST',
   );
-  await a.getByRole('button', { name: 'Sending a hug' }).click();
+  await a.getByRole('button', { name: 'Hug' }).click();
   const response = await sent;
   expect(response.status()).toBe(200);
   expect(response.request().postDataJSON()).toEqual({ kind: 'hug' });
@@ -42,4 +42,35 @@ test('a nudge is sent through the real server and only for a signed-in user and 
   expect(
     (await request.post(url, { headers: auth, data: { kind: 'miss', to: 'someone' } })).status(),
   ).toBe(200);
+});
+
+test('the nudge menu is grouped, remembers recent sends and sends the new presets', async ({
+  home,
+}) => {
+  const a = home.a.page;
+  await a.getByRole('button', { name: 'Nudge' }).click();
+  for (const group of ['Affection', 'Support', 'Through the day'])
+    await expect(a.getByRole('region', { name: group })).toBeVisible();
+  await expect(a.getByRole('region', { name: 'Recent' })).toHaveCount(0);
+  for (const [label, kind] of [
+    ['Goodnight', 'night'],
+    ['No photo yet?', 'photo'],
+  ] as const) {
+    const sent = a.waitForResponse(
+      (r) => r.url().endsWith('/v1/nudge') && r.request().method() === 'POST',
+    );
+    await a
+      .getByRole('region', { name: 'Through the day' })
+      .getByRole('button', { name: label })
+      .click();
+    const response = await sent;
+    expect(response.status()).toBe(200);
+    expect(response.request().postDataJSON()).toEqual({ kind });
+    await expect(a.getByRole('dialog')).toHaveCount(0);
+    await a.getByRole('button', { name: 'Nudge' }).click();
+  }
+  await expect(a.getByRole('region', { name: 'Recent' }).getByRole('button')).toHaveText([
+    'No photo yet?',
+    'Goodnight',
+  ]);
 });

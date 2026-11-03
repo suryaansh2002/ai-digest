@@ -7,7 +7,9 @@ const fake = vi.hoisted(() => {
   class FakeChannel {
     state = 'joining';
     cb: ((status: string) => void) | null = null;
-    on() {
+    changes = new Map<string, (payload: unknown) => void>();
+    on(kind: string, filter: Record<string, string>, callback: (payload: unknown) => void) {
+      if (kind === 'postgres_changes' && filter.table) this.changes.set(filter.table, callback);
       return this;
     }
     subscribe(cb: (status: string) => void) {
@@ -71,9 +73,25 @@ vi.mock('../src/data/quests', () => ({
   onPostInserted: () => undefined,
   onReactionChange: () => undefined,
 }));
+vi.mock('../src/data/areas', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/data/areas')>()),
+  loadAreas: vi.fn(async () => false),
+}));
 
+vi.mock('../src/data/games', () => ({
+  fetchGames: vi.fn(() => Promise.resolve()),
+  flushPending: vi.fn(() => Promise.resolve(0)),
+  onScoreChange: () => undefined,
+  onSessionChange: () => undefined,
+}));
+
+import { fetchGames, flushPending } from '../src/data/games';
 import { useLive } from '../src/data/live';
 import { startRealtime } from '../src/data/realtime';
+import { useSession } from '../src/data/session';
+import { makeProfile, makeRoom } from './fixtures/room';
+import { loadAreas } from '../src/data/areas';
+import { deferred } from './support/http';
 
 const me = { user_id: 'me', display_name: 'Me', character_key: 'char_01', accent_color: '#ffffff' };
 
@@ -87,6 +105,12 @@ let seen: string[];
 let unwatch: () => void;
 
 beforeEach(() => {
+  useSession.setState({
+    status: 'ready',
+    room: makeRoom({ id: 'room-1' }),
+    profile: makeProfile({ id: me.user_id }),
+    fromSnapshot: false,
+  });
   vi.useFakeTimers();
   fake.channels.length = 0;
   fake.tables.length = 0;
@@ -102,6 +126,15 @@ afterEach(() => {
 });
 
 describe('realtime connection state', () => {
+  it('refreshes again when a room change arrives during an earlier metadata read', async () => {
+    const first = deferred<boolean>();
+    vi.mocked(loadAreas).mockReturnValueOnce(first.promise).mockResolvedValue(false);
+    fake.channels[0].changes.get('areas')?.({});
+    fake.channels[0].changes.get('areas')?.({});
+    expect(loadAreas).toHaveBeenCalledTimes(1);
+    first.resolve(false);
+    await vi.waitFor(() => expect(loadAreas).toHaveBeenCalledTimes(2));
+  });
   it('connects, and reports reconnecting only for a real drop', () => {
     fake.channels[0].emit('SUBSCRIBED');
     expect(useLive.getState().connection).toBe('connected');
@@ -113,6 +146,12 @@ describe('realtime connection state', () => {
   it('refreshes the room row each time it (re)subscribes, so missed coin changes arrive', () => {
     fake.channels[0].emit('SUBSCRIBED');
     expect(fake.tables).toContain('rooms');
+  });
+
+  it('reloads the mini-games and sends scores played offline each time it (re)subscribes', () => {
+    fake.channels[0].emit('SUBSCRIBED');
+    expect(fetchGames).toHaveBeenCalledWith('room-1');
+    expect(flushPending).toHaveBeenCalledOnce();
   });
 
   it('retries after a drop and ends connected with no stray retry queued', () => {

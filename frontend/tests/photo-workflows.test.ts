@@ -5,6 +5,8 @@ import { supabase } from '../src/data/supabase';
 import * as image from '../src/lib/image';
 import { makePost } from './fixtures/data';
 import { makeProfile, makeRoom } from './fixtures/room';
+import { seedAreas } from './fixtures/areas';
+import { useOnline } from '../src/lib/online';
 import { apiError, jsonResponse, mockHttp } from './support/http';
 
 const room = makeRoom();
@@ -18,16 +20,20 @@ const args = () => ({
 });
 
 beforeEach(() => {
+  useSession.setState({ status: 'ready', room, profile, fromSnapshot: false });
+  seedAreas();
+  useOnline.setState({ online: true });
   vi.useFakeTimers();
   vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
   vi.spyOn(image, 'prepareQuestPhoto').mockResolvedValue({
     photo: new Blob(['photo']),
+    feed: new Blob(['feed']),
     thumb: new Blob(['thumb']),
   });
 });
 
 describe('photo submission', () => {
-  it('compresses, uploads both sizes, trims the caption, records the post and refreshes coins', async () => {
+  it('compresses, uploads all three sizes, trims the caption, records the post and refreshes coins', async () => {
     const post = makePost({ caption: 'A moment' });
     useSession.setState({ room });
     const calls = mockHttp(({ url, method }) => {
@@ -41,18 +47,23 @@ describe('photo submission', () => {
     expect(await postQuest(input)).toBeNull();
     expect(image.prepareQuestPhoto).toHaveBeenCalledWith(input.file);
     const uploads = calls.filter((c) => c.url.pathname.includes('/storage/v1/object/'));
-    expect(uploads).toHaveLength(2);
+    expect(uploads).toHaveLength(3);
     expect(
       uploads.every((c) =>
         c.url.pathname.includes(`/quest-photos/${room.id}/${profile.id}/2026-10-31-`),
       ),
     ).toBe(true);
-    expect(uploads[1].url.pathname).toMatch(/-thumb\.jpg$/);
+    expect(uploads.map((c) => c.url.pathname.replace(/.*\/2026-10-31-[0-9a-f-]{36}/, ''))).toEqual(
+      expect.arrayContaining(['.jpg', '-feed.jpg', '-thumb.jpg']),
+    );
     expect(calls.find((c) => c.url.pathname.endsWith('/quest_posts'))?.body).toMatchObject({
       room_id: room.id,
       user_id: profile.id,
       quest_date: '2026-10-31',
       caption: 'A moment',
+      photo_path: expect.stringMatching(/\.jpg$/),
+      feed_path: expect.stringMatching(/-feed\.jpg$/),
+      thumb_path: expect.stringMatching(/-thumb\.jpg$/),
     });
     expect(useQuests.getState().posts).toEqual([post]);
     expect(useSession.getState().room?.coins).toBe(210);
@@ -65,7 +76,7 @@ describe('photo submission', () => {
     expect(useQuests.getState().posts).toEqual([]);
   });
 
-  it.each([1, 2])(
+  it.each([1, 2, 3])(
     'attempts cleanup and avoids inserting a post when upload %s fails',
     async (failedUpload) => {
       let uploaded = 0;
@@ -77,10 +88,14 @@ describe('photo submission', () => {
           : jsonResponse({ Key: 'uploaded' });
       });
       expect(await postQuest(args())).toContain("Couldn't upload the photo");
-      expect(uploaded).toBe(failedUpload);
+      expect(uploaded).toBe(3); // the three uploads run together; any one failing cleans up all
       expect(calls.at(-1)?.method).toBe('DELETE');
       expect(calls.at(-1)?.body).toMatchObject({
-        prefixes: expect.arrayContaining([expect.stringContaining(room.id)]),
+        prefixes: [
+          expect.stringMatching(/\.jpg$/),
+          expect.stringMatching(/-feed\.jpg$/),
+          expect.stringMatching(/-thumb\.jpg$/),
+        ],
       });
       expect(calls.some((c) => c.url.pathname.endsWith('/quest_posts'))).toBe(false);
       expect(useQuests.getState().posts).toEqual([]);

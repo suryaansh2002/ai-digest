@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { EditOverlay } from '../src/features/decorate/EditOverlay';
 import { useEdit, toast } from '../src/features/decorate/editStore';
 import { useItems } from '../src/data/items';
-import { useOnline } from '../src/lib/online';
 import { makeItem } from './fixtures/data';
 import { componentHome } from './support/components';
 import { apiError, jsonResponse, mockHttp } from './support/http';
@@ -14,18 +13,21 @@ beforeEach(() => {
 });
 
 describe('room edit controls', () => {
-  it('prevents entering edit mode offline and allows it after reconnect', async () => {
+  it('draws nothing when not editing: the Edit entry lives in the room dock', () => {
+    const { container } = render(<EditOverlay />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows the toolbar with Done as the one primary button, and quiet buttons for the rest', async () => {
     const user = userEvent.setup();
-    useOnline.setState({ online: false });
-    render(<EditOverlay />);
-    const edit = screen.getByRole('button', { name: 'Edit room' });
-    expect(edit).toBeDisabled();
-    await user.click(edit);
+    useEdit.setState({ editing: true });
+    const { container } = render(<EditOverlay />);
+    const done = screen.getByRole('button', { name: 'Done' });
+    expect(done.className).toContain('pixel-btn');
+    expect(screen.getByRole('button', { name: 'Inventory' }).className).toContain('pixel-quiet');
+    expect(container.querySelectorAll('.pixel-btn')).toHaveLength(1);
+    await user.click(done);
     expect(useEdit.getState().editing).toBe(false);
-    act(() => window.dispatchEvent(new Event('online')));
-    await user.click(screen.getByRole('button', { name: 'Edit room' }));
-    expect(useEdit.getState().editing).toBe(true);
-    expect(screen.getByRole('button', { name: 'Inventory' })).toBeInTheDocument();
   });
 
   it('groups stored furniture and excludes food and placed items from inventory', async () => {
@@ -66,7 +68,13 @@ describe('room edit controls', () => {
     expect(calls).toHaveLength(0);
     act(() => useEdit.setState({ ghost: { x: 5, y: 6, ok: true, reason: null } }));
     await user.click(screen.getByRole('button', { name: 'Place item' }));
-    expect(calls[0].body).toEqual({ is_placed: true, tile_x: 5, tile_y: 6 });
+    expect(calls[0].body).toMatchObject({
+      p_is_placed: true,
+      p_tile_x: 5,
+      p_tile_y: 6,
+      p_item: 'item-1',
+      p_area: '00000000-0000-4000-8000-000000000010',
+    });
     expect(screen.queryByRole('button', { name: 'Place item' })).not.toBeInTheDocument();
   });
 

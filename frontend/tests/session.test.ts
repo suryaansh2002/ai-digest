@@ -8,6 +8,7 @@ import { makeAuthSession } from './fixtures/auth';
 import { makeSnapshot } from './fixtures/data';
 import { makeProfile, makeRoom } from './fixtures/room';
 import { apiError, deferred, jsonResponse, mockHttp } from './support/http';
+import { areaResponse } from './fixtures/areas';
 
 const snapshotKey = 'pocket-home.snapshot';
 
@@ -64,6 +65,8 @@ describe('session loading and recovery', () => {
     const partner = makeProfile({ id: 'partner', display_name: 'Bo' });
     const room = makeRoom();
     const calls = mockHttp(({ url }) => {
+      const area = areaResponse(url);
+      if (area) return area;
       if (url.pathname.endsWith('/profiles')) {
         return jsonResponse(
           url.searchParams.get('id')?.startsWith('eq.') ? profile : [profile, partner],
@@ -173,6 +176,8 @@ describe('session loading and recovery', () => {
     const profile = makeProfile();
     const room = makeRoom();
     mockHttp(({ url }) => {
+      const area = areaResponse(url);
+      if (area) return area;
       if (url.pathname.endsWith('/profiles')) {
         return jsonResponse(url.searchParams.get('id')?.startsWith('eq.') ? profile : [profile]);
       }
@@ -197,5 +202,24 @@ describe('session loading and recovery', () => {
     expect(supabase.auth.signOut).toHaveBeenCalledOnce();
     expect(useSession.getState().status).toBe('signedOut');
     await vi.waitFor(async () => expect(await loadSnapshot()).toBeNull());
+  });
+
+  it('only shows signed out once the login and the saved copy are gone', async () => {
+    await set(snapshotKey, makeSnapshot());
+    const loggedOut = deferred<{ error: null }>();
+    vi.spyOn(supabase.auth, 'signOut').mockReturnValue(loggedOut.promise);
+    vi.mocked(supabase.auth, true).getSession.mockResolvedValue({
+      data: { session: null },
+      error: null,
+    });
+    const done = useSession.getState().signOut();
+    // The login is still being removed: nothing may claim signed out yet, and no person's data remains.
+    await vi.waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalledOnce());
+    expect(useSession.getState().status).toBe('loading');
+    expect(useSession.getState()).toMatchObject({ profile: null, room: null, members: [] });
+    expect(await loadSnapshot()).toBeNull();
+    loggedOut.resolve({ error: null });
+    await done;
+    expect(useSession.getState().status).toBe('signedOut');
   });
 });

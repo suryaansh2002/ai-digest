@@ -38,6 +38,17 @@ Rows whose sprite does not exist yet must not be hatchable. The **dog** is origi
 ## Manual checklist
 1. LimeZu free: open https://limezu.itch.io/moderninteriors, click Download Now on the free version, save the zip's contents to `art/raw/limezu-modern-interiors-free/`. Buy the full version before the first public deploy.
 
+## Memory match cards
+The eight card pictures (heart, star, moon, sun, leaf, drop, bolt, mushroom) are **original 8x8 pixel art made for this project**, drawn as pixel strings in `frontend/src/features/games/MemoryMatch.tsx` and coloured with the theme tokens. No pack, so no licence to track.
+
+## Tic-tac-toe marks
+The X and O are **original 8x8 pixel art made for this project**, drawn as pixel strings in `frontend/src/features/games/TicTacToe.tsx`. No licence to track.
+
+## Word guess word lists
+Two lists, both built by `frontend/scripts/make_words.py` and kept out of the app's first load:
+- **Answers** (`backend/supabase/data/word_answers.txt`, 672 common five-letter words): hand-curated for this project. Copied into migration 0019; a test keeps the two identical. The list lives only in the database, never in the client.
+- **Valid guesses** (`frontend/src/data/validWords.ts`, about 14,000 words): five-letter words from Webster's Second International (`web2`, public domain per its distribution README), plus regular inflections, the answers, and a short list of modern words (email, emoji, sushi and similar).
+
 ## Fonts
 Pixelify Sans (OFL) and Inter (OFL), self-hosted via @fontsource.
 

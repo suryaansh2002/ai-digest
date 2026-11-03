@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { runDatabaseTests, type DockerCommand } from '../scripts/db-test-runner';
+
+const sqlRoot = new URL('../../backend/supabase/', import.meta.url);
+const migrationNames = readdirSync(fileURLToPath(new URL('migrations/', sqlRoot)))
+  .filter((name) => name.endsWith('.sql'))
+  .sort();
+const suiteNames = readdirSync(fileURLToPath(new URL('tests/', sqlRoot)))
+  .filter((name) => name.endsWith('_test.sql'))
+  .sort();
 
 function harness(implementation: DockerCommand = () => '') {
   const command = vi.fn(implementation);
@@ -16,7 +26,7 @@ describe('database test runner', () => {
     const sql = command.mock.calls.flatMap(([, options]) =>
       options?.input ? [options.input] : [],
     );
-    expect(sql).toHaveLength(17); // stubs + 10 migrations + catalog + 5 suites
+    expect(sql).toHaveLength(2 + migrationNames.length + suiteNames.length);
     expect(
       log.mock.calls
         .flat()
@@ -24,22 +34,9 @@ describe('database test runner', () => {
         .map((s) => s.replaceAll('\\', '/')),
     ).toEqual([
       'Database: tests/stubs.sql',
-      'Database: migrations/0001_init.sql',
-      'Database: migrations/0002_seed.sql',
-      'Database: migrations/0003_backfill_profiles.sql',
-      'Database: migrations/0004_pets_hatchable.sql',
-      'Database: migrations/0005_push.sql',
-      'Database: migrations/0006_start_coins_200.sql',
-      'Database: migrations/0007_free_photos_no_self_reactions.sql',
-      'Database: migrations/0008_multiple_posts_per_day.sql',
-      'Database: migrations/0009_dog.sql',
-      'Database: migrations/0010_testing_defect_fixes.sql',
+      ...migrationNames.map((name) => `Database: migrations/${name}`),
       'Database: seed_catalog.sql',
-      'Database: tests/pets_test.sql',
-      'Database: tests/push_test.sql',
-      'Database: tests/quest_rewards_test.sql',
-      'Database: tests/reactions_test.sql',
-      'Database: tests/rls_test.sql',
+      ...suiteNames.map((name) => `Database: tests/${name}`),
     ]);
     for (const [args, options] of command.mock.calls.filter(([, o]) => o?.input)) {
       expect(args).toContain('ON_ERROR_STOP=1');
@@ -58,6 +55,16 @@ describe('database test runner', () => {
     expect(command.mock.calls.filter(([, options]) => options?.input)).toHaveLength(1);
     expect(command.mock.calls.at(-1)?.[0].slice(0, 2)).toEqual(['rm', '--force']);
     expect(log).not.toHaveBeenCalledWith('All database checks passed.');
+  });
+
+  it('applies each migration in one transaction without wrapping transaction-owning SQL suites', () => {
+    const { command, run } = harness();
+    run();
+    const calls = command.mock.calls.filter(([, options]) => options?.input);
+    const migrationCalls = calls.slice(1, 1 + migrationNames.length);
+    for (const [args] of migrationCalls) expect(args).toContain('--single-transaction');
+    for (const [args] of [calls[0], ...calls.slice(1 + migrationNames.length)])
+      expect(args).not.toContain('--single-transaction');
   });
 
   it('fails clearly without Docker and does not remove existing containers', () => {

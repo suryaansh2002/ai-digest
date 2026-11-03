@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { test, expect, roomOf } from './helpers';
 
 test('profile, device preferences and guide remain usable and synchronize correctly', async ({
   home,
@@ -83,4 +83,28 @@ test('native form validation rejects missing, malformed and short credentials be
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Create our room' })).toBeVisible();
   expect(submitted).toHaveLength(1);
+});
+
+test('renaming the house changes it for both of you, live', async ({ home }) => {
+  const a = home.a.page;
+  const b = home.b.page;
+  await a.getByRole('button', { name: 'Settings', exact: true }).click();
+  await a.getByRole('button', { name: 'Rename' }).click();
+  // Blank and unchanged names cannot be saved.
+  await expect(a.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await a.getByLabel('House name').fill('   ');
+  await expect(a.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await a.getByLabel('House name').fill('  Our Little Place  ');
+  await a.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(a.getByRole('heading', { name: 'Our Little Place' })).toBeVisible();
+  // Your partner sees the new name without reloading: in the header and in their data.
+  await expect.poll(async () => (await roomOf(b))?.name).toBe('Our Little Place');
+  await expect(b.getByText('Our Little Place', { exact: true }).first()).toBeVisible();
+  // The partner can rename it back, and a second rename works too.
+  await b.getByRole('button', { name: 'Settings', exact: true }).click();
+  await b.getByRole('button', { name: 'Rename' }).click();
+  await b.getByLabel('House name').fill('Our Nook');
+  await b.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(async () => (await roomOf(a))?.name).toBe('Our Nook');
+  expect((await home.state()).rooms[0].name).toBe('Our Nook');
 });

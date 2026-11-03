@@ -82,6 +82,18 @@ test('[REG-016] a foreground canvas follows portrait and landscape viewport chan
   }
   await page.setViewportSize({ width: 390, height: 664 });
   await expect.poll(async () => (await page.locator('canvas').boundingBox())?.width).toBe(390);
+  // The canvas element resizes first and the scene re-lays itself out a moment later. Measuring the
+  // tile in between gives a position that is stale by the time of the click, which then lands on a
+  // different tile and the avatar never walks. Wait for two identical readings in a row.
+  let previous = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await tileScreen(page, { x: 2, y: 10 }));
+      const settled = now === previous;
+      previous = now;
+      return settled;
+    })
+    .toBe(true);
   const target = await tileScreen(page, { x: 2, y: 10 });
   await page.mouse.click(target.x, target.y);
   await expect

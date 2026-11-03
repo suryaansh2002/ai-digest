@@ -1,5 +1,18 @@
 # PROJECT SPEC: A Shared Pixel Room for Two (PWA)
 
+> **Issue #1 update (2026-11-01):** The approved house design and phase tracker are
+> in [docs/ISSUE_1_HOUSE_AREAS_PLAN.md](docs/ISSUE_1_HOUSE_AREAS_PLAN.md).
+> Migration 0011 adds the database foundation: four free starter rooms, six total
+> spaces with per-template caps, custom names and 200-base Fibonacci purchases.
+> Phase 3 adds room switching/naming, quoted purchases, area-aware placement and
+> presence, living-room pet continuity and version 2 offline snapshots. Expansion
+> still defaults off pending Phase 4 compatibility/release acceptance. Client notes:
+> [docs/ISSUE_1_PHASE_3_CLIENT.md](docs/ISSUE_1_PHASE_3_CLIENT.md). The original product
+> phases below are separate from this issue's phases. Database/API details are in
+> [docs/ISSUE_1_PHASE_2_DATABASE.md](docs/ISSUE_1_PHASE_2_DATABASE.md).
+> Phase 4's controlled rollout and recovery steps are in
+> [docs/ISSUE_1_RELEASE_CHECKLIST.md](docs/ISSUE_1_RELEASE_CHECKLIST.md).
+
 > **For Claude Code:** Read this whole document before writing any code. Then follow Section 0 ("Working agreement") exactly. Build phase by phase (Section 15). Stop at the end of each phase for the human to test.
 
 ---
@@ -561,6 +574,16 @@ end $$;
 - `buy_egg(p_room uuid)`: spends coins (price from `catalog` where `kind='egg'`), inserts an `eggs` row with `hatches_at = now() + interval '30 minutes'`.
 - `hatch_egg(p_egg uuid)`: verifies membership, `hatches_at <= now()`, `hatched = false`; picks a species by **weighted random** from `pet_species`; inserts a `pets` row (default name = species display name); marks the egg hatched; returns the pet. Randomness must be server-side.
 - `feed_pet(p_pet uuid, p_item uuid)`: verifies membership, that `p_item` is an unplaced `food` item in the same room; deletes that item; sets `fullness = least(100, current_fullness_now + food_value)` and `last_fed_at = now()`.
+- Mini-games (migration 0013, issue #8). Tables `games` (key, name, kind `score|turn`, `higher_is_better`, `enabled`; one row per game, added by that game's migration), `game_sessions` (one **round**: room, game, server-chosen `seed`, `status` active/finished/expired, `state` jsonb and `turn_user` for turn games, `winner`, `expires_at` 48 h), `game_scores` (one row per person per round, unique `(session_id, user_id)`), `game_rewards` (coins earned per person per room-local day). Clients may only **read** (members of the room; rewards: own rows only); every write is through a function. At most one active round per room and game (partial unique index).
+  - `start_game(p_room, p_game)`: member check; marks a stale round expired; returns the active round or creates one. Locks the room row first, so concurrent starts share one round.
+  - `submit_score(p_session, p_score, p_details)`: score games only, one score per person per round, rejects finished or expired rounds; pays through `award_game_coins`; finishes the round when both have scored and sets `winner` (null on a tie) according to `higher_is_better`. Returns `{awarded, finished, winner, earned_today}`.
+  - `award_game_coins(p_room, p_user)`: internal (not callable by clients). Pays `least(5, 20 - earned_today)` into `rooms.coins` and `game_rewards`, with rooms locked first. 5 coins per finished score, **20 a day per person**, flat for winner and loser (coins belong to the house). Turn games call it when the server finishes a round.
+  - Push: `POST /v1/hooks/game-turn` (shared secret) is called by a Database Webhook trigger (`push_hooks.sql`) on `game_scores` insert and on `game_sessions.turn_user` change: "played, your turn to beat it", "finished the round", or "your turn".
+  - Scores for score games are reported by the client (a trade-off accepted for a two-person app; the daily cap bounds what cheating could earn). Games where the server can decide the result (turn games, word guess) compute it server-side.
+  - **Memory match** (issue #17, migration 0014): a score game, `higher_is_better = false`, score = moves (best possible 8). 16 cards, 8 pairs. The board is dealt from the round's integer seed by `makeBoard` in `src/game/memoryMatch.ts` (mulberry32 plus Fisher-Yates, integer maths only), so both phones deal the same cards; a test pins known boards. Wrong pairs stay up for 0.8 s. The score and `{moves, seconds}` go through `submit_score`. Card art is original 8x8 pixel art in `MemoryMatch.tsx` (see `docs/ASSETS.md`).
+  - **Tic-tac-toe** (issue #18, migration 0018): a turn game, `kind = 'turn'`. The starter is X. `ttt_move(session, cell)` checks membership, that the round is active and unexpired, that it is the caller's turn and the cell is empty, then records the move and either hands the turn over or finishes (win line or draw). Both players are paid through `award_game_coins`. Concurrent moves by one player: one wins, the other gets "not your turn". The winning line is stored in `state.line`; `src/game/ticTacToe.ts` mirrors the SQL lines and a test checks parity.
+  - **Word guess** (issue #19, migration 0019): per-round secret word, not per calendar day (deviation from the issue, so a round can be replayed on demand). The answer comes from `word_answers` by `word_answer_for(seed)` and never reaches a client until that player's round is over; guesses are scored in the database by `word_pattern` (two-pass duplicate-letter rule) and stored in `word_guesses`, both closed to clients. `word_guess` and `word_state` are the only entry points. Score is guesses used, 7 for a miss, lower is better; the round finishes once both have played. Valid-guess checking is client-side against `VALID_WORDS` (see `docs/ASSETS.md`).
+  - UI: `src/features/games` (a registry of game modules, and the Mini-games sheet that handles starting, the result and the scoreboard) opened from a Games button on the Room screen; `src/data/games.ts` holds the store, the offline queue (scores finished offline are kept in localStorage and sent on reconnect) and the head-to-head and best-score helpers.
 - `set_wall_floor(p_room uuid, p_wall text, p_floor text)` is optional; plain updates to `rooms` already work via the column grant.
 
 ### 8.4 Quest rewards and streak (database triggers, so clients can't cheat)
@@ -686,8 +709,10 @@ server/
 - `GET /health` and `HEAD /health`: returns `{"status":"ok","version":"<build>"}`. No auth, no database calls, instant. UptimeRobot hits this.
 - `GET /v1/me`: requires a Bearer token; returns `{ user_id, email }`. It exists to prove the full auth chain works (Phase 0 acceptance).
 - Phase 7: `POST /v1/push/subscribe` and `DELETE /v1/push/subscribe` store or remove the caller's Web Push subscription (table `push_subscriptions`, RLS: own rows only).
-- `POST /v1/nudge` (user JWT): body `{kind}` with `kind` one of the preset keys in `services/notify.py` (`thinking`, `miss`, `hug`, `cheer`). The recipient is the other member of the caller's room, resolved server-side; the wording is fixed server-side. Returns `{sent}` (0 when the partner has no subscription); a Supabase failure is a 502.
-- Phase 7: `POST /v1/hooks/quest-posted`, called by a Supabase **Database Webhook** on `quest_posts` insert. Validates a shared-secret header, then pushes a notification to the partner.
+- `POST /v1/jobs/fun-nudge` (shared secret, pg_cron hourly): each room has a 25% chance per run of one random message from the pool in `services/fun.py` to one random member, never the same message twice in a row for that person; `{pet}` and `{partner}` are filled from the database and messages needing one are only chosen when it exists (`room_members.last_fun_message` records the last one).
+- `POST /v1/jobs/hungry-pets` (shared secret, pg_cron every 30 min): a pet whose current fullness (stored fullness minus `floor(hours since last_fed_at * 4)`, same as `currentFullness` in `src/game/pets.ts`) is below 30 and has `hungry_notified_at` null is claimed (set) and announced to every member, combined into one notification per room; the column is cleared once the pet is no longer hungry. Follow-ups not built yet: rate limits, quiet hours per timezone, per-type opt-out.
+- `POST /v1/nudge` (user JWT): body `{kind}` with `kind` one of the preset keys in `services/notify.py` (`thinking`, `miss`, `hug`, `kiss`, `love`, `cheer`, `water`, `photo`, `morning`, `night`; `photo` opens the quests tab). The recipient is the other member of the caller's room, resolved server-side; the wording is fixed server-side. Returns `{sent}` (0 when the partner has no subscription); a Supabase failure is a 502.
+- Phase 7: `POST /v1/hooks/quest-posted`, called by a Supabase **Database Webhook** on `quest_posts` insert. Validates a shared-secret header, **answers at once** (`{queued: true}`) and sends in the background (the database waits only a few seconds, and a slow push service used to make that call time out). The partner is sent to the **Quests** tab with "Post yours to see it." if they haven't posted today (the Feed hides the photo until they do), otherwise to the **Feed** with "Come and see." Every send is retried once if it fails and recorded in `notification_log` (migration 0016: kind, user, status `sent`/`gone`/`failed`/`no_subscription`, attempts; written only by the server, no policy lets a signed-in user read it).
 - Phase 7: `POST /v1/jobs/daily-reminder`, protected by a shared-secret header and called by a **scheduled GitHub Actions workflow** (cron). Sends "Today's quest is waiting" to whoever hasn't posted yet (room-timezone aware).
 
 Be upfront with the human: in v1 the server is intentionally thin (health, auth check, groundwork). It earns its keep in Phase 7 and in the Backlog (mini-game rules, word lists, anything needing secrets).
@@ -722,7 +747,8 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 - Settings screen: edit display name, accent colour, character; sign out.
 
 ### 10.2 Room tab
-- Phaser room + HUD: coins, streak (flame icon), partner online dot, Edit button.
+- Phaser room + HUD: coins, streak (flame icon), partner online dot.
+- **Room controls** (issue #42, decision in `docs/ROOM_CONTROLS_DESIGN.md`): at most one pink (primary) button at a time. The **room chip** (`RoomNavigator`, `pixel-chip`) at the top-left shows where you are and opens the rooms list; the **action dock** (`RoomControls`, `.room-dock` with `.pixel-dock` and `.dock-btn`) holds Nudge (only with a partner), Games (only when games ship) and Edit room, bottom-centre above the tab bar and a vertical strip on the right on short landscape screens. In Edit mode `EditOverlay` replaces the dock with quiet toolbar buttons (`.pixel-quiet`) and **Done**, the single pink primary, bottom-right. Accessible names are unchanged (Rooms, Nudge, Games, Edit room, Done). A browser test checks no overlaps, 44px targets and the single primary at 320, 390, 430 and landscape sizes on both engines.
 - Loading state: pixel-style skeleton, never a blank white flash.
 - Show a toast when the partner does something notable (posts a quest, buys a pet), via the realtime feeds.
 
@@ -738,19 +764,23 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 - **Capture:** `<input type="file" accept="image/*" capture="environment">`. On iOS this offers camera or library. Optional caption (max 200 chars).
 - **Image pipeline (client-side, before upload):**
   1. Decode with `createImageBitmap(file, { imageOrientation: 'from-image' })` so EXIF rotation is respected.
-  2. Draw to a canvas, longest edge max **1600px**, export JPEG quality ~0.8. This also strips EXIF/location metadata.
-  3. Also create a **400px thumbnail** JPEG.
-  4. Upload both to `quest-photos` at `{room_id}/{user_id}/{quest_date}-{uuid}.jpg` (and `-thumb.jpg`).
+  2. Draw to a canvas (smoothing set to high, and halved in steps while the source is more than twice the target), export **three JPEGs**: the **full** photo (longest edge 1600px, quality 0.85), the **feed** image (1080px, 0.85, sized for a phone card at 3x) and a **thumbnail** (400px, 0.7) shown blurred behind the feed image while it loads. Re-encoding through a canvas also strips EXIF/location metadata. The sizes live in `PHOTO_VARIANTS` in `src/lib/image.ts`. Estimated storage is about 0.7 to 1 MB per post.
+  3. `quest_posts.feed_path` is the feed image (migration 0015); posts from before it have `feed_path` null and the app falls back to `photo_path`. The storage delete policy treats all three paths as belonging to a post.
+  4. Upload all three to `quest-photos` at `{room_id}/{user_id}/{quest_date}-{uuid}.jpg`, `-feed.jpg` and `-thumb.jpg`. If any upload or the insert fails, all three are removed.
   5. Insert the `quest_posts` row. The DB trigger awards coins/streak. Show a small coin-gain animation and refresh the HUD from the realtime `rooms` update.
 - **Display:** photos load through **signed URLs** (about 1 hour expiry), requested in batches and cached in memory. Show blur/skeleton placeholders.
-- **Feed tab:** reverse-chronological list of posts from both people, grouped by day. Each post: photo (thumb in list, full-screen viewer on tap), prompt, caption, who/when, reaction bar (❤️ 😂 😮 🥹 🔥; one reaction per person per post, tap again to remove; you cannot react to your own post).
+- **Feed tab:** reverse-chronological list of posts from both people, grouped by day. Each post: photo (the feed image, over the blurred thumbnail while it loads; a gallery on tap), prompt, caption, who/when, and a reaction summary with one **React** button that opens the tray (❤️ 😂 😮 🥹 🔥; one reaction per person per post, tap again to remove; you cannot react to your own post).
+- **Photo gallery** (`PhotoGallery.tsx`, owned by the Feed over the visible posts, newest first): horizontal scroll-snap swipe between photos, pinch zoom and pan, a Zoom button, swipe down to close, tap toggles the controls, double tap sends a heart (set, never removed), a bottom reaction bar and who/when/caption, the position (n / total), neighbour photos signed and preloaded with the feed image shown at once under the full photo, page scroll locked, focus handed back on close, keys heard on the whole window. The gesture maths is in `src/lib/gestures.ts`. Posts are kept newest first by `byNewest` wherever one is added, so the order never depends on arrival time.
+- **House name** (issue #36, migration 0017): `rooms.name` is trimmed and must be 1 to 40 characters with no control characters (a trigger and a check constraint); either member can rename it from Settings (`RenameHouse`, `renameHouse` in `src/data/house.ts`) and the other person's screen follows through the live room update.
 - **Today card** at the top of the Quests tab: today's prompt, your status, partner's status ("waiting for you" / "posted"), current streak.
 - Config flag `REVEAL_AFTER_POSTING` (default `false`): when `true`, you can only see your partner's photo for today after posting your own.
 - Up to 5 posts per person per day (DB-enforced, changed after the first build). Only a person's first post of the day earns coins and counts toward the streak; the partner is notified for the first one only.
 
 ### 10.3b Coins (summary of economy)
 - Start: 200 coins. Quest post: +10 each. Both post same day: +20 bonus. Every 7th streak day: +50.
-- Sample prices: food 5, basic egg 50, small furniture 20 to 60, large furniture 80 to 200. Tune after seeing the art.
+- Prices follow per-class bands (indoor: furniture 15 to 180, floor decor 20 to 45, rugs 25 to 60, wall decor 25 to 60, food 5 to 12, egg 50). **Garden items are about 20% cheaper** (the garden is optional). New areas are free and unlocked; the coin cost is the furniture inside. Wall and floor themes are free.
+- Mini-games (issue #8) will pay about 5 coins per game, capped at 20 coins a day per person.
+- The numbers live in `src/game/economy.ts` and are modelled in `src/game/economyModel.ts` (`npm run economy`); `docs/ECONOMY.md` explains how to price a new item. Tests keep the reward numbers in step with the database and fail if a catalogue item leaves its band.
 - There is no real money anywhere in this app.
 
 ### 10.5 Pets

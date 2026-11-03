@@ -10,4 +10,4 @@ export type PetState = {
   anim: PetAnim;
   sleeping: boolean;
 };
-export type PetsPacket = { host: string; pets: PetState[]; t: number };
+export type PetsPacket = { host: string; pets: PetState[]; t: number; area_id?: string | null };

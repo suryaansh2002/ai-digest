@@ -46,6 +46,8 @@ describe('application shell', () => {
       "You're offline. Showing your last saved copy.",
     );
     act(() => window.dispatchEvent(new Event('online')));
+    expect(screen.getByRole('status')).toHaveTextContent('Showing your saved house');
+    act(() => session.useSession.setState({ fromSnapshot: false }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });

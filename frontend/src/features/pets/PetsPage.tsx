@@ -1,3 +1,4 @@
+import { useHouseWritable } from '../../data/readiness';
 import { useMemo, useRef, useState } from 'react';
 import { CATALOG_BY_KEY } from '../../game/catalog';
 import { speciesOf } from '../../game/pets';
@@ -20,13 +21,15 @@ export function PetsPage() {
   const { pets, eggs, loaded } = usePets();
   const items = useItems((s) => s.items);
   const now = useNow(1000);
-  const online = useOnline((s) => s.online);
+  const online = useHouseWritable();
   const pendingHatches = useRef(new Set<string>());
   const [hatching, setHatching] = useState<ReadonlySet<string>>(() => new Set());
   const waiting = eggs.filter((e) => !e.hatched);
   const fridge = useMemo(() => {
     const m = new Map<string, number>();
-    for (const i of items) if (!i.is_placed && CATALOG_BY_KEY[i.item_key]?.kind === 'food') m.set(i.item_key, (m.get(i.item_key) ?? 0) + 1);
+    for (const i of items)
+      if (!i.is_placed && CATALOG_BY_KEY[i.item_key]?.kind === 'food')
+        m.set(i.item_key, (m.get(i.item_key) ?? 0) + 1);
     return [...m.entries()];
   }, [items]);
 
@@ -63,7 +66,9 @@ export function PetsPage() {
             const ready = left <= 0;
             return (
               <li key={e.id} className="pixel-panel flex items-center gap-3 p-3">
-                <span className="text-4xl" aria-hidden>🥚</span>
+                <span className="text-4xl" aria-hidden>
+                  🥚
+                </span>
                 <div className="flex-1 text-sm">
                   <p className="font-pixel">Forest egg</p>
                   <p>{ready ? 'Ready to hatch!' : `Hatches in ${countdown(left)}`}</p>
@@ -94,10 +99,17 @@ export function PetsPage() {
             const sp = speciesOf(p.species_key);
             return (
               <li key={p.id}>
-                <button className="pixel-panel flex w-full items-center gap-3 p-3 text-left" onClick={() => openPet(p.id)} aria-label={`${p.name}, open details`}>
+                <button
+                  className="pixel-panel flex w-full items-center gap-3 p-3 text-left"
+                  onClick={() => openPet(p.id)}
+                  aria-label={`${p.name}, open details`}
+                >
                   <PetIcon species={p.species_key} />
                   <span className="min-w-0 flex-1 text-sm">
-                    <span className="flex items-center gap-2"><strong className="truncate font-pixel">{p.name}</strong>{sp && <RarityBadge rarity={sp.rarity} />}</span>
+                    <span className="flex items-center gap-2">
+                      <strong className="truncate font-pixel">{p.name}</strong>
+                      {sp && <RarityBadge rarity={sp.rarity} />}
+                    </span>
                     <span className="block text-xs opacity-70">{sp?.name}</span>
                     <FullnessBar fullness={p.fullness} lastFedAt={p.last_fed_at} now={now} />
                   </span>
@@ -110,7 +122,9 @@ export function PetsPage() {
 
       <h2 className="mb-2 font-pixel text-lg text-butter">Fridge</h2>
       <p className="pixel-panel p-3 text-sm">
-        {fridge.length === 0 ? 'Empty. Buy food in the Shop.' : fridge.map(([k, n]) => `${CATALOG_BY_KEY[k].name} x${n}`).join(' · ')}
+        {fridge.length === 0
+          ? 'Empty. Buy food in the Shop.'
+          : fridge.map(([k, n]) => `${CATALOG_BY_KEY[k].name} x${n}`).join(' · ')}
       </p>
     </div>
   );

@@ -16,7 +16,6 @@ import { buildWalkGrid, isWalkable, pxToTile, tileCentre, type Tile } from '../g
 import {
   dirFromVector,
   easeToward,
-  isNewerPacket,
   shouldSendMove,
   stepToward,
   type MovePacket,
@@ -33,12 +32,21 @@ import { isPetHost, petMeta } from '../pets';
 import { usePets } from '../../data/pets';
 import { openPet } from '../../features/pets/petUi';
 import { blockedTiles, validatePlacement, type PlacedItem } from '../placement';
+import { useAreas } from '../../data/areas';
+import { useSession } from '../../data/session';
+import { areaItems } from '../areaItems';
+import { canMutateHouse } from '../../data/readiness';
+import { acceptsAreaMove } from '../areaPresence';
 
 export type RoomSceneData = {
   onReady?: () => void;
   me: PresenceMeta;
   wallKey: string;
   floorKey: string;
+  areaId: string | null;
+  viewEpoch: string;
+  livingAreaId: string | null;
+  legacy: boolean;
 };
 
 const ASSET_BASE = '/assets/limezu';
@@ -51,6 +59,7 @@ export class RoomScene extends Phaser.Scene {
   private theirs: Avatar | null = null;
   private theirTarget: MovePacket | null = null;
   private theirLastT = 0;
+  private peerEpoch: string | undefined;
   private path: Tile[] = [];
   private keys!: Record<
     'W' | 'A' | 'S' | 'D' | 'UP' | 'LEFT' | 'DOWN' | 'RIGHT',
@@ -152,9 +161,14 @@ export class RoomScene extends Phaser.Scene {
         )
           this.onEditChanged();
       }),
+      useAreas.subscribe((s, prev) => {
+        if (s.activeAreaId !== prev.activeAreaId || s.viewEpoch !== prev.viewEpoch)
+          this.setArea(s.activeAreaId, s.viewEpoch, s.livingAreaId, s.status === 'legacy');
+      }),
     );
     this.onItemsChanged();
     this.pets.sync(usePets.getState().pets);
+    this.pets.setVisible(this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId);
     this.cfg.onReady?.();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.dispose());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.dispose());
@@ -189,7 +203,11 @@ export class RoomScene extends Phaser.Scene {
           ? { x: this.theirs.x, y: this.theirs.y, anim: this.theirs.anim }
           : null,
       tileToScreen: toScreen,
-      pets: this.pets.debug(),
+      pets: this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId ? this.pets.debug() : [],
+      simulatedPets: this.pets.debug(),
+      areaId: this.cfg.areaId,
+      visibleItemIds: this.visibleItems().map((item) => item.id),
+      walkable: (tile: Tile) => isWalkable(this.grid, tile.x, tile.y),
       worldToScreen: (wx: number, wy: number) => {
         const rect = this.game.canvas.getBoundingClientRect();
         return {
@@ -210,6 +228,37 @@ export class RoomScene extends Phaser.Scene {
   setMe(me: PresenceMeta) {
     this.cfg = { ...this.cfg, me };
     this.mine?.setIdentity(me.character_key, me.display_name, me.accent_color);
+  }
+
+  private setArea(
+    areaId: string | null,
+    viewEpoch: string,
+    livingAreaId: string | null,
+    legacy: boolean,
+  ) {
+    if (!this.mine || this.disposed) return;
+    this.dragId = null;
+    this.dragOrigin = null;
+    this.pointerDown = false;
+    this.path = [];
+    this.furniture.hideGhost();
+    this.furniture.select(null);
+    this.cfg = { ...this.cfg, areaId, viewEpoch, livingAreaId, legacy };
+    this.theirTarget = null;
+    this.theirLastT = 0;
+    this.theirs?.destroy();
+    this.theirs = null;
+    const start = tileCentre({ x: this.cfg.me.user_id.charCodeAt(0) % 2 ? 9 : 6, y: 7 });
+    this.mine.x = start.x;
+    this.mine.y = start.y;
+    this.onItemsChanged();
+    this.pets.setVisible(legacy || areaId === livingAreaId);
+    this.syncPartner(useLive.getState().partner);
+    this.sendMove(true);
+  }
+
+  private visibleItems() {
+    return areaItems(useItems.getState().items, this.cfg.areaId, this.cfg.legacy);
   }
 
   private drawRoom(wallKey: string, floorKey: string) {
@@ -246,7 +295,7 @@ export class RoomScene extends Phaser.Scene {
 
   private onPointerDown(pointer: Phaser.Input.Pointer) {
     this.pointerDown = true;
-    if (useEdit.getState().editing) this.onEditDown(pointer);
+    if (useEdit.getState().editing && canMutateHouse()) this.onEditDown(pointer);
     else this.onTap(pointer);
   }
 
@@ -300,13 +349,19 @@ export class RoomScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- edit mode
   private itemById(id: string | null): Item | undefined {
-    return id ? useItems.getState().items.find((i) => i.id === id) : undefined;
+    return id
+      ? useItems
+          .getState()
+          .items.find(
+            (i) =>
+              i.id === id && (!i.is_placed || this.visibleItems().some((item) => item.id === i.id)),
+          )
+      : undefined;
   }
 
   private placedItems(): PlacedItem[] {
-    return useItems
-      .getState()
-      .items.filter((i) => i.is_placed && i.tile_x != null && i.tile_y != null)
+    return this.visibleItems()
+      .filter((i) => i.tile_x != null && i.tile_y != null)
       .map((i) => ({ id: i.id, key: i.item_key, x: i.tile_x!, y: i.tile_y! }));
   }
 
@@ -412,11 +467,15 @@ export class RoomScene extends Phaser.Scene {
 
   /** Items changed (ours, the partner's, or a re-sync): redraw, rebuild walls, and move avatars off new furniture. */
   private onItemsChanged() {
-    const items = useItems.getState().items;
+    const items = this.visibleItems();
     this.furniture.sync(items);
     this.grid = buildWalkGrid(ROOM_COLS, ROOM_ROWS, WALL_ROWS, blockedTiles(this.placedItems()));
-    this.pets?.setGrid(this.grid);
+    const livingItems = areaItems(useItems.getState().items, this.cfg.livingAreaId, this.cfg.legacy)
+      .filter((i) => i.tile_x !== null && i.tile_y !== null)
+      .map((i) => ({ id: i.id, key: i.item_key, x: i.tile_x!, y: i.tile_y! }));
+    this.pets?.setGrid(buildWalkGrid(ROOM_COLS, ROOM_ROWS, WALL_ROWS, blockedTiles(livingItems)));
     const { editing, selectedId } = useEdit.getState();
+    if (selectedId && !this.itemById(selectedId)) useEdit.setState({ selectedId: null });
     if (editing) this.furniture.select(this.itemById(selectedId) ?? null);
     if (this.dragId) {
       // Conflict rule: the partner moved/removed the thing we're dragging, so cancel gracefully.
@@ -474,12 +533,21 @@ export class RoomScene extends Phaser.Scene {
 
   private syncPartner(meta: PresenceMeta | null) {
     if (this.disposed) return;
-    if (!meta) {
+    const peerArea =
+      meta?.area_id ??
+      (!useSession.getState().room?.area_expansion_enabled ? this.cfg.livingAreaId : null);
+    if (!meta || peerArea !== this.cfg.areaId) {
       // Partner went offline: remove their avatar.
       this.theirs?.destroy();
       this.theirs = null;
       this.theirTarget = null;
       return;
+    }
+    if (meta.view_epoch !== this.peerEpoch) {
+      this.peerEpoch = meta.view_epoch;
+      this.theirLastT = 0;
+      this.theirTarget = null;
+      this.theirs?.setVisible(false);
     }
     if (this.theirs) {
       this.theirs.setIdentity(meta.character_key, meta.display_name, meta.accent_color);
@@ -501,7 +569,17 @@ export class RoomScene extends Phaser.Scene {
 
   private onRemoteMove(p: MovePacket) {
     if (this.disposed) return;
-    if (!this.theirs || p.user_id === this.cfg.me.user_id || !isNewerPacket(this.theirLastT, p.t))
+    const partner = useLive.getState().partner;
+    if (
+      !this.theirs ||
+      !acceptsAreaMove(p, {
+        partner,
+        activeAreaId: this.cfg.areaId,
+        livingAreaId: this.cfg.livingAreaId,
+        expansionEnabled: !!useSession.getState().room?.area_expansion_enabled,
+        lastTimestamp: this.theirLastT,
+      })
+    )
       return;
     this.theirLastT = p.t;
     if (!this.theirTarget) {
@@ -524,7 +602,7 @@ export class RoomScene extends Phaser.Scene {
   private updatePets(dt: number) {
     const partnerId = useLive.getState().partner?.user_id ?? null;
     this.pets.update(dt, isPetHost(this.cfg.me.user_id, partnerId), this.cfg.me.user_id, (p) =>
-      bus.emit('localPets', p),
+      bus.emit('localPets', { ...p, area_id: this.cfg.livingAreaId }),
     );
   }
 
@@ -600,7 +678,13 @@ export class RoomScene extends Phaser.Scene {
     const changed = shouldSendMove(this.lastSent, next, now, this.lastSentAt);
     const heartbeat = now - this.lastSentAt >= HEARTBEAT_MS;
     if (!force && !changed && !heartbeat) return;
-    const packet: MovePacket = { user_id: this.cfg.me.user_id, ...next, t: now };
+    const packet: MovePacket = {
+      user_id: this.cfg.me.user_id,
+      ...next,
+      t: now,
+      area_id: this.cfg.areaId,
+      view_epoch: this.cfg.viewEpoch,
+    };
     this.lastSent = packet;
     this.lastSentAt = now;
     bus.emit('localMove', packet);

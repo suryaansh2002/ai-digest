@@ -175,3 +175,25 @@ def test_a_backend_failure_is_a_502_not_a_crash(
     )
     response = client.post("/v1/nudge", json={"kind": "hug"}, headers=AUTH)
     assert response.status_code == 502
+
+
+@pytest.mark.parametrize(
+    ("kind", "body", "url"),
+    [
+        ("kiss", "Ada sent you a kiss.", "/"),
+        ("love", "Ada loves you.", "/"),
+        ("water", "Ada says drink some water.", "/"),
+        ("photo", "Ada is waiting for your photo today.", "/?tab=quests"),
+        ("morning", "Ada says good morning.", "/"),
+        ("night", "Ada says goodnight.", "/"),
+    ],
+)
+def test_the_newer_presets_send_their_wording_and_open_the_right_screen(
+    client: TestClient, intercept_http, pushes, kind, body, url
+):
+    intercept_http(_handler())
+    assert (
+        client.post("/v1/nudge", json={"kind": kind}, headers=AUTH).status_code == 200
+    )
+    data = json.loads(pushes[0]["data"])
+    assert (data["body"], data["url"]) == (body, url)

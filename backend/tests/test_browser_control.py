@@ -55,22 +55,27 @@ def test_fixture_capabilities_reject_unregistered_scope_ids(browser_control):
         )
 
 
-def test_update_build_requires_an_owned_scope_and_prepared_capability(browser_control):
+@pytest.mark.parametrize("capability", ["publish-update", "publish-baseline"])
+def test_update_build_requires_an_owned_scope_and_prepared_capability(
+    browser_control, capability
+):
     control, client, headers = browser_control
     assert (
         client.post(
-            f"/__test/scopes/{uuid4()}/publish-update", headers=headers
+            f"/__test/scopes/{uuid4()}/{capability}", headers=headers
         ).status_code
         == 404
     )
     scope_id = client.post("/__test/scopes", headers=headers).json()["id"]
-    url = f"/__test/scopes/{scope_id}/publish-update"
+    url = f"/__test/scopes/{scope_id}/{capability}"
     assert client.post(url, headers=headers).status_code == 409
-    control.publish_update = Mock(return_value="synthetic-update")
+    build = Mock(return_value="synthetic-update")
+    setattr(control, capability.replace("-", "_"), build)
     assert client.post(url).status_code == 401
-    control.publish_update.assert_not_called()
-    assert client.post(url, headers=headers).json() == {"version": "synthetic-update"}
-    control.publish_update.assert_called_once_with()
+    build.assert_not_called()
+    key = "version" if capability == "publish-update" else "revision"
+    assert client.post(url, headers=headers).json() == {key: "synthetic-update"}
+    build.assert_called_once_with()
 
 
 @pytest.mark.parametrize(
@@ -81,6 +86,8 @@ def test_update_build_requires_an_owned_scope_and_prepared_capability(browser_co
         {"action": "wallet", "coins": 99999},
         {"action": "pet-hunger", "fullness": 101},
         {"action": "wallet", "query": "delete from rooms"},
+        {"action": "word-seed", "seed": 0},
+        {"action": "word-seed", "seed": 3_000_000_000},
     ],
 )
 def test_fixture_mutations_are_validated_named_capabilities_not_sql(

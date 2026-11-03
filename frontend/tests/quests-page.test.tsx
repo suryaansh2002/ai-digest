@@ -1,7 +1,7 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { QuestsPage } from '../src/features/quests/QuestsPage';
+import { QuestsPage, REWARD_BURST_MS } from '../src/features/quests/QuestsPage';
 import { useQuests } from '../src/data/quests';
 import { useOnline } from '../src/lib/online';
 import * as image from '../src/lib/image';
@@ -22,6 +22,7 @@ beforeEach(() => {
   );
   vi.spyOn(image, 'prepareQuestPhoto').mockResolvedValue({
     photo: new Blob(['photo']),
+    feed: new Blob(['feed']),
     thumb: new Blob(['thumb']),
   });
 });
@@ -144,7 +145,11 @@ describe('daily photo component', () => {
     expect(image.prepareQuestPhoto).toHaveBeenCalledTimes(1);
     postResponses();
     await act(async () =>
-      pending.resolve({ photo: new Blob(['photo']), thumb: new Blob(['thumb']) }),
+      pending.resolve({
+        photo: new Blob(['photo']),
+        feed: new Blob(['feed']),
+        thumb: new Blob(['thumb']),
+      }),
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -154,12 +159,14 @@ describe('daily photo component', () => {
     render(<QuestsPage />);
     await choosePhoto(user);
     act(() => useOnline.setState({ online: false }));
-    const post = within(screen.getByRole('dialog')).getByRole('button', { name: 'Post' });
-    expect(post).toBeDisabled();
-    await user.click(post);
+    const offline = within(screen.getByRole('dialog')).getByRole('button', {
+      name: "You're offline",
+    });
+    expect(offline).toBeDisabled();
+    await user.click(offline);
     expect(image.prepareQuestPhoto).not.toHaveBeenCalled();
     act(() => useOnline.setState({ online: true }));
-    expect(post).toBeEnabled();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Post' })).toBeEnabled();
   });
 
   it("removes the picker at the daily limit while ignoring yesterday's photos", () => {
@@ -187,5 +194,88 @@ describe('daily photo component', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("That's the limit: 5 photos a day.");
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
+  });
+});
+
+describe('choosing the photo and the reward moment', () => {
+  const pickFrom = (testId: string | null) =>
+    testId
+      ? screen.getByTestId(testId)
+      : (document.querySelector('input[type="file"][capture]') as HTMLInputElement);
+
+  it('offers the camera and the photo library as separate choices', async () => {
+    const user = userEvent.setup();
+    render(<QuestsPage />);
+    expect(screen.getByRole('button', { name: 'Take photo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Choose from library' })).toBeEnabled();
+    const camera = pickFrom(null);
+    const library = pickFrom('library-input');
+    expect(camera).toHaveAttribute('capture', 'environment');
+    expect(library).not.toHaveAttribute('capture'); // no forced camera: an existing photo can be picked
+    const clicked = vi.spyOn(library, 'click');
+    await user.click(screen.getByRole('button', { name: 'Choose from library' }));
+    expect(clicked).toHaveBeenCalledOnce();
+    await user.upload(library, new File(['photo'], 'from-library.jpg', { type: 'image/jpeg' }));
+    expect(screen.getByRole('dialog', { name: 'Post your photo' })).toBeInTheDocument();
+  });
+
+  it('lets you retake or pick another photo from inside the composer', async () => {
+    const user = userEvent.setup();
+    render(<QuestsPage />);
+    await choosePhoto(user);
+    const camera = pickFrom(null);
+    const library = pickFrom('library-input');
+    const cameraClick = vi.spyOn(camera, 'click');
+    const libraryClick = vi.spyOn(library, 'click');
+    await user.click(screen.getByRole('button', { name: 'Retake' }));
+    await user.click(screen.getByRole('button', { name: 'Choose another' }));
+    expect(cameraClick).toHaveBeenCalledOnce();
+    expect(libraryClick).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['first photo', [], '+10 🪙'],
+    ['partner already posted', 'partner', '+30 🪙'],
+  ] as const)(
+    'shows the coins you earned for the %s, then removes them',
+    async (_name, who, text) => {
+      const user = userEvent.setup();
+      useQuests.setState({
+        posts: who === 'partner' ? [makePost({ id: 'p', user_id: home.partner.id })] : [],
+      });
+      postResponses();
+      render(<QuestsPage />);
+      await choosePhoto(user);
+      await user.click(screen.getByRole('button', { name: 'Post' }));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(text)).not.toBeInTheDocument(), {
+        timeout: REWARD_BURST_MS + 1500,
+      });
+    },
+  );
+
+  it('does not celebrate coins for an extra photo', async () => {
+    const user = userEvent.setup();
+    useQuests.setState({ posts: [makePost({ id: 'previous' })] });
+    postResponses();
+    render(<QuestsPage />);
+    await choosePhoto(user);
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+    await screen.findByText('You: posted 2 photos');
+    expect(screen.queryByText(/🪙/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the composer open with the reason when the post is refused', async () => {
+    const user = userEvent.setup();
+    mockHttp(({ url }) =>
+      url.pathname.includes('/storage/v1/object/') ? apiError('refused') : jsonResponse({}),
+    );
+    render(<QuestsPage />);
+    await choosePhoto(user);
+    await user.type(screen.getByLabelText('Caption (optional)'), 'still here');
+    await user.click(screen.getByRole('button', { name: 'Post' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't upload the photo");
+    expect(screen.getByLabelText('Caption (optional)')).toHaveValue('still here');
+    expect(screen.getByRole('dialog', { name: 'Post your photo' })).toBeInTheDocument();
   });
 });

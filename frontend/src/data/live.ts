@@ -5,6 +5,8 @@ export type PresenceMeta = {
   display_name: string;
   character_key: string;
   accent_color: string;
+  area_id?: string | null;
+  view_epoch?: string;
 };
 
 export type Connection = 'connecting' | 'connected' | 'reconnecting';

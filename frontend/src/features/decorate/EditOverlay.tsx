@@ -1,15 +1,16 @@
+import { useHouseWritable } from '../../data/readiness';
 import { updateItem, useItems } from '../../data/items';
 import { CATALOG_BY_KEY } from '../../game/catalog';
 import { useOnline } from '../../lib/online';
 import { playSound } from '../../lib/sound';
-import { cancelPlacing, startEditing, stopEditing, toast, useEdit } from './editStore';
+import { cancelPlacing, stopEditing, toast, useEdit } from './editStore';
 import { InventorySheet } from './InventorySheet';
 
 /** Edit-mode controls drawn over the room canvas. */
 export function EditOverlay() {
   const { editing, selectedId, placingId, ghost } = useEdit();
   const items = useItems((s) => s.items);
-  const online = useOnline((s) => s.online);
+  const online = useHouseWritable();
   const selected = items.find((i) => i.id === selectedId);
   const placing = items.find((i) => i.id === placingId);
   const focus = placing ?? selected;
@@ -35,75 +36,59 @@ export function EditOverlay() {
     if (!ok) toast("Couldn't store that. Try again.");
   }
 
+  // Not editing: the Edit entry lives in the room's action dock (RoomControls), so nothing is drawn here.
+  if (!editing) return null;
+
   return (
     <>
-      {!editing ? (
-        <button
-          className="pixel-btn absolute bottom-3 right-3 z-10"
-          disabled={!online}
-          title={online ? undefined : "You're offline"}
-          onClick={startEditing}
-        >
-          Edit room
-        </button>
-      ) : (
-        <>
-          <button className="pixel-btn absolute right-3 top-3 z-10" onClick={stopEditing}>
-            Done
-          </button>
-          <div className="absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center gap-2">
-            <button className="pixel-btn" onClick={() => useEdit.setState({ inventoryOpen: true })}>
+      <div className="absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+          {placingId ? (
+            <span className="pixel-panel px-2 py-1 text-sm" role="status" data-testid="edit-item-name">
+              <span className="text-xs opacity-70">Placing: </span>
+              <strong className="font-pixel">{focusName}</strong>
+              <span className="block text-xs">{ghost?.reason ?? 'Tap or drag to choose a spot.'}</span>
+            </span>
+          ) : selected ? (
+            <span className="pixel-panel px-2 py-1 text-sm" role="status" data-testid="edit-item-name">
+              <span className="text-xs opacity-70">Selected: </span>
+              <strong className="font-pixel">{focusName}</strong>
+              <span className="block text-xs">Drag to move.</span>
+            </span>
+          ) : (
+            <span className="pixel-panel px-2 py-1 text-xs">Tap an item to select it.</span>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button className="pixel-quiet" onClick={() => useEdit.setState({ inventoryOpen: true })}>
               Inventory
             </button>
             {placingId ? (
               <>
-                <button
-                  className="pixel-btn"
-                  disabled={!online || !ghost?.ok}
-                  onClick={() => void place()}
-                >
+                <button className="pixel-quiet" disabled={!online || !ghost?.ok} onClick={() => void place()}>
                   Place item
                 </button>
-                <button className="pixel-btn" onClick={cancelPlacing}>
+                <button className="pixel-quiet" onClick={cancelPlacing}>
                   Cancel
                 </button>
-                <span
-                  className="pixel-panel px-2 py-1 text-sm"
-                  role="status"
-                  data-testid="edit-item-name"
-                >
-                  <span className="text-xs opacity-70">Placing: </span>
-                  <strong className="font-pixel">{focusName}</strong>
-                  <span className="block text-xs">
-                    {ghost?.reason ?? 'Tap or drag to choose a spot.'}
-                  </span>
-                </span>
               </>
             ) : selected ? (
               <>
-                <button className="pixel-btn" disabled={!online} onClick={() => void flip()}>
+                <button className="pixel-quiet" disabled={!online} onClick={() => void flip()}>
                   Flip
                 </button>
-                <button className="pixel-btn" disabled={!online} onClick={() => void store()}>
+                <button className="pixel-quiet" disabled={!online} onClick={() => void store()}>
                   Store
                 </button>
-                <span
-                  className="pixel-panel px-2 py-1 text-sm"
-                  role="status"
-                  data-testid="edit-item-name"
-                >
-                  <span className="text-xs opacity-70">Selected: </span>
-                  <strong className="font-pixel">{focusName}</strong>
-                  <span className="block text-xs">Drag to move.</span>
-                </span>
               </>
-            ) : (
-              <span className="pixel-panel px-2 py-1 text-xs">Tap an item to select it.</span>
-            )}
+            ) : null}
           </div>
-          <InventorySheet />
-        </>
-      )}
+        </div>
+        {/* The one primary action while editing, where the thumb is. */}
+        <button className="pixel-btn shrink-0" onClick={stopEditing}>
+          Done
+        </button>
+      </div>
+      <InventorySheet />
     </>
   );
 }

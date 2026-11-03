@@ -3,9 +3,23 @@ import { fetchQuests, onPostInserted, toggleReaction, useQuests } from '../src/d
 import { supabase } from '../src/data/supabase';
 import { useToast } from '../src/features/decorate/editStore';
 import { makePost } from './fixtures/data';
+import { makeProfile, makeRoom } from './fixtures/room';
+import { seedAreas } from './fixtures/areas';
+import { useAreas } from '../src/data/areas';
+import { useSession } from '../src/data/session';
+import { useOnline } from '../src/lib/online';
 import { apiError, deferred, jsonResponse, mockHttp } from './support/http';
 
 beforeEach(() => {
+  useSession.setState({
+    status: 'ready',
+    profile: makeProfile({ id: 'me' }),
+    room: makeRoom(),
+    fromSnapshot: false,
+  });
+  seedAreas();
+  useAreas.setState({ userId: 'me' });
+  useOnline.setState({ online: true });
   vi.useFakeTimers();
   vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
 });
@@ -44,6 +58,27 @@ describe('feed loading and partner notices', () => {
     onPostInserted({ ...first, id: 'second-photo' }, 'me', 'Bo');
     expect(useToast.getState().message).toBeNull();
     expect(useQuests.getState().posts).toHaveLength(2);
+  });
+
+  it('keeps newest first whatever order posts arrive in', () => {
+    const older = makePost({ id: 'older', created_at: '2026-10-31T01:00:00Z' });
+    const newer = makePost({ id: 'newer', created_at: '2026-10-31T09:00:00Z' });
+    const yesterday = makePost({
+      id: 'yesterday',
+      quest_date: '2026-10-30',
+      created_at: '2026-10-30T23:00:00Z',
+    });
+    onPostInserted(newer, 'me', 'Bo');
+    onPostInserted(yesterday, 'me', 'Bo');
+    onPostInserted(older, 'me', 'Bo'); // arrives last but was posted first
+    expect(useQuests.getState().posts.map((p) => p.id)).toEqual(['newer', 'older', 'yesterday']);
+  });
+
+  it('never lists the same post twice', () => {
+    const post = makePost();
+    onPostInserted(post, 'me', 'Bo');
+    onPostInserted({ ...post }, 'me', 'Bo');
+    expect(useQuests.getState().posts).toHaveLength(1);
   });
 
   it('does not show a partner toast for the current user’s own post', () => {

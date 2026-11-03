@@ -57,6 +57,10 @@ Startup and individual commands have time limits. Its own container is removed
 on normal completion and caught errors; a forcibly terminated process may need
 manual cleanup of its `pocket-pgtest-*` container.
 
+Each migration file runs with `psql --single-transaction` and `ON_ERROR_STOP=1`,
+so a failure rolls back the whole migration. The SQL suites keep their own
+BEGIN/ROLLBACK and are not nested inside that wrapper.
+
 The SQL suites use simplified Auth/Storage stubs. They check Postgres functions
 and policies, but do not exercise real Supabase Auth, Storage HTTP APIs, Realtime,
 or deployed webhook/cron extensions. The separate Phase 3 suite below exercises
@@ -65,6 +69,31 @@ Database runner regressions use a fake Docker command and run as ordinary unit
 tests, without Docker.
 
 ## Test structure and coding conventions
+
+### House upgrade rehearsals (issue #1)
+
+The ordinary integration fixture continues applying all discovered migrations.
+The separate `upgrade_stack` fixture uses an exact prefix through `0010`, in its
+own disposable project, so future area migrations can be tested against populated
+old homes. No environment variable changes the default suite's migration set.
+
+From `backend/`, run the focused rehearsal with:
+
+```sh
+python -m pytest -c pytest-integration.ini integration/test_house_upgrade_baseline.py -s --junitxml=test-results/house-upgrade-baseline.xml
+```
+
+The normal full integration command also discovers these tests. The rehearsal
+exercises real legacy HTTP requests, field preservation, actual SQL replay and
+injected DDL/wallet failures through the CLI and scratch-style psql flags.
+Synthetic probe migrations exist only inside the owned temp project. The
+frozen version-1 saved-copy specimen runs through ordinary IndexedDB unit tests.
+
+See [the house plan](ISSUE_1_HOUSE_AREAS_PLAN.md) for results and
+[Phase 1 contracts](ISSUE_1_PHASE_1_CONTRACTS.md) for fixtures, cap/purchase cases
+and client-update release gates. These helpers do not implement area purchases.
+
+### General conventions
 
 - Name tests after behavior/features, such as `settings.dom.test.ts`, rather than
   product phase numbers. Use descriptive scenario names and arrange/act/assert.
@@ -337,7 +366,37 @@ device verification. Record these using [TESTING_DEVICE_CHECKLIST.md](TESTING_DE
 Deployed cron/webhook wiring and hosted upgrade rehearsals
 also remain separate. Test runners never send physical push notifications.
 
+## Issue #1: house-area acceptance
+
+The current issue's phases are tracked separately in
+[ISSUE_1_HOUSE_AREAS_PLAN.md](ISSUE_1_HOUSE_AREAS_PLAN.md). Run the complete suites
+for policies/caps, atomic wallet spending, ownership, upgrade/replay, room UI,
+scene isolation, presence/pets, pending receipts and offline restoration.
+
+`e2e/upgrade.spec.ts` also builds the actual pre-area client from the fixed commit
+`1ab17978bf76e6e0899cd1a099fdc90b9d5a02cc`. The browser CI checkout includes full
+history for this purpose. A dependency-lock mismatch fails rather than silently
+testing old code against different installed dependencies. The export includes
+only tracked client/guide paths; dotenv, symlinks and escaping entries are refused.
+
+An authenticated, scope-owned `publish-baseline` test capability serves that build
+on the existing disposable production origin. It creates no additional app server
+and cannot select another revision or path. Run browser jobs with one worker:
+production-bundle changes belong to this run and must be sequential. The test
+uses the baseline UI for pairing, furniture purchases/legacy placement and themes,
+checks old-write rejection after expansion, and updates the real service worker.
+Its actual version 1 cache remains read only through offline activation/reload,
+then resolves to real area IDs and a complete version 2 cache after reconnecting.
+No test substitutes a new mock bundle for the baseline.
+
+These are disposable tests, not authorization to enable a hosted house. Follow
+[the release checklist](ISSUE_1_RELEASE_CHECKLIST.md), including both partners'
+installed-client updates and an area-aware recovery build. Keep all sixteen
+tracked defect regressions as ordinary assertions. The manual sections below
+retain their original product-phase numbering.
+
 ## Phase 2: live room (manual)
+
 1. Sign in as person A in one browser and person B in another (a private window works). Both should be in the same room.
 2. Both see their own avatar in the room within a second. When both are online, each sees the other's avatar and the green dot in the header.
 3. Click or tap a floor tile: your avatar walks there along a path. Walls are not walkable.
@@ -349,6 +408,7 @@ also remain separate. Test runners never send physical push notifications.
 9. Settings: change your character or name; the other person sees it update live.
 
 ## Phase 3: shop and decorating (manual extras)
+
 1. Shop tab: Furniture, Decor, Walls, Floors, Food, Eggs. A card you can't afford is disabled and says why. Eggs say "Coming soon" until Phase 5.
 2. Buy something: coins drop right away on both phones. Try buying with too few coins: it refuses.
 3. Room, Edit room, Inventory: tap an item, tap or drag in the room (green = OK, pink = blocked), Place item.
@@ -358,6 +418,7 @@ also remain separate. Test runners never send physical push notifications.
 7. Both people edit at once: last write wins; if your partner moves what you're dragging, your drag cancels.
 
 ## Phase 4: quests (manual extras)
+
 1. The Quests tab says "Share a photo from your day" (no prompt). Take photo opens the camera (or library on iPhone).
 2. Portrait and landscape iPhone photos both appear upright in the feed. This is the one thing automation can't check.
 3. The photo is shrunk to 1600px and under about 500 KB; thumbnails are 400px.
@@ -367,6 +428,7 @@ also remain separate. Test runners never send physical push notifications.
 7. A person outside the room (third account) sees nothing and gets no photo links (automated in `npm run e2e`).
 
 ## Phase 5: pets (manual extras)
+
 1. Shop, Eggs: buy a Forest egg (50 coins). Pets tab, Nursery shows a 30-minute countdown on both phones. Hatch stays disabled until it's ready.
 2. When ready, tap Hatch: a reveal shows the species and a rarity badge. Your partner gets a "new pet hatched" toast.
 3. In the Room tab the pet wanders, pauses, and sometimes curls up (a 💤). The two phones should show it in about the same place. Walk around: pets hop away if you place furniture on them.
@@ -376,6 +438,7 @@ also remain separate. Test runners never send physical push notifications.
 7. Rarity is server-random (weights 70 / 25 / 5). To see rare ones quickly you'd need many eggs; the database test checks the odds.
 
 ## Phase 6: polish (manual extras)
+
 1. Settings: pick Luke, Max, Chloe or Ella and a colour, Save profile. Your partner sees the change live (character, name, ring).
 2. Sound is on by default. Buy something, place it, post a photo, hatch an egg: short beeps. Switch Sound effects off in Settings and it stays off. On iPhone, sounds start after your first tap.
 3. Settings, Animations: "Reduce animations" stops the floating +coins and the hatch bounce.
@@ -386,6 +449,7 @@ also remain separate. Test runners never send physical push notifications.
 8. Automated: `npm run e2e` runs isolated Chromium/WebKit journeys, including offline cold starts against a production build.
 
 ## Phase 7: notifications (needs the deployed app and server)
+
 1. On each iPhone, open the installed app: Settings → Notifications → Turn notifications on → Allow. (In a Safari tab it explains you must install first.)
 2. One person posts the daily photo. The other should get "<name> posted today's photo" within a few seconds. Tap it: the app opens on the Feed.
 3. With the app open and visible, repeat: no system notification, just the in-app toast.

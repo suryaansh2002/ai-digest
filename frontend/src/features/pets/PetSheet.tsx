@@ -1,3 +1,4 @@
+import { useHouseWritable } from '../../data/readiness';
 import { useMemo, useState } from 'react';
 import { CATALOG_BY_KEY } from '../../game/catalog';
 import { speciesOf } from '../../game/pets';
@@ -20,7 +21,7 @@ export function PetSheet() {
   const now = useNow(5000);
   const [name, setName] = useState<{ id: string; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const online = useOnline((s) => s.online);
+  const online = useHouseWritable();
 
   const food = useMemo(() => {
     const byKey = new Map<string, string[]>();
@@ -65,10 +66,14 @@ export function PetSheet() {
               className="w-full border-2 border-ink bg-white p-2 text-ink"
             />
           </label>
-          <p className="mt-1 flex items-center gap-2 text-sm">{sp?.name} {sp && <RarityBadge rarity={sp.rarity} />}</p>
+          <p className="mt-1 flex items-center gap-2 text-sm">
+            {sp?.name} {sp && <RarityBadge rarity={sp.rarity} />}
+          </p>
         </div>
       </div>
-      <div className="mt-3"><FullnessBar fullness={pet.fullness} lastFedAt={pet.last_fed_at} now={now} /></div>
+      <div className="mt-3">
+        <FullnessBar fullness={pet.fullness} lastFedAt={pet.last_fed_at} now={now} />
+      </div>
       <h3 className="mt-4 font-pixel text-lg">Feed</h3>
       {food.length === 0 ? (
         <p className="text-sm">No food in your fridge. Buy some in the Shop.</p>
@@ -76,7 +81,11 @@ export function PetSheet() {
         <ul className="mt-1 grid grid-cols-3 gap-2">
           {food.map(([key, ids]) => (
             <li key={key}>
-              <button disabled={busy || !online} onClick={() => void feed(ids[0])} className="flex w-full flex-col items-center gap-1 border-2 border-ink bg-white p-2 text-xs">
+              <button
+                disabled={busy || !online}
+                onClick={() => void feed(ids[0])}
+                className="flex w-full flex-col items-center gap-1 border-2 border-ink bg-white p-2 text-xs"
+              >
                 <SpriteIcon itemKey={key} box={32} />
                 <span className="font-pixel">{CATALOG_BY_KEY[key].name}</span>
                 <span>x{ids.length}</span>

@@ -57,6 +57,7 @@
     "format": "prettier --write .",
     "test:db": "tsx scripts/test-db.ts",
     "e2e": "tsx scripts/test-browser.ts",
-    "catalog:sync": "tsx scripts/generate-catalog-sql.ts"
+    "catalog:sync": "tsx scripts/generate-catalog-sql.ts",
+    "economy": "tsx scripts/economy-model.ts"
   }
 }

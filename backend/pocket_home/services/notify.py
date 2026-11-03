@@ -1,10 +1,17 @@
-"""The two notifications Pocket Home sends, built on push.py + supabase_admin.py."""
+"""The notifications Pocket Home sends, built on push.py + supabase_admin.py."""
+import logging
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..config import Settings
 from .push import Subscription, send_one
 from .supabase_admin import Admin
+
+log = logging.getLogger("pocket.push")
+
+# A push service that fails once is usually fine a moment later; one retry, then give up.
+RETRY_DELAY_SECONDS = 1.0
 
 
 def local_date(tz: str, now: datetime | None = None) -> str:
@@ -19,18 +26,44 @@ def _in(ids: list[str]) -> str:
     return "in.(" + ",".join(ids) + ")"
 
 
-def push_to_users(settings: Settings, admin: Admin, user_ids: list[str], payload: dict) -> int:
-    """Sends to every subscription of the given users, pruning dead ones. Returns how many were sent."""
+def _record(admin: Admin, rows: list[dict]) -> None:
+    """Writes the outcome of each send. Best effort: a notification must never fail because logging did."""
+    if not rows:
+        return
+    try:
+        admin.insert("notification_log", rows)
+    except Exception:  # noqa: BLE001
+        log.warning("could not write the notification log")
+
+
+def push_to_users(settings: Settings, admin: Admin, user_ids: list[str], payload: dict, kind: str | None = None) -> int:
+    """Sends to every subscription of the given users, pruning dead ones, and records each outcome.
+
+    A send that fails is retried once. Returns how many were sent.
+    """
     if not user_ids:
         return 0
-    rows = admin.get("push_subscriptions", select="id,endpoint,p256dh,auth", user_id=_in(user_ids))
+    kind = kind or str(payload.get("tag", "push"))
+    rows = admin.get("push_subscriptions", select="id,user_id,endpoint,p256dh,auth", user_id=_in(user_ids))
     sent = 0
+    outcomes: list[dict] = []
     for row in rows:
-        result = send_one(settings, Subscription(row["id"], row["endpoint"], row["p256dh"], row["auth"]), payload)
+        sub = Subscription(row["id"], row["endpoint"], row["p256dh"], row["auth"])
+        result = send_one(settings, sub, payload)
+        attempts = 1
+        if result == "failed":
+            time.sleep(RETRY_DELAY_SECONDS)
+            result = send_one(settings, sub, payload)
+            attempts = 2
         if result == "sent":
             sent += 1
         elif result == "gone":
             admin.delete("push_subscriptions", id=f"eq.{row['id']}")
+        if row.get("user_id"):
+            outcomes.append({"kind": kind, "user_id": row["user_id"], "status": result, "attempts": attempts})
+    subscribed = {row.get("user_id") for row in rows}
+    outcomes += [{"kind": kind, "user_id": uid, "status": "no_subscription", "attempts": 0} for uid in user_ids if uid not in subscribed]
+    _record(admin, outcomes)
     return sent
 
 
@@ -44,13 +77,25 @@ def notify_quest_posted(settings: Settings, admin: Admin, room_id: str, poster_i
     partner_ids = [m for m in members if m != poster_id]
     names = admin.get("profiles", select="display_name", id=f"eq.{poster_id}")
     name = names[0]["display_name"] if names else "Your partner"
-    payload = {
-        "title": f"{name} posted today's photo",
-        "body": "Come and see, and add yours.",
-        "url": "/?tab=feed",
-        "tag": "quest-posted",
+    title = f"{name} posted today's photo"
+    if not quest_date or not partner_ids:
+        # Without the day we can't tell who has posted: keep the original wording.
+        payload = {"title": title, "body": "Come and see, and add yours.", "url": "/?tab=feed", "tag": "quest-posted"}
+        return push_to_users(settings, admin, partner_ids, payload)
+    # The Feed hides today's photo from someone who hasn't posted yet, so they are sent to the Quests tab
+    # (where they can post) with wording that says so; people who have posted go to the Feed.
+    posted = {
+        p["user_id"]
+        for p in admin.get("quest_posts", select="user_id", room_id=f"eq.{room_id}", quest_date=f"eq.{quest_date}", user_id=_in(partner_ids))
     }
-    return push_to_users(settings, admin, partner_ids, payload)
+    sent = 0
+    seen = [uid for uid in partner_ids if uid in posted]
+    waiting = [uid for uid in partner_ids if uid not in posted]
+    if seen:
+        sent += push_to_users(settings, admin, seen, {"title": title, "body": "Come and see.", "url": "/?tab=feed", "tag": "quest-posted"})
+    if waiting:
+        sent += push_to_users(settings, admin, waiting, {"title": title, "body": "Post yours to see it.", "url": "/?tab=quests", "tag": "quest-posted"})
+    return sent
 
 
 # Preset nudges: the client sends only a key, so it can never choose the wording or the recipient.
@@ -58,8 +103,16 @@ NUDGES: dict[str, str] = {
     "thinking": "{name} is thinking of you.",
     "miss": "{name} misses you.",
     "hug": "{name} sent you a hug.",
+    "kiss": "{name} sent you a kiss.",
+    "love": "{name} loves you.",
     "cheer": "{name} says you've got this.",
+    "water": "{name} says drink some water.",
+    "photo": "{name} is waiting for your photo today.",
+    "morning": "{name} says good morning.",
+    "night": "{name} says goodnight.",
 }
+# Where tapping the notification lands. Anything not listed opens the room.
+NUDGE_URLS: dict[str, str] = {"photo": "/?tab=quests"}
 
 
 def notify_nudge(settings: Settings, admin: Admin, sender_id: str, kind: str) -> int:
@@ -75,7 +128,7 @@ def notify_nudge(settings: Settings, admin: Admin, sender_id: str, kind: str) ->
     payload = {
         "title": "Pocket Home",
         "body": NUDGES[kind].format(name=name),
-        "url": "/",
+        "url": NUDGE_URLS.get(kind, "/"),
         "tag": "nudge",
     }
     return push_to_users(settings, admin, partner_ids, payload)

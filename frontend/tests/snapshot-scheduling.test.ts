@@ -7,6 +7,8 @@ import { usePets } from '../src/data/pets';
 import { useQuests } from '../src/data/quests';
 import { useSession } from '../src/data/session';
 import { makeProfile, makeRoom } from './fixtures/room';
+import { seedAreas } from './fixtures/areas';
+import { useAreas } from '../src/data/areas';
 
 // Persistence is exercised against in-memory IndexedDB in snapshot-storage.test.ts.
 // Mock this boundary here so scheduler timers do not also drive IndexedDB tasks.
@@ -30,6 +32,11 @@ it('debounces snapshots and never overwrites the saved copy with offline data', 
   cleanSubscriptionsAfterTest(useItems);
   cleanSubscriptionsAfterTest(usePets);
   cleanSubscriptionsAfterTest(useQuests);
+  cleanSubscriptionsAfterTest(useAreas);
+  seedAreas();
+  useItems.setState({ items: [], loaded: true });
+  usePets.setState({ pets: [], eggs: [], loaded: true });
+  useQuests.setState({ posts: [], reactions: [], loaded: true });
   startSnapshotting();
   // Repeated startup must not add another set of subscriptions.
   startSnapshotting();

@@ -16,13 +16,22 @@ def test_first_photo_notifies_only_the_partner_without_photo_data(
 ):
     def handle(request):
         table = request.url.path.rsplit("/", 1)[-1]
+        if request.method == "POST":
+            return httpx.Response(201, request=request)  # the notification log
+        # The poster's own posts, then (filtered by user_id in.(...)) whether the partner has posted: not yet.
+        posts = (
+            []
+            if request.url.params.get("user_id", "").startswith("in.")
+            else [{"id": "post-1"}]
+        )
         rows = {
-            "quest_posts": [{"id": "post-1"}],
+            "quest_posts": posts,
             "room_members": [{"user_id": "poster"}, {"user_id": "partner"}],
             "profiles": [{"display_name": "Ada"}],
             "push_subscriptions": [
                 {
                     "id": "sub-1",
+                    "user_id": "partner",
                     "endpoint": "https://push.example.test/1",
                     "p256dh": "key",
                     "auth": "auth",
@@ -47,14 +56,20 @@ def test_first_photo_notifies_only_the_partner_without_photo_data(
         r for r in requests if r.url.path.endswith("/push_subscriptions")
     )
     assert subscription_query.url.params["user_id"] == "in.(partner)"
+    # The partner has not posted yet: the Feed would hide Ada's photo, so they are sent to Quests.
     assert json.loads(sent[0]["data"]) == {
         "title": "Ada posted today's photo",
-        "body": "Come and see, and add yours.",
-        "url": "/?tab=feed",
+        "body": "Post yours to see it.",
+        "url": "/?tab=quests",
         "tag": "quest-posted",
     }
     assert sent[0]["ttl"] == 21600
     assert sent[0]["timeout"] == 8
+    logged = next(r for r in requests if r.method == "POST")
+    assert logged.url.path.endswith("/notification_log")
+    assert json.loads(logged.content) == [
+        {"kind": "quest-posted", "user_id": "partner", "status": "sent", "attempts": 1}
+    ]
 
 
 def test_a_room_without_a_partner_sends_nothing(
@@ -182,7 +197,7 @@ def test_irrelevant_or_incomplete_webhooks_are_ignored(
         headers={"x-webhook-secret": configured_settings.webhook_secret},
     )
     assert response.status_code == 200
-    assert response.json() == {"sent": 0}
+    assert response.json() == {"queued": False}
 
 
 def test_webhook_forwards_the_post_identity_and_date(
@@ -205,7 +220,7 @@ def test_webhook_forwards_the_post_identity_and_date(
         },
         headers={"x-webhook-secret": configured_settings.webhook_secret},
     )
-    assert response.json() == {"sent": 2}
+    assert response.json() == {"queued": True}
     assert calls[0][2:] == ("room-1", "poster", "2026-10-31")
 
 
@@ -236,4 +251,4 @@ def test_malformed_webhook_records_are_ignored_without_a_server_error(
             headers={"x-webhook-secret": configured_settings.webhook_secret},
         )
     assert response.status_code == 200
-    assert response.json() == {"sent": 0}
+    assert response.json() == {"queued": False}

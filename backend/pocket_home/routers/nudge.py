@@ -15,7 +15,9 @@ log = logging.getLogger("pocket.push")
 
 class NudgeBody(BaseModel):
     # Keep in step with notify.NUDGES.
-    kind: Literal["thinking", "miss", "hug", "cheer"]
+    kind: Literal[
+        "thinking", "miss", "hug", "kiss", "love", "cheer", "water", "photo", "morning", "night"
+    ]
 
 
 @router.post("")

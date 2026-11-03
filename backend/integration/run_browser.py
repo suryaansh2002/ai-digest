@@ -16,6 +16,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI
 
+from .browser_baseline import BASELINE_REVISION, export_baseline
 from .browser_control import BrowserControl
 from .local_stack import BACKEND, disposable_stack, redact, unused_ports
 from .safety import isolated_environment
@@ -36,20 +37,23 @@ def copy_source(source, target):
 
 
 @contextmanager
-def source_copy(workdir):
+def source_copy(workdir, *, baseline=False):
     frontend = workdir / "frontend"
-    frontend.mkdir()
-    for folder in ("src", "public"):
-        shutil.copytree(
-            FRONTEND / folder,
-            frontend / folder,
-            copy_function=copy_source,
-            ignore=shutil.ignore_patterns(".env*"),
-        )
-    for name in ("index.html", "package.json", "tsconfig.json"):
-        copy_source(FRONTEND / name, frontend / name)
-    (workdir / "docs").mkdir()
-    copy_source(BACKEND.parent / "docs/GUIDE.md", workdir / "docs/GUIDE.md")
+    if baseline:
+        export_baseline(workdir)
+    else:
+        frontend.mkdir()
+        for folder in ("src", "public"):
+            shutil.copytree(
+                FRONTEND / folder,
+                frontend / folder,
+                copy_function=copy_source,
+                ignore=shutil.ignore_patterns(".env*"),
+            )
+        for name in ("index.html", "package.json", "tsconfig.json"):
+            copy_source(FRONTEND / name, frontend / name)
+        (workdir / "docs").mkdir()
+        copy_source(BACKEND.parent / "docs/GUIDE.md", workdir / "docs/GUIDE.md")
     link = frontend / "node_modules"
     target = FRONTEND / "node_modules"
     if os.name == "nt":
@@ -199,10 +203,10 @@ def main():
                 raise RuntimeError("Test control port belongs to another run")
             with source_copy(workdir) as source, ExitStack() as resources:
 
-                def build(version=None):
+                def build(version=None, build_source=source):
                     built = subprocess.run(
-                        ["node", vite, "build", str(source), "--config", config],
-                        cwd=source,
+                        ["node", vite, "build", str(build_source), "--config", config],
+                        cwd=build_source,
                         env={
                             **env,
                             **(
@@ -230,8 +234,21 @@ def main():
                     build(version)
                     return version
 
+                def publish_baseline():
+                    # Keep the origin: the old service worker/cache must participate.
+                    with (
+                        TemporaryDirectory(prefix="baseline-", dir=workdir) as old,
+                        source_copy(Path(old), baseline=True) as old_source,
+                    ):
+                        build(build_source=old_source)
+                        shutil.copytree(
+                            old_source / "dist", source / "dist", dirs_exist_ok=True
+                        )
+                    return BASELINE_REVISION
+
                 build()
                 control.publish_update = publish_update
+                control.publish_baseline = publish_baseline
                 for name, url, port, mode in (
                     ("development", development, dev_port, []),
                     ("production", production, production_port, ["preview"]),

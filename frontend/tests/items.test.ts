@@ -3,6 +3,7 @@ import {
   applyItemChange,
   buyItem,
   fetchItems,
+  readInventoryPages,
   setRoomTheme,
   updateItem,
   useItems,
@@ -11,10 +12,18 @@ import { useSession } from '../src/data/session';
 import { useOnline } from '../src/lib/online';
 import { supabase } from '../src/data/supabase';
 import { makeItem } from './fixtures/data';
-import { makeRoom } from './fixtures/room';
+import { makeProfile, makeRoom } from './fixtures/room';
+import { seedAreas } from './fixtures/areas';
 import { apiError, deferred, jsonResponse, mockHttp } from './support/http';
 
 beforeEach(() => {
+  useSession.setState({
+    status: 'ready',
+    room: makeRoom(),
+    profile: makeProfile(),
+    fromSnapshot: false,
+  });
+  seedAreas();
   useOnline.setState({ online: true });
   vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
 });
@@ -29,6 +38,36 @@ it('refuses offline canvas/item mutations without an optimistic change or HTTP r
 });
 
 describe('inventory loading and realtime changes', () => {
+  it('loads inventory across pages without assuming a fixed house size', async () => {
+    const first = makeItem({ id: 'a' }),
+      second = makeItem({ id: 'b' }),
+      third = makeItem({ id: 'c' });
+    const calls = mockHttp(({ url }) =>
+      jsonResponse(url.searchParams.has('id') ? [third] : [first, second]),
+    );
+    expect(await readInventoryPages(makeRoom().id, 2)).toEqual([first, second, third]);
+    expect(calls[1].url.searchParams.get('id')).toBe('gt.b');
+  });
+  it('preserves a partner update when an older optimistic request is rejected', async () => {
+    const item = makeItem();
+    useItems.setState({ items: [item] });
+    const response = deferred<Response>();
+    mockHttp(() => response.promise);
+    const update = updateItem(item.id, { tile_x: 8 });
+    applyItemChange('UPDATE', { ...item, tile_x: 12 });
+    response.resolve(apiError());
+    expect(await update).toBe(false);
+    expect(useItems.getState().items[0].tile_x).toBe(12);
+  });
+  it('does not restore inventory from a previous login response', async () => {
+    const response = deferred<Response>();
+    mockHttp(() => response.promise);
+    const request = fetchItems(makeRoom().id);
+    useSession.setState({ profile: makeProfile({ id: 'new-user' }) });
+    response.resolve(jsonResponse([makeItem()]));
+    await request;
+    expect(useItems.getState().items).toEqual([]);
+  });
   it('loads only the requested room and marks the inventory ready', async () => {
     const item = makeItem();
     const calls = mockHttp(() => jsonResponse([item]));
@@ -99,7 +138,13 @@ describe('purchases and optimistic room edits', () => {
         success ? { ...item, tile_x: 8, flipped: true } : item,
         other,
       ]);
-      expect(calls[0].url.searchParams.get('id')).toBe(`eq.${item.id}`);
+      expect(calls[0].url.pathname).toMatch(/rpc\/set_item_placement$/);
+      expect(calls[0].body).toMatchObject({
+        p_item: item.id,
+        p_area: item.area_id,
+        p_tile_x: 8,
+        p_flipped: true,
+      });
     },
   );
 
