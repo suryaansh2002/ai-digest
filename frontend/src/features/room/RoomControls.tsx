@@ -4,10 +4,34 @@ import { startEditing, useEdit } from '../decorate/editStore';
 import { GamesSheet } from '../games/GamesSheet';
 import { GAME_MODULES } from '../games/registry';
 import { NudgeSheet } from './NudgeSheet';
+import { playInteractionSound } from '../../lib/sound';
 
-function DockButton({ icon, label, name, disabled, title, onClick }: { icon: ReactNode; label: string; name: string; disabled?: boolean; title?: string; onClick: () => void }) {
+function DockButton({
+  icon,
+  label,
+  name,
+  disabled,
+  title,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  name: string;
+  disabled?: boolean;
+  title?: string;
+  onClick: () => void;
+}) {
   return (
-    <button className="dock-btn" aria-label={name} disabled={disabled} title={title} onClick={onClick}>
+    <button
+      className="dock-btn"
+      aria-label={name}
+      disabled={disabled}
+      title={title}
+      onClick={() => {
+        onClick();
+        playInteractionSound('panel.change');
+      }}
+    >
       <span className="dock-icon" aria-hidden>
         {icon}
       </span>
@@ -33,12 +57,36 @@ export function RoomControls({ partnerName }: { partnerName?: string }) {
     <>
       <div className="room-dock">
         <div className="pixel-dock pointer-events-auto" role="toolbar" aria-label="Room actions">
-          {partnerName && <DockButton icon="💗" label="Nudge" name="Nudge" disabled={!online} title={offline} onClick={() => setNudgeOpen(true)} />}
-          {hasGames && <DockButton icon="🎲" label="Games" name="Games" onClick={() => setGamesOpen(true)} />}
-          <DockButton icon="✏️" label="Edit" name="Edit room" disabled={!online} title={offline} onClick={startEditing} />
+          {partnerName && (
+            <DockButton
+              icon="💗"
+              label="Nudge"
+              name="Nudge"
+              disabled={!online}
+              title={offline}
+              onClick={() => setNudgeOpen(true)}
+            />
+          )}
+          {hasGames && (
+            <DockButton icon="🎲" label="Games" name="Games" onClick={() => setGamesOpen(true)} />
+          )}
+          <DockButton
+            icon="✏️"
+            label="Edit"
+            name="Edit room"
+            disabled={!online}
+            title={offline}
+            onClick={startEditing}
+          />
         </div>
       </div>
-      {partnerName && <NudgeSheet open={nudgeOpen} onClose={() => setNudgeOpen(false)} partnerName={partnerName} />}
+      {partnerName && (
+        <NudgeSheet
+          open={nudgeOpen}
+          onClose={() => setNudgeOpen(false)}
+          partnerName={partnerName}
+        />
+      )}
       {hasGames && <GamesSheet open={gamesOpen} onClose={() => setGamesOpen(false)} />}
     </>
   );

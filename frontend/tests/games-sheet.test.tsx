@@ -8,6 +8,7 @@ import type { GameModule, ScorePlayProps, TurnPlayProps } from '../src/features/
 import { useOnline } from '../src/lib/online';
 import { componentHome } from './support/components';
 import { apiError, jsonResponse, mockHttp } from './support/http';
+import * as sound from '../src/lib/sound';
 
 let home: ReturnType<typeof componentHome>;
 const ROOM = () => home.room.id;
@@ -159,6 +160,34 @@ describe('playing a score game', () => {
       return jsonResponse([]);
     });
 
+  it.each([
+    [5, false, null, 'game.reward'],
+    [0, false, null, 'game.complete'],
+    [0, true, null, 'game.draw'],
+    [0, true, 'me', 'game.win'],
+    [0, true, 'them', 'game.loss'],
+  ] as const)(
+    'owns one result cue for award=%s finished=%s winner=%s',
+    async (awarded, finished, winner, cue) => {
+      server(
+        saved({
+          awarded,
+          finished,
+          winner: winner === 'me' ? home.profile.id : winner === 'them' ? home.partner.id : null,
+        }),
+      );
+      open();
+      const user = userEvent.setup();
+      await user.click(within(entry('Memory match')).getByRole('button', { name: 'Start' }));
+      await user.click(screen.getByRole('button', { name: 'Finish with 12' }));
+      expect(sound.playInteractionSound).toHaveBeenCalledExactlyOnceWith(
+        cue,
+        expect.objectContaining({ scope: expect.any(Number), operationId: expect.any(String) }),
+      );
+      expect(sound.playSound).not.toHaveBeenCalled();
+    },
+  );
+
   it('plays the shared board, submits the score and shows the coins and the wait', async () => {
     const user = userEvent.setup();
     const calls = server(saved());
@@ -213,6 +242,7 @@ describe('playing a score game', () => {
     await user.click(screen.getByRole('button', { name: 'Finish with 12' }));
     expect(screen.getByText(/Practice round\. You're offline/)).toBeInTheDocument();
     expect(calls).toHaveLength(0);
+    expect(sound.playInteractionSound).toHaveBeenCalledExactlyOnceWith('game.complete');
   });
 
   it('keeps a score finished just as the connection drops and says it will be sent', async () => {
@@ -224,6 +254,10 @@ describe('playing a score game', () => {
     await user.click(screen.getByRole('button', { name: 'Finish with 12' }));
     expect(screen.getByText(/Saved on this device/)).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('pocket-home.pending-scores') ?? '[]')).toHaveLength(1);
+    expect(sound.playInteractionSound).toHaveBeenCalledExactlyOnceWith(
+      'game.complete',
+      expect.objectContaining({ scope: expect.any(Number) }),
+    );
   });
 
   it('shows the server’s reason when a score is refused', async () => {

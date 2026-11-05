@@ -1,6 +1,6 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PetsPage } from '../src/features/pets/PetsPage';
 import { HatchReveal } from '../src/features/pets/HatchReveal';
 import { PetSheet } from '../src/features/pets/PetSheet';
@@ -142,6 +142,7 @@ describe('pet details', () => {
     expect(feed).toBeDisabled();
     await user.click(feed);
     expect(calls).toHaveLength(1);
+    expect(document.querySelector('.pet-food-pop')).toBeNull();
     await act(async () =>
       pending.resolve(jsonResponse(makePet({ fullness: 45, last_fed_at: '2026-10-31T12:00:00Z' }))),
     );
@@ -151,6 +152,34 @@ describe('pet details', () => {
     );
     expect(screen.queryByRole('button', { name: /Berry treat/ })).not.toBeInTheDocument();
     expect(toast).toHaveBeenCalledWith('Biscuit enjoyed that.');
+    expect(document.querySelector('.pet-food-pop')).not.toBeNull();
+  });
+
+  it('does not celebrate a feed that resolves after its pet sheet is closed and reopened', async () => {
+    const user = userEvent.setup();
+    const pending = deferred<Response>();
+    mockHttp(() => pending.promise);
+    showPet();
+    await user.click(screen.getByRole('button', { name: /Berry treat\s*x1/ }));
+    act(() => usePetUi.setState({ openPetId: null }));
+    act(() => usePetUi.setState({ openPetId: 'pet-1' }));
+    await act(async () => pending.resolve(jsonResponse(makePet({ fullness: 45 }))));
+    expect(document.querySelector('.pet-food-pop')).toBeNull();
+    expect(toast).not.toHaveBeenCalledWith('Biscuit enjoyed that.');
+  });
+
+  it('expires feeding feedback and cancels its timer when the sheet closes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    mockHttp(() => jsonResponse(makePet({ fullness: 45 })));
+    showPet();
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: /Berry treat\s*x1/ })),
+    );
+    expect(document.querySelector('.pet-food-pop')).not.toBeNull();
+    act(() => vi.advanceTimersByTime(1200));
+    expect(document.querySelector('.pet-food-pop')).toBeNull();
+    act(() => usePetUi.setState({ openPetId: null }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('keeps food after a rejected feed and exposes the failure', async () => {
@@ -159,11 +188,27 @@ describe('pet details', () => {
     showPet();
     await user.click(screen.getByRole('button', { name: /Berry treat\s*x1/ }));
     expect(toast).toHaveBeenCalledWith("That food isn't available.");
+    expect(document.querySelector('.pet-food-pop')).toBeNull();
     expect(screen.getByRole('button', { name: /Berry treat\s*x1/ })).toBeEnabled();
     expect(screen.getByRole('progressbar', { name: 'Fullness' })).toHaveAttribute(
       'aria-valuenow',
       '20',
     );
+  });
+
+  it('cancels the celebration timeout when the sheet closes before it expires', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    mockHttp(() => jsonResponse(makePet({ fullness: 45 })));
+    showPet();
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: /Berry treat\s*x1/ })),
+    );
+    expect(document.querySelector('.pet-food-pop')).not.toBeNull();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    act(() => usePetUi.setState({ openPetId: null }));
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => vi.advanceTimersByTime(1200));
+    expect(document.querySelector('.pet-food-pop')).toBeNull();
   });
 
   it('renames on blur, trims the saved name and ignores whitespace-only input', async () => {

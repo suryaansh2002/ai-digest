@@ -3,14 +3,19 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildWalkGrid, isWalkable, pxToTile } from '../src/game/grid';
 import {
+  LOVED_HOURS,
   SPECIES,
   currentFullness,
+  isLoved,
   isPetHost,
   moodFor,
   newPetSim,
   petDirOf,
   petMeta,
   petRow,
+  PLAY_ROW,
+  SLEEP_ROW,
+  startChase,
   stepPet,
 } from '../src/game/pets';
 
@@ -141,5 +146,151 @@ describe('helpers', () => {
     expect(isPetHost('a', 'b')).toBe(true);
     expect(isPetHost('b', 'a')).toBe(false);
     expect(isPetHost('b', null)).toBe(true);
+  });
+});
+
+describe('attention (petting and playing)', () => {
+  const now = Date.parse('2026-11-03T12:00:00Z');
+  const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+
+  it('a pet looks loved for two hours after being petted, then simply stops', () => {
+    expect(LOVED_HOURS).toBe(2);
+    expect(isLoved(ago(0), now)).toBe(true);
+    expect(isLoved(ago(1.99), now)).toBe(true);
+    expect(isLoved(ago(2), now)).toBe(false);
+    expect(isLoved(ago(30), now)).toBe(false);
+  });
+
+  it('never petted, or a clock slightly behind the server, is not loved and never throws', () => {
+    expect(isLoved(null, now)).toBe(false);
+    expect(isLoved(undefined, now)).toBe(false);
+    expect(isLoved(new Date(now + 60_000).toISOString(), now)).toBe(false);
+  });
+});
+
+describe('chasing a thrown ball', () => {
+  const grid = buildWalkGrid();
+  const at = (x: number, y: number) => {
+    const sim = newPetSim('p', { x, y });
+    sim.path = [];
+    return sim;
+  };
+
+  it('sends the pet along a path to the ball, waking it', () => {
+    const sim = at(3, 8);
+    sim.sleeping = true;
+    sim.wait = 9;
+    expect(startChase(sim, grid, { x: 8, y: 8 })).toBe(true);
+    expect(sim.sleeping).toBe(false);
+    expect(sim.wait).toBe(0);
+    expect(sim.path.at(-1)).toEqual({ x: 8, y: 8 });
+  });
+
+  it('really arrives when the simulation runs', () => {
+    const sim = at(3, 8);
+    startChase(sim, grid, { x: 8, y: 8 });
+    const rng = seeded(7);
+    for (let i = 0; i < 60 * 12 && sim.path.length; i++) stepPet(sim, 1 / 60, grid, rng);
+    expect(pxToTile(sim.x, sim.y)).toEqual({ x: 8, y: 8 });
+  });
+
+  it('a ball under the pet needs no walk, and one it cannot reach is refused without moving it', () => {
+    const sim = at(5, 8);
+    expect(startChase(sim, grid, { x: 5, y: 8 })).toBe(true);
+    expect(sim.path).toEqual([]);
+    const blocked = buildWalkGrid(16, 12, 4, [{ x: 8, y: 8 }]);
+    const stuck = at(3, 8);
+    expect(startChase(stuck, blocked, { x: 8, y: 8 })).toBe(false);
+    expect(stuck.path).toEqual([]);
+  });
+});
+
+describe('sleeping and playing', () => {
+  const grid = buildWalkGrid();
+  const still = (playful: boolean) => {
+    const sim = newPetSim('p', { x: 8, y: 8 });
+    sim.path = [];
+    sim.wait = 0;
+    sim.playful = playful;
+    return sim;
+  };
+
+  it('curls up on its side, facing left or right', () => {
+    const rng = seeded(11);
+    const faced = new Set<string>();
+    for (let i = 0; i < 4000; i++) {
+      const sim = still(false);
+      stepPet(sim, 0.05, grid, rng);
+      if (sim.sleeping) faced.add(sim.dir);
+    }
+    expect([...faced].sort()).toEqual(['left', 'right']);
+  });
+
+  it('only starts a game of its own when it feels loved', () => {
+    for (const playful of [false, true]) {
+      const rng = seeded(5);
+      let played = 0;
+      for (let i = 0; i < 2000; i++) {
+        const sim = still(playful);
+        stepPet(sim, 0.05, grid, rng);
+        if (sim.play > 0) played++;
+      }
+      if (playful) expect(played).toBeGreaterThan(100);
+      else expect(played).toBe(0);
+    }
+  });
+
+  it('stays where it is while playing, then carries on', () => {
+    const sim = still(false);
+    sim.play = 0.4;
+    sim.wait = 5;
+    const at = { x: sim.x, y: sim.y };
+    stepPet(sim, 0.2, grid, seeded(1));
+    expect(sim.play).toBeCloseTo(0.2);
+    expect({ x: sim.x, y: sim.y }).toEqual(at);
+    stepPet(sim, 0.5, grid, seeded(1));
+    expect(sim.play).toBe(0);
+  });
+
+  it('stops playing when it sets off after a ball', () => {
+    const sim = still(false);
+    sim.play = 1;
+    expect(startChase(sim, grid, { x: 11, y: 8 })).toBe(true);
+    expect(sim.play).toBe(0);
+    stepPet(sim, 0.05, grid, seeded(1));
+    expect(sim.play).toBe(0);
+  });
+
+  it('a pat pauses an existing walk or fetch route instead of losing its play animation', () => {
+    const sim = still(false);
+    sim.path = [
+      { x: 9, y: 8 },
+      { x: 10, y: 8 },
+    ];
+    sim.play = 0.3;
+    const at = { x: sim.x, y: sim.y };
+    stepPet(sim, 0.1, grid, seeded(1));
+    expect(sim.play).toBeCloseTo(0.2);
+    expect({ x: sim.x, y: sim.y }).toEqual(at);
+    expect(sim.anim).toBe('idle');
+    expect(sim.path).toHaveLength(2);
+    stepPet(sim, 0.3, grid, seeded(1));
+    stepPet(sim, 0.1, grid, seeded(1));
+    expect(sim.x).toBeGreaterThan(at.x);
+    expect(sim.anim).toBe('run');
+  });
+
+  it('has sleep and play frames for every species, in the sheet', () => {
+    for (const [species, m] of Object.entries(petMeta)) {
+      expect(m.counts.sleep, species).toBe(4);
+      expect(m.counts.play, species).toBe(4);
+      expect(m.sleepMs, species).toBeGreaterThan(0);
+      expect(m.playMs, species).toBeGreaterThan(0);
+      // The PNG header holds the sheet's size: ten rows of four frames.
+      const png = readFileSync(resolve(process.cwd(), `public/assets/pets/${species}.png`));
+      expect(png.readUInt32BE(16), `${species} width`).toBe(m.frameW * 4);
+      expect(png.readUInt32BE(20), `${species} height`).toBe(m.frameH * 10);
+    }
+    expect([SLEEP_ROW, PLAY_ROW]).toEqual([8, 9]);
   });
 });

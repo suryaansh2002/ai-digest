@@ -98,7 +98,7 @@ def test_daily_reminders_follow_each_rooms_date_and_only_target_missing_posters(
 ):
     rooms = [
         {"id": "sg", "timezone": "Asia/Singapore", "last_reminder_date": None},
-        {"id": "utc", "timezone": "UTC", "last_reminder_date": None},
+        {"id": "la", "timezone": "America/Los_Angeles", "last_reminder_date": None},
     ]
     patches = []
 
@@ -124,9 +124,8 @@ def test_daily_reminders_follow_each_rooms_date_and_only_target_missing_posters(
         if table == "room_members":
             data = [{"user_id": u} for u in (["a", "b"] if rid == "sg" else ["c", "d"])]
         else:
-            assert request.url.params["quest_date"] == (
-                "eq.2026-10-31" if rid == "sg" else "eq.2026-10-30"
-            )
+            # Both houses are at their own 23:30 on 31 October, although it is already 1 November in UTC.
+            assert request.url.params["quest_date"] == "eq.2026-10-31"
             data = [{"user_id": u} for u in (["a"] if rid == "sg" else ["c", "d"])]
         return httpx.Response(200, json=data, request=request)
 
@@ -137,17 +136,27 @@ def test_daily_reminders_follow_each_rooms_date_and_only_target_missing_posters(
         "push_to_users",
         lambda _settings, _admin, ids, _payload: targets.append(ids) or len(ids),
     )
-    now = datetime(2026, 10, 30, 20, 0, tzinfo=UTC)
+    # 15:30 UTC is 23:30 in Singapore (UTC+8) and 08:30 in Los Angeles: only Singapore is due.
+    sg_time = datetime(2026, 10, 31, 15, 30, tzinfo=UTC)
     assert notify.run_daily_reminder(
-        configured_settings, Admin(configured_settings), now
-    ) == {"rooms": 2, "sent": 1}
+        configured_settings, Admin(configured_settings), sg_time
+    ) == {"rooms": 1, "sent": 1}
+    assert targets == [["b"]]
+    assert patches == [("sg", {"last_reminder_date": "2026-10-31"})]
+    # 06:30 UTC on 1 November is 23:30 on 31 October in Los Angeles (UTC-7): now only Los Angeles is due,
+    # and it uses its own date, not UTC's.
+    la_time = datetime(2026, 11, 1, 6, 30, tzinfo=UTC)
+    assert notify.run_daily_reminder(
+        configured_settings, Admin(configured_settings), la_time
+    ) == {"rooms": 1, "sent": 0}
     assert targets == [["b"], []]
     assert patches == [
         ("sg", {"last_reminder_date": "2026-10-31"}),
-        ("utc", {"last_reminder_date": "2026-10-30"}),
+        ("la", {"last_reminder_date": "2026-10-31"}),
     ]
+    # Calling again in the same hour sends nothing more.
     assert notify.run_daily_reminder(
-        configured_settings, Admin(configured_settings), now
+        configured_settings, Admin(configured_settings), sg_time
     ) == {"rooms": 0, "sent": 0}
     assert targets == [["b"], []]
 
@@ -173,7 +182,7 @@ def test_a_job_that_loses_the_daily_claim_sends_nothing(
         "push_to_users",
         lambda *_: pytest.fail("a job that lost the claim must not send"),
     )
-    now = datetime(2026, 10, 30, 20, 0, tzinfo=UTC)
+    now = datetime(2026, 10, 30, 23, 0, tzinfo=UTC)
     assert notify.run_daily_reminder(
         configured_settings, Admin(configured_settings), now
     ) == {"rooms": 0, "sent": 0}

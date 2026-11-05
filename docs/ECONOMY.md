@@ -13,21 +13,37 @@ Coins belong to the house, not to a person.
 | Second person posts the same day | +20 bonus |
 | Every 7th streak day | +50 |
 | Extra photos (up to 5 a day) | nothing |
-| Mini-games (issue #8) | about 5 a game, at most 20 a day per person |
+| Mini-games (Memory match, Tic-tac-toe, Word guess) | 5 a round you play, win or lose, at most 20 a day per person |
 
-Rewards are paid by database functions, so changing one is a migration plus an update to `quest_rewards_test.sql`. `tests/economy.test.ts` fails if `economy.ts` and the migrations disagree.
+Rewards are paid by database functions, so changing one is a migration plus an update to `quest_rewards_test.sql`. `tests/economy.test.ts` fails if `economy.ts` and the migrations disagree, including the mini-game amounts in `award_game_coins`.
 
 ## What a couple earns (model output)
 
-| Couple | Coins a day | Days to furnish one room | Days to furnish the whole house |
-|---|---|---|---|
-| Devoted: both post and play every day | 87 | 6 | 44 |
-| Typical: 4 days together, 2 days one of you, half the game cap | 46 | 11 | 83 |
-| Casual: 2 days together, 2 days one of you, a quarter of the cap | 24 | 20 | 156 |
+| Couple | Coins a day | Days to furnish one room | Days to furnish the whole house | Days to own the whole catalogue |
+|---|---|---|---|---|
+| Devoted: both post and play every day | 87 | 6 | 43 | 93 |
+| Typical: 4 days together, 2 days one of you, half the game cap | 46 | 11 | 82 | 177 |
+| Casual: 2 days together, 2 days one of you, a quarter of the cap | 24 | 20 | 154 | 332 |
 
-Assumptions (all in `economyModel.ts`, change them there): a furnished room is 12 items, there are 5 indoor rooms and 1 garden, and an item costs the current catalogue average (57 coins; garden 20% less). The room and item counts are guesses until the new areas exist, so re-run the model when #2 and #9 land.
+Assumptions (all in `economyModel.ts`, change them there): a furnished room is 12 items, there are 5 indoor rooms and 1 garden, and an item costs the current catalogue average (57 coins; garden 20% less). "Whole catalogue" is the cost of every purchasable furniture and decor item today (146 items, 8,255 coins).
 
-Guardrails the tests enforce: a casual couple can furnish one room within three weeks, a devoted couple needs at least a month for the whole house, a typical couple at least two, and a casual couple at most about 200 days. Mini-games must stay below photo income for a typical couple. If you change prices or rewards and a guardrail fails, that is the model telling you the pace is off; retune rather than loosening the test.
+### Checked against the real catalogue (3 November 2026, after the room art in #49)
+
+The model's price assumption was checked against all 146 placeable items: the average is 56.5 coins, against the 57 the model uses.
+
+| Class | Items | Cheapest | Median | Average | Dearest |
+|---|---|---|---|---|---|
+| Furniture | 85 | 15 | 70 | 73 | 180 |
+| Floor decor | 16 | 20 | 30 | 30 | 45 |
+| Rugs | 14 | 25 | 40 | 36 | 60 |
+| Wall decor | 31 | 25 | 30 | 34 | 60 |
+| Food | 4 | 5 | 8 | 7.5 | 12 |
+
+A realistic room (seven pieces of furniture, three wall decor, two floor decor or rugs) comes to about 680 coins, the same as the model's 12 items at 57. A test keeps it within 15% of the model, so a change to the catalogue that drifts the cost tells you to retune. The garden (#9) and the extra property types (#27) do not exist yet, so the room and garden counts are still assumptions.
+
+Mini-games supply about 46% of a devoted couple's income at the cap, so the cap should stay at 20 a day each. Raise it only together with prices.
+
+Guardrails the tests enforce: a casual couple can furnish one room within three weeks, a devoted couple needs at least a month for the whole house, a typical couple at least two, and a casual couple at most about 200 days. Mini-games must stay below photo income for a typical couple, and owning the whole catalogue takes a devoted couple at least two months, a typical couple at least four, and a casual couple at most about fifteen months. If you change prices or rewards and a guardrail fails, that is the model telling you the pace is off; retune rather than loosening the test.
 
 ## Pricing a new item
 

@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from threading import Barrier
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -52,19 +54,36 @@ def reminder(home, monkeypatch):
     return Reminder(settings, sent)
 
 
+def in_the_reminder_hour(home) -> datetime:
+    """Today's 23:30 in the test house's own time zone, so the job is due whatever the real time is."""
+    zone = ZoneInfo(home.current_room()["timezone"])
+    return (
+        datetime.now(zone)
+        .replace(hour=23, minute=30, second=0, microsecond=0)
+        .astimezone(UTC)
+    )
+
+
 def test_real_database_reminder_is_once_per_day_and_only_for_non_posters(
     home, reminder
 ):
     settings, sent = reminder.settings, reminder.sent
     admin = Admin(settings)
-    assert notify.run_daily_reminder(settings, admin) == {"rooms": 1, "sent": 1}
-    assert notify.run_daily_reminder(settings, admin) == {"rooms": 0, "sent": 0}
+    now = in_the_reminder_hour(home)
+    # Outside the reminder hour (noon in the house) nothing is claimed or sent, so the day is still open.
+    zone = ZoneInfo(home.current_room()["timezone"])
+    noon = now.astimezone(zone).replace(hour=12, minute=0).astimezone(UTC)
+    assert notify.run_daily_reminder(settings, admin, noon) == {"rooms": 0, "sent": 0}
+    assert home.current_room()["last_reminder_date"] is None and sent == []
+    assert notify.run_daily_reminder(settings, admin, now) == {"rooms": 1, "sent": 1}
+    assert notify.run_daily_reminder(settings, admin, now) == {"rooms": 0, "sent": 0}
     assert len(sent) == 1
     assert home.current_room()["last_reminder_date"] == home.today()
 
 
 def test_overlapping_reminder_jobs_do_not_send_the_same_reminder_twice(home, reminder):
     settings, sent = reminder.settings, reminder.sent
+    now = in_the_reminder_hour(home)
     both_read = Barrier(2, timeout=10)
 
     class OverlappingAdmin(Admin):
@@ -77,7 +96,7 @@ def test_overlapping_reminder_jobs_do_not_send_the_same_reminder_twice(home, rem
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [
             executor.submit(
-                notify.run_daily_reminder, settings, OverlappingAdmin(settings)
+                notify.run_daily_reminder, settings, OverlappingAdmin(settings), now
             )
             for _ in range(2)
         ]

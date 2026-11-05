@@ -4,6 +4,7 @@ import { canMutateHouse, houseScope, READ_ONLY_HINT } from './readiness';
 import { useSession } from './session';
 import { supabase } from './supabase';
 import type { Room } from './types';
+import { acceptFurnitureRoom } from './furnitureContract';
 
 export const HOUSE_NAME_MAX = 40;
 export const NAME_HINT = `Use a name of 1 to ${HOUSE_NAME_MAX} characters.`;
@@ -17,10 +18,20 @@ export async function renameHouse(roomId: string, rawName: string): Promise<stri
   if (!validHouseName(name)) return NAME_HINT;
   if (!canMutateHouse(roomId)) return READ_ONLY_HINT;
   const scope = houseScope();
-  const { data, error } = await supabase.from('rooms').update({ name }).eq('id', roomId).select().single();
+  const { data, error } = await supabase
+    .from('rooms')
+    .update({ name })
+    .eq('id', roomId)
+    .select()
+    .single();
   if (error || !data) return "Couldn't rename the house. Check your connection and try again.";
   // Your partner's screen gets the same change through the live room update.
-  if (scope === houseScope() && useSession.getState().room?.id === roomId) useSession.setState({ room: data as Room });
+  if (
+    scope === houseScope() &&
+    useSession.getState().room?.id === roomId &&
+    acceptFurnitureRoom(data as Room, useSession.getState().room)
+  )
+    useSession.setState({ room: data as Room });
   toast(`Your house is now called ${name}.`);
   return null;
 }

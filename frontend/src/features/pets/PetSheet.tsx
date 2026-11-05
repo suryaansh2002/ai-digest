@@ -1,12 +1,12 @@
 import { useHouseWritable } from '../../data/readiness';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG_BY_KEY } from '../../game/catalog';
-import { speciesOf } from '../../game/pets';
+import { isLoved, speciesOf } from '../../game/pets';
 import { useItems } from '../../data/items';
-import { feedPet, renamePet, usePets } from '../../data/pets';
+import { feedPet, renamePet, usePets, type Pet } from '../../data/pets';
 import { useNow } from '../../lib/useNow';
 import { useOnline } from '../../lib/online';
-import { playSound } from '../../lib/sound';
+import { beginInteraction } from '../../lib/interaction';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { SpriteIcon } from '../../ui/SpriteIcon';
 import { toast } from '../decorate/editStore';
@@ -17,11 +17,28 @@ import { openPet, usePetUi } from './petUi';
 export function PetSheet() {
   const id = usePetUi((s) => s.openPetId);
   const pet = usePets((s) => s.pets.find((p) => p.id === id));
+  // A different selection or closing the sheet owns a different feedback lifetime.
+  return pet ? <PetDetails key={pet.id} pet={pet} /> : null;
+}
+
+function PetDetails({ pet }: { pet: Pet }) {
   const items = useItems((s) => s.items);
   const now = useNow(5000);
   const [name, setName] = useState<{ id: string; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const online = useHouseWritable();
+  const [feedback, setFeedback] = useState<{ food: string; sequence: number } | null>(null);
+  const active = useRef(true);
+  const pending = useRef(false);
+  const sequence = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
 
   const food = useMemo(() => {
     const byKey = new Map<string, string[]>();
@@ -32,23 +49,48 @@ export function PetSheet() {
     return [...byKey.entries()];
   }, [items]);
 
-  if (!pet) return null;
   const sp = speciesOf(pet.species_key);
   const value = name?.id === pet.id ? name.value : pet.name;
 
   async function feed(itemId: string) {
-    if (!pet) return;
+    if (pending.current || !online) return;
+    pending.current = true;
+    clearTimeout(timer.current);
+    setFeedback(null);
     setBusy(true);
-    const err = await feedPet(pet.id, itemId);
+    const foodKey = items.find((item) => item.id === itemId)?.item_key;
+    const sound = beginInteraction();
+    let err: string | null;
+    try {
+      err = await feedPet(pet.id, itemId);
+    } catch {
+      err = 'Could not feed your pet. Please try again.';
+    }
+    pending.current = false;
+    if (!active.current) return;
     setBusy(false);
-    playSound(err ? 'error' : 'pop');
+    sound(err ? 'action.reject' : 'pet.feed');
     toast(err ?? `${pet.name} enjoyed that.`);
+    if (!err && foodKey) {
+      setFeedback({ food: foodKey, sequence: ++sequence.current });
+      timer.current = setTimeout(() => setFeedback(null), 1200);
+    }
   }
 
   return (
     <BottomSheet open title="Your pet" onClose={() => openPet(null)}>
       <div className="flex items-center gap-3">
-        <PetIcon species={pet.species_key} box={64} />
+        <div
+          key={feedback?.sequence ?? 0}
+          className={`pet-feed-portrait${feedback ? ' pet-fed' : ''}`}
+        >
+          <PetIcon species={pet.species_key} box={64} />
+          {feedback && (
+            <span className="pet-food-pop" aria-hidden>
+              <SpriteIcon itemKey={feedback.food} box={24} />
+            </span>
+          )}
+        </div>
         <div className="min-w-0 flex-1">
           <label className="block text-xs">
             Name
@@ -69,6 +111,7 @@ export function PetSheet() {
           <p className="mt-1 flex items-center gap-2 text-sm">
             {sp?.name} {sp && <RarityBadge rarity={sp.rarity} />}
           </p>
+          {isLoved(pet.last_petted_at, now) && <p className="mt-1 text-xs">💗 Feeling loved</p>}
         </div>
       </div>
       <div className="mt-3">

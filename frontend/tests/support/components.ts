@@ -13,6 +13,7 @@ export function componentHome() {
   vi.setSystemTime(new Date('2026-10-31T12:00:00Z'));
   vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({ data: { session: null }, error: null });
   vi.spyOn(sound, 'playSound').mockImplementation(() => undefined);
+  vi.spyOn(sound, 'playInteractionSound').mockReturnValue(true);
   // Toast lifetime is tested separately; other components assert notification requests.
   vi.spyOn(feedback, 'toast').mockImplementation(() => undefined);
   const profile = makeProfile();

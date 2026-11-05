@@ -14,6 +14,8 @@ export type Pet = {
   name: string;
   fullness: number;
   last_fed_at: string;
+  /** Last time anyone petted or played with it; null (or absent in an older row) if never. */
+  last_petted_at?: string | null;
   created_at: string;
 };
 export type Egg = {
@@ -134,4 +136,24 @@ export async function renamePet(petId: string, name: string): Promise<boolean> {
     return false;
   }
   return true;
+}
+
+const PET_WRITE_GAP_MS = 8000;
+const lastInteraction = new Map<string, number>();
+
+/**
+ * Remembers that someone petted or played with a pet, so it looks loved on both phones for a while.
+ * Free and best effort: the pat itself is already on screen, so offline or a refusal changes nothing.
+ * At most one write per pet every few seconds (the server also rate-limits).
+ */
+export async function interactWithPet(petId: string, now: number = Date.now()): Promise<void> {
+  if (!useOnline.getState().online || !canMutateHouse()) return;
+  if (now - (lastInteraction.get(petId) ?? 0) < PET_WRITE_GAP_MS) return;
+  lastInteraction.set(petId, now);
+  const scope = houseScope();
+  const houseId = useSession.getState().room?.id;
+  const { data, error } = await supabase.rpc('pet_interact', { p_pet: petId });
+  if (error || !data) return;
+  if (houseScope() !== scope || useSession.getState().room?.id !== houseId) return;
+  onPetChange('UPDATE', data as Pet);
 }

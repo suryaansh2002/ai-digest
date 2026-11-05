@@ -57,11 +57,11 @@ describe('UI recovery and feedback', () => {
     const view = render(<CoinCounter coins={200} streak={1} />);
     view.rerender(<CoinCounter coins={210} streak={1} />);
     expect(screen.getByText('+10')).toHaveAttribute('aria-live', 'polite');
-    expect(sound.playSound).toHaveBeenCalledExactlyOnceWith('coin');
+    expect(sound.playSound).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1600));
     expect(screen.queryByText('+10')).not.toBeInTheDocument();
     view.rerender(<CoinCounter coins={195} streak={1} />);
-    expect(sound.playSound).toHaveBeenCalledTimes(1);
+    expect(sound.playSound).not.toHaveBeenCalled();
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
   });

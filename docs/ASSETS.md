@@ -1,6 +1,118 @@
 # Assets and licences
 
-Record every pack here before using it. Raw packs live in `art/raw/` (git-ignored). Nothing is wired into the app yet.
+Record every pack here before using it. Raw packs live in `art/raw/` (git-ignored).
+Current shipped files are listed below.
+
+## Issue #3 Phase 4: registered native sofa views
+
+The two accepted rose/grey cosy sofas now have their six nonzero native views
+registered in a separate atlas. Source is the pinned Bitglow LRK v1.1 pack,
+covered by the existing [permission record](issue-2/licenses/bitglow.txt).
+`frontend/art/furniture-facings.json` records exact crops and fingerprints;
+[generated metadata](../frontend/src/game/furnitureFacings.generated.json) pins
+the atlas hash. The [facing notice](../frontend/public/assets/rooms/FACINGS_NOTICE.txt)
+is included in the PWA cache. No new source, colour edit or bitmap rotation is
+introduced. Original base sprites, catalogue IDs/prices and the 113-frame atlas
+remain unchanged. Other scouted views are not registered by this phase.
+
+Reproduce/verify with `npm run art:facings` / `-- --check` in the documented pinned
+art environment. See [Phase 4 evidence](ISSUE_3_PHASE_4_SCENE.md) for real renderer
+proof and remaining UI/save work. Registration does not enable house rotation.
+
+## Issue #3 Phase 3: adopted original audio
+
+`frontend/public/assets/audio/` contains **35 original Pocket Home cues**,
+520,928 bytes total, selected from the accepted audition direction. These cover
+existing effects plus the upcoming furniture, game, pet and walking actions.
+No Aj_ or Kenney pack audio is installed in this production selection.
+
+The [notice](../frontend/public/assets/audio/NOTICE.txt) and
+[manifest](../frontend/public/assets/audio/manifest.json) record reproduction,
+SHA-256 hashes and measured levels. Selection is in `src/lib/audioClips.ts`;
+`npm run audio:sync` reproduces mono 24 kHz PCM16 WAVs from the original review
+recipes, with RMS balancing and a 0.72 peak limit. `npm run audio:check` verifies
+bytes/manifest without playing anything. These are game assets; the full
+90-choice audition and external review inputs stay outside the app/PWA cache.
+Runtime device-rate resampling peaks are normalized back to the mix ceiling.
+
+Existing call sites use the shared engine and adopted assets when cached, with
+the preserved oscillator recipes as immediate fallback. New action ownership
+and walking callers remain later phases. See [Phase 3 evidence](ISSUE_3_PHASE_3_AUDIO.md).
+
+## Issue #3 Phase 1: native-facing and sound review
+
+The [Phase 1 evidence](ISSUE_3_PHASE_1_FOUNDATION.md) proposes four native views
+for the existing rose/grey cosy sofas from the already-recorded Bitglow pack.
+The [review manifest](issue-3/facing-candidates.json) pins source/crops and links
+the existing permission record. These review images do not add production shop
+entries or replace the current atlas. The user accepted the two sofa sets on
+2026-11-04; production registration comes in later implementation phases.
+
+The existing seven synthesized effects were moved unchanged to
+`frontend/src/lib/soundPalette.ts`. Sixteen additional candidate recipes were
+authored for Pocket Home on 2026-11-03 using oscillators. On 2026-11-04 the user
+requested louder/distinct options and pet/movement/interaction variety.
+[Review 2](ISSUE_3_AUDIO_REVIEW_2.md) adds 42 original procedural options, using
+noise textures, pitch sweeps and musical cues, plus three Aj_ CC0 alternatives.
+There are 69 balanced review WAVs including previous references and a speaker
+test; these are not production downloads or newly wired game interactions.
+
+[Additional scouting](ISSUE_3_SCOUTING.md) checks 11 more existing Bitglow item
+types (26 native drawings including unchanged bases), without replacing item
+IDs/prices or registering unreviewed facings. Two modular LimeZu sofa strips
+remain unverified and are excluded. The full 150-item coverage CSV records gaps.
+The user-approved 69-clip direction is expanded to 90 review choices with
+17 Kenney alternatives and four original pat/ball-play cues.
+
+| Audio review source | Author | Permission / modifications |
+| --- | --- | --- |
+| [Bird/cricket/frog/mosquito sounds](https://opengameart.org/content/birdcricketfrog-and-mosquito-sounds) | Aj_ | Creator submission identifies CC0 and as3sfxr synthesis. Three original WAVs retained under `frontend/art/audio-review/`; [source hashes and review changes](../frontend/art/audio-review/README.md). Preview downmix/resampling and level balancing; not installed in the app. |
+| [Interface Sounds](https://opengameart.org/content/interface-sounds) / [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | Kenney | Creator-published CC0 packs; embedded grants retained. 17 selected OGG inputs decoded/downmixed/resampled to PCM16 for review. Per-file author/source/OGG/derived hashes and tooling versions in `frontend/art/audio-review/`; no production installation. |
+
+## Issue #2 artwork (2026-11-03; Phase 3 catalogue integration)
+
+[Phase 1 review](ISSUE_2_PHASE_1_ASSET_REVIEW.md) contains the illustrated shortlist,
+proposed prices/crops and source decisions. [The manifest](issue-2/manifest.json)
+records source archive hashes and licence evidence. The user selected all 113
+additions (13 baseline and 100 expanded) and approved Phase 2; Phase 1 is committed
+as `8b91e68`. The [expanded review](issue-2/EXPANDED_REVIEW.md) includes Biruk Okami,
+Antea and FrozenTaurus. Permissions, credits and fingerprints are recorded.
+
+Phase 2 prepares 111 pictures in `frontend/public/assets/rooms/furniture.png`
+(512 x 480, native pixels) and two references to the unchanged LimeZu sheet.
+`frontend/src/game/roomArt.generated.json` records frames; the reproducible recipe
+is `frontend/art/room-furniture.json`. See
+[tool instructions](../frontend/art/README.md) and
+[verification](ISSUE_2_PHASE_2_PREPARATION.md). About links the creators and the
+PWA-cached `frontend/public/assets/rooms/NOTICE.txt`, including CC BY attribution
+and modification records. Chromium/WebKit rendering proof passes; screenshots
+are linked in the verification document.
+Phase 3 adds all 113 selections to the shop catalogue using the prepared image
+lookup. During latest-main integration, ten new mat/wall prices were raised to
+its existing 25-coin minimum; see [the PR handoff](ISSUE_2_PR_HANDOFF.md). See [catalogue evidence](ISSUE_2_PHASE_3_CATALOGUE.md)
+for four footprint corrections and purchase checks. No new free starter grants
+are added; existing catalogue entries and room expansion prices are unchanged.
+
+[Phase 4 acceptance](ISSUE_2_PHASE_4_ACCEPTANCE.md) includes four furnished
+illustrations, all 113 runtime shop icons, production offline screenshots and
+the verification results. Their per-room theme pairings are illustrative (#7);
+physical iPhone review remains unperformed.
+
+| Selected additional source | Author | Permission record | Selected use |
+| --- | --- | --- | --- |
+| [Free Bathroom Demo](https://biruk-okami.itch.io/pixel-bathroom-pack-free-demo) | Biruk Okami | [Creator-page grant](issue-2/licenses/biruk-bathroom.md); personal/commercial project use permitted, no standalone redistribution; ZIP contains a PNG only | Eight alternate bathroom pieces |
+| [Free Office Furniture](https://stcrbcn.itch.io/furniture-office-set) | Antea | [CC BY 4.0 record](issue-2/licenses/antea-office.md); creator page links the licence, attribution required; ZIP contains PNGs without a licence text file | Office furniture, cooler and coffee-machine component |
+| [FrozenTaurus furniture](https://luizatorello.itch.io/frozentauruss-furniture-pack) | FrozenTaurus / LuizaTorello | [Creator-page grant](issue-2/licenses/frozentaurus.md); free use with creator credit; original download is one PNG | Microwave/blender pictures combined with counters in prepared sprites |
+
+| Source | Author | Source page | Actual downloaded licence | Use |
+| --- | --- | --- | --- | --- |
+| Pixel Interior free kitchen, bathroom and bedroom packs | Bitglow | [Kitchen](https://bitglow.itch.io/pixelinterior-livingroomkitchen), [bathroom](https://bitglow.itch.io/pixelinterior-bathroom), [bedroom](https://bitglow.itch.io/pixelinterior-bedroom) | [Custom Bitglow Asset License](issue-2/licenses/bitglow.txt); project use/modification permitted; no standalone redistribution or sharing outside the project team; credit appreciated | Baseline and expanded selections integrated through the prepared atlas |
+| Modern Interiors Free v2.2 | LimeZu | [Creator page](https://limezu.itch.io/moderninteriors) | [Free licence](issue-2/licenses/limezu-free.txt) rechecked; non-commercial use/edits only; original PNGs byte-match shipped interiors/room builder | Retain current assets and prepare two additional study frame references |
+| Roguelike Indoors and Roguelike/RPG | Kenney Vleugels; RPG pack also credits Lynn Evers | [Indoors](https://kenney.nl/assets/roguelike-indoors), [RPG](https://kenney.nl/assets/roguelike-rpg-pack) | Included CC0 files checked: [Indoors](issue-2/licenses/kenney-indoors.txt), [RPG](issue-2/licenses/kenney-rpg.txt) | Fallback only; no production use in #2 proposed |
+
+The older download notes below are historical; research archives are now present
+locally under `art/raw/issue-2-research/`, and are not committed. Normal builds use
+the committed processed images.
 
 ## Downloaded (CC0)
 | Pack | Author | URL | Licence | Credit | Used so far |
@@ -58,4 +170,31 @@ Pixelify Sans (OFL) and Inter (OFL), self-hosted via @fontsource.
 Copied by `frontend/scripts/process_art.py`. Licence: non-commercial only.
 
 ## Pets in use (frontend/public/assets/pets)
-inkBubi sample (CC0): doe, fox, frog, owl, squirrel, rebuilt as 8-row sheets by `frontend/scripts/process_pets.py`. Colour variants (fox_snow, frog_blue, squirrel_grey, doe_golden, owl_midnight, fox_shadow) are palette swaps of those (CC0 permits modification). Eggs are an emoji placeholder; no slime yet.
+inkBubi sample (CC0): doe, fox, frog, owl, squirrel, rebuilt as sheets by `frontend/scripts/process_pets.py` (eight rows from the art, plus two derived rows below). Colour variants (fox_snow, frog_blue, squirrel_grey, doe_golden, owl_midnight, fox_shadow) are palette swaps of those (CC0 permits modification). Eggs are an emoji placeholder; no slime yet.
+
+### Play ball (issue #60, 2026-11-05)
+
+The 10x10 pixel ball is an original code drawing in
+`frontend/src/game/entities/petBall.ts`, generated once per game texture manager.
+It replaces the platform-dependent tennis emoji. The pattern uses Phaser's
+built-in Arne16 palette (from the existing MIT-licensed Phaser dependency): dark
+outline, lime/yellow fill and a white seam. No new third-party image, download or
+paid asset is used. A tinted copy supplies the shadow. Flight and cleanup live
+in `PetsLayer`; reduced motion shows the same drawing without the flight.
+
+The small-animation follow-up reuses this ball for the local ready cue and adds
+an original 5x5 catch sparkle, also generated in `petBall.ts` with Phaser's
+existing palette. Pat facing/nods reuse directional idle frames. Feeding reuses
+the existing catalogue food icon and pet portrait; no new animal/character
+frames are claimed. Larger dedicated artwork is deferred to issue #61.
+
+### Pet behaviours (issue #16)
+Every species sheet has ten rows of four frames: idle and run in four directions (from the art), then `sleep` and `play`. The last two are **derived by `process_pets.py` from the existing frames, with no new third-party art**, so they carry the same licence as their source (CC0 for the inkBubi animals, none needed for the original dog):
+
+| Behaviour | Species | How the frames are made |
+|---|---|---|
+| Idle, run | all 12 | The pack art (dog: original art) |
+| Sleep | all 12 | The side-on idle pose pressed low and breathing (height 68% to 74%), drawn facing left and flipped for right |
+| Play | all 12 | The front idle pose bouncing and turning: normal, squashed, mirrored, mirrored and squashed |
+
+Colour variants get the same rows by the usual palette swap. Eating is not animated (feeding stays in the pet sheet).

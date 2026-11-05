@@ -9,6 +9,11 @@ import { stopEditing } from '../decorate/editStore';
 import { useAreas } from '../../data/areas';
 import { RoomControls } from './RoomControls';
 import { RoomNavigator } from './RoomNavigator';
+import { PetActions } from '../pets/PetActions';
+import { hidePetActions } from '../pets/petUi';
+import { resetAudioScope } from '../../lib/sound';
+import { useItems } from '../../data/items';
+import { useEdit } from '../decorate/editStore';
 
 // Short drops (Wi-Fi/cellular handoff, resuming the app) recover in about a second: don't flash for those.
 const RECONNECT_BANNER_DELAY_MS = 2500;
@@ -20,6 +25,8 @@ export function RoomView() {
   const { profile, room, members } = useSession();
   const partner = members.find((m) => m.id !== profile?.id);
   const areas = useAreas();
+  const inventoryError = useItems((state) => state.error);
+  const editing = useEdit((state) => state.editing);
   const living = areas.status === 'legacy' || areas.activeAreaId === areas.livingAreaId;
   const showReconnecting = useAfterDelay(
     useLive((s) => s.connection) === 'reconnecting',
@@ -54,6 +61,8 @@ export function RoomView() {
       cancelled = true;
       setReady(false);
       stopEditing();
+      hidePetActions();
+      resetAudioScope();
       game.current?.destroy();
       game.current = null;
     };
@@ -91,8 +100,14 @@ export function RoomView() {
         </div>
       )}
       {ready && <EditOverlay />}
+      {inventoryError && !editing && (
+        <p role="alert" className="pixel-panel absolute inset-x-3 top-14 z-10 px-3 py-2 text-sm">
+          {inventoryError}
+        </p>
+      )}
       {ready && <RoomNavigator />}
       {ready && <RoomControls partnerName={partner?.display_name} />}
+      {ready && <PetActions />}
       <DebugOverlay getFps={() => game.current?.fps() ?? 0} />
       {showReconnecting && (
         <p

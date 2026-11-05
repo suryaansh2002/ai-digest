@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   EMOJIS,
+  signedUrls,
   toggleReaction,
   useQuests,
   useSignedUrls,
@@ -26,7 +27,11 @@ import {
   type Tap,
 } from '../../lib/gestures';
 import { inkFor } from '../../lib/colour';
-import { playSound } from '../../lib/sound';
+import { OFFLINE_HINT, useOnline } from '../../lib/online';
+import { photoFileName, savePhoto } from '../../lib/savePhoto';
+import { beginInteraction } from '../../lib/interaction';
+import { playInteractionSound, resetAudioScope } from '../../lib/sound';
+import { toast } from '../decorate/editStore';
 
 /** How long the floating heart from a double tap stays on screen. */
 export const HEART_MS = 800;
@@ -271,6 +276,8 @@ export function PhotoGallery({
   const { profile, members } = useSession();
   const reactions = useQuests((s) => s.reactions);
   const online = useHouseWritable();
+  const connected = useOnline((s) => s.online);
+  const [saving, setSaving] = useState(false);
   const track = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const [currentId, setCurrentId] = useState(startId);
@@ -283,6 +290,7 @@ export function PhotoGallery({
   const found = posts.findIndex((p) => p.id === currentId);
   const index = found >= 0 ? found : 0;
   const post = posts[index];
+  useEffect(() => () => resetAudioScope(), [post?.id]);
 
   // Sign the photos around the one on screen (the full photo and the feed image the Feed already has).
   const nearby = [index - 1, index, index + 1].flatMap((i) => (posts[i] ? [posts[i]] : []));
@@ -376,6 +384,25 @@ export function PhotoGallery({
   if (!post || !profile) return null;
   const author = members.find((m) => m.id === post.user_id);
   const isMine = post.user_id === profile.id;
+
+  /** Saves the full-size photo on screen: the share sheet on phones, a download elsewhere. */
+  async function save() {
+    if (saving || !connected) return;
+    const sound = beginInteraction();
+    setSaving(true);
+    const url = (await signedUrls([post.photo_path]))[post.photo_path];
+    const outcome = url
+      ? await savePhoto(url, photoFileName(post.quest_date, author?.display_name ?? ''))
+      : 'failed';
+    setSaving(false);
+    if (outcome === 'failed') {
+      sound('action.reject');
+      toast("Couldn't save that photo. Try again in a moment.");
+    } else if (outcome === 'downloaded') {
+      sound('photo.save');
+      toast('Photo saved');
+    }
+  }
   const forPost = reactions.filter((r) => r.post_id === post.id);
   const mine = forPost.find((r) => r.user_id === profile.id)?.emoji;
   const time = new Date(post.created_at).toLocaleTimeString([], {
@@ -385,7 +412,7 @@ export function PhotoGallery({
 
   function react(emoji: string) {
     if (!online || isMine) return;
-    playSound('pop');
+    playInteractionSound('photo.react');
     void toggleReaction(post.id, profile!.id, emoji);
   }
   // Double tap: a quick heart. It sets the heart if you haven't, and never removes one you gave.
@@ -394,7 +421,7 @@ export function PhotoGallery({
     setHearts((h) => [...h, Date.now()]);
     setTimeout(() => setHearts((h) => h.slice(1)), HEART_MS);
     if (online && mine !== '❤️') {
-      playSound('pop');
+      playInteractionSound('photo.react');
       void toggleReaction(post.id, profile!.id, '❤️');
     }
   }
@@ -420,6 +447,15 @@ export function PhotoGallery({
           {index + 1} / {posts.length}
         </span>
         <span className="flex gap-2">
+          <button
+            className="pixel-btn min-h-11"
+            disabled={saving || !connected}
+            title={connected ? undefined : OFFLINE_HINT}
+            onClick={() => void save()}
+            aria-label="Save photo"
+          >
+            {saving ? 'Saving...' : 'Save'}
+          </button>
           <button
             className="pixel-btn"
             onClick={() => setZoomCommand((c) => c + 1)}

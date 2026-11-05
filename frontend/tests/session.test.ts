@@ -60,6 +60,25 @@ afterEach(async () => {
 });
 
 describe('session loading and recovery', () => {
+  it('opens a matching saved copy with a cached auth session while offline without starting live reads', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const snap = makeSnapshot();
+    await set(snapshotKey, snap);
+    await useSession.getState().refresh();
+    expect(useSession.getState()).toMatchObject({
+      status: 'ready',
+      fromSnapshot: true,
+      profile: snap.profile,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('does not open another account saved copy when a cached session is offline', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    await set(snapshotKey, makeSnapshot({ profile: makeProfile({ id: 'other-account' }) }));
+    await useSession.getState().refresh();
+    expect(useSession.getState()).toMatchObject({ status: 'error', fromSnapshot: false });
+    expect(fetch).not.toHaveBeenCalled();
+  });
   it('loads the profile, shared room and both members', async () => {
     const profile = makeProfile();
     const partner = makeProfile({ id: 'partner', display_name: 'Bo' });

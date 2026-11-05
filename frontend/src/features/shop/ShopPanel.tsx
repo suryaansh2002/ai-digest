@@ -6,7 +6,7 @@ import { useSession } from '../../data/session';
 import { buyEgg } from '../../data/pets';
 import { OFFLINE_HINT } from '../../lib/online';
 import { useAreas } from '../../data/areas';
-import { playSound } from '../../lib/sound';
+import { beginInteraction } from '../../lib/interaction';
 import { toast } from '../decorate/editStore';
 import { SpriteIcon } from '../../ui/SpriteIcon';
 
@@ -38,11 +38,12 @@ export function ShopPanel() {
   const entries = entriesOfKind(kind).filter((e) => e.purchasable);
 
   async function buy(key: string) {
+    const sound = beginInteraction();
     setBusy(key);
     const isEgg = CATALOG_BY_KEY[key].kind === 'egg';
     const err = isEgg ? await buyEgg(room!.id) : await buyItem(room!.id, key);
     setBusy(null);
-    playSound(err ? 'error' : 'buy');
+    sound(err ? 'action.reject' : 'shop.buy');
     toast(
       err ??
         (isEgg
@@ -51,7 +52,9 @@ export function ShopPanel() {
     );
   }
   async function use(key: string, which: 'wall_key' | 'floor_key') {
+    const sound = beginInteraction();
     const ok = await setRoomTheme(room!.id, { [which]: key });
+    sound(ok ? 'room.theme' : 'action.reject');
     if (!ok) toast("Couldn't change that. Try again.");
   }
 

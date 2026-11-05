@@ -5,7 +5,7 @@ import { useSession } from '../../data/session';
 import { dateInTz } from '../../lib/date';
 import { DAILY_POST_LIMIT, displayStreak } from '../../lib/streak';
 import { toast } from '../decorate/editStore';
-import { playSound } from '../../lib/sound';
+import { beginInteraction } from '../../lib/interaction';
 import { Composer } from './Composer';
 
 /** How long the +coins moment stays on screen. */
@@ -33,8 +33,12 @@ export function QuestsPage() {
 
   if (!room || !profile) return null;
 
-  async function submit(caption: string, onProgress: (stage: PostStage) => void): Promise<string | null> {
+  async function submit(
+    caption: string,
+    onProgress: (stage: PostStage) => void,
+  ): Promise<string | null> {
     if (!file || !room || !profile) return null;
+    const sound = beginInteraction();
     const err = await postQuest({
       file,
       caption,
@@ -44,10 +48,10 @@ export function QuestsPage() {
       onProgress,
     });
     if (err) {
-      playSound('error');
+      sound('action.reject');
       return err;
     }
-    playSound('post');
+    sound('photo.post');
     setFile(null);
     const coins = myCount > 0 ? 0 : partnerPosted ? 30 : 10;
     if (coins > 0) setBurst(coins);
@@ -96,8 +100,22 @@ export function QuestsPage() {
           </p>
         ) : (
           <>
-            <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
-            <input ref={library} type="file" accept="image/*" hidden onChange={pick} data-testid="library-input" />
+            <input
+              ref={camera}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={pick}
+            />
+            <input
+              ref={library}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={pick}
+              data-testid="library-input"
+            />
             <div className="grid gap-2 sm:grid-cols-2">
               <button
                 className="pixel-btn w-full"
@@ -135,7 +153,10 @@ export function QuestsPage() {
         />
       )}
       {burst !== null && (
-        <p className="reward-burst pixel-panel fixed left-1/2 top-1/3 z-[60] px-4 py-2 font-pixel text-2xl" role="status">
+        <p
+          className="reward-burst pixel-panel fixed left-1/2 top-1/3 z-[60] px-4 py-2 font-pixel text-2xl"
+          role="status"
+        >
           +{burst} 🪙
         </p>
       )}

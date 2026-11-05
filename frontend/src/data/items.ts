@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { CATALOG_BY_KEY } from '../game/catalog';
+import { CATALOG_BY_KEY, type Rotation } from '../game/catalog';
 import { useOnline } from '../lib/online';
 import { supabase } from './supabase';
 import { refreshRoom, useSession } from './session';
 import { useAreas } from './areas';
 import { canMutateHouse, houseScope, READ_ONLY_HINT } from './readiness';
+import { furnitureContract, validItemPose } from './furnitureContract';
+import { checkPlacement } from '../game/placementGuard';
 
 export type Item = {
   id: string;
@@ -15,13 +17,43 @@ export type Item = {
   tile_y: number | null;
   flipped: boolean;
   area_id: string | null;
+  /** Missing only on pre-0021 schema rows; modern boundaries validate both fields. */
+  rotation?: Rotation;
+  placement_version?: number;
 };
 
-type ItemsState = { items: Item[]; loaded: boolean };
-export const useItems = create<ItemsState>(() => ({ items: [], loaded: false }));
+type ItemsState = {
+  items: Item[];
+  loaded: boolean;
+  pending: Record<string, string>;
+  unconfirmed: Record<string, string>;
+  error: string | null;
+  saveError: string | null;
+};
+export const useItems = create<ItemsState>(() => ({
+  items: [],
+  loaded: false,
+  pending: {},
+  unconfirmed: {},
+  error: null,
+  saveError: null,
+}));
+const editScope = () =>
+  `${houseScope()}:${useAreas.getState().viewEpoch}:${useAreas.getState().activeAreaId}`;
+export const itemBusy = (id: string | null) =>
+  !!id &&
+  [useItems.getState().pending[id], useItems.getState().unconfirmed[id]].some((scope) =>
+    scope?.startsWith(`${houseScope()}:`),
+  );
 
 /** Plain-language messages for errors our RPCs raise. */
 export function explainError(message: string) {
+  if (message.includes('item_placement_conflict'))
+    return 'Your partner changed that item. Check its position before trying again.';
+  if (message.includes('furniture_client_update_required'))
+    return 'Refresh the app before editing this house.';
+  if (message.includes('furniture_rotation_not_enabled'))
+    return 'Turning furniture is paused for this house.';
   if (message.includes('not enough coins')) return "You don't have enough coins.";
   if (message.includes('item not available')) return "That item isn't for sale.";
   if (message.includes('not a member')) return "You're not in this room.";
@@ -39,11 +71,17 @@ export async function readInventoryPages(roomId: string, pageSize = 500): Promis
       .order('id')
       .limit(pageSize);
     if (cursor) query = query.gt('id', cursor);
-    const { data, error } = await query;
+    const { data, error } = await query.abortSignal(AbortSignal.timeout(10000));
     if (error) throw error;
     if (!Array.isArray(data) || data.some((row) => row.room_id !== roomId))
       throw new Error('Invalid inventory');
-    for (const item of data as Item[]) items.set(item.id, item);
+    const contract = furnitureContract(useSession.getState().room);
+    // An item this app version has never heard of (your partner's newer app bought it) is left out rather
+    // than failing the whole house; everything else that does not validate still fails the read.
+    const known = (data as Item[]).filter((item) => CATALOG_BY_KEY[item.item_key]);
+    if (contract === 'invalid' || known.some((item) => !validItemPose(item, contract === 'modern')))
+      throw new Error('Invalid furniture pose. Refresh the app to load this house.');
+    for (const item of known) items.set(item.id, item);
     if (data.length < pageSize) return [...items.values()];
     const next = (data as Item[]).at(-1)!.id;
     if (cursor === next) throw new Error('Inventory pagination did not advance');
@@ -62,9 +100,24 @@ export async function fetchItems(roomId: string, retries = 0): Promise<void> {
       if (retries < 2) await fetchItems(roomId, retries + 1);
       return;
     }
-    useItems.setState({ items: data, loaded: true });
+    const current = useItems.getState().items;
+    useItems.setState({
+      items: data.map((row) => {
+        const existing = current.find((item) => item.id === row.id);
+        return existing &&
+          ((existing.placement_version ?? -1) > (row.placement_version ?? -1) ||
+            (!!useItems.getState().pending[row.id] &&
+              (existing.placement_version ?? -1) === (row.placement_version ?? -1)))
+          ? existing
+          : row;
+      }),
+      loaded: true,
+      error: null,
+      unconfirmed: {},
+    });
   } catch {
-    /* retain existing inventory; reconnect retries */
+    if (houseScope() === scope)
+      useItems.setState({ error: 'Furniture could not be refreshed. Try reconnecting.' });
   }
 }
 
@@ -75,7 +128,23 @@ export function applyItemChange(
 ) {
   useItems.setState((s) => {
     if (kind === 'DELETE') return { items: s.items.filter((i) => i.id !== row.id) };
+    if (row.item_key !== undefined && !CATALOG_BY_KEY[row.item_key]) return s; // newer than this app
+    const existing = s.items.find((item) => item.id === row.id);
+    const modern =
+      furnitureContract(useSession.getState().room) === 'modern' ||
+      existing?.placement_version !== undefined;
+    // Modern realtime records are complete rows. Partial/malformed records cannot reset a pose.
+    if (
+      (modern && !validItemPose(row as Item, true)) ||
+      (!modern && !validItemPose({ ...existing, ...row } as Item, false))
+    )
+      return { error: 'Furniture could not be read. Refresh the app to load this house.' };
     const full = row as Item;
+    if (
+      existing?.placement_version !== undefined &&
+      (full.placement_version === undefined || full.placement_version <= existing.placement_version)
+    )
+      return s;
     const exists = s.items.some((i) => i.id === full.id);
     return {
       items: exists
@@ -105,26 +174,62 @@ export async function buyItem(roomId: string, key: string): Promise<string | nul
 
 /**
  * Move / flip / store / place. Updates the screen first, then saves; if the save fails we put
- * the old values back (spec 7.4: optimistic update with rollback). Last write wins.
+ * the old values back only while they still belong to this operation. Modern saves use CAS.
  */
 export async function updateItem(
   id: string,
-  patch: Partial<Pick<Item, 'is_placed' | 'tile_x' | 'tile_y' | 'flipped'>>,
+  patch: Partial<Pick<Item, 'is_placed' | 'tile_x' | 'tile_y' | 'flipped' | 'rotation'>>,
+  expectedVersion?: number,
 ): Promise<boolean> {
   if (!useOnline.getState().online || !canMutateHouse()) return false;
   const before = useItems.getState().items.find((i) => i.id === id);
-  if (!before) return false;
+  if (!before || itemBusy(id)) return false;
+  if (expectedVersion !== undefined && before.placement_version !== expectedVersion) {
+    useItems.setState({ saveError: explainError('item_placement_conflict') });
+    return false;
+  }
   const area = useAreas.getState().activeAreaId;
   const userId = useSession.getState().profile?.id;
-  const scope = houseScope();
+  const scope = editScope();
+  const room = useSession.getState().room;
+  const contract = furnitureContract(room);
+  if (contract === 'invalid' || !validItemPose(before, contract === 'modern')) return false;
+  const modern = contract === 'modern';
+  if (!modern && (before.rotation ?? patch.rotation ?? 0) !== 0) return false;
   if (before.is_placed && before.area_id !== area) return false;
+  // A row from before migration 0021 has no pose columns. The editor's draft always carries rotation 0,
+  // and merging that in would make the row look half-migrated (a rotation but no version) and be refused.
+  const { rotation: draftRotation, ...withoutRotation } = patch;
+  const change =
+    !modern && !('rotation' in before) && draftRotation === 0 ? withoutRotation : patch;
   const optimistic = {
     ...before,
-    ...patch,
+    ...change,
     area_id: patch.is_placed === false ? null : patch.is_placed === true ? area : before.area_id,
   };
-  useItems.setState((s) => ({ items: s.items.map((i) => (i.id === id ? optimistic : i)) }));
-  const { data, error } = await supabase.rpc('set_item_placement', {
+  if (!validItemPose(optimistic, modern)) return false;
+  if ((optimistic.rotation ?? 0) !== (before.rotation ?? 0) && !room?.furniture_rotation_enabled)
+    return false;
+  if (
+    modern &&
+    optimistic.is_placed &&
+    (patch.rotation !== undefined ||
+      patch.tile_x !== undefined ||
+      patch.tile_y !== undefined ||
+      patch.is_placed === true)
+  ) {
+    const verdict = checkPlacement(optimistic);
+    if (!verdict.ok) {
+      useItems.setState({ saveError: verdict.reason });
+      return false;
+    }
+  }
+  useItems.setState((s) => ({
+    pending: { ...s.pending, [id]: scope },
+    saveError: null,
+    items: s.items.map((i) => (i.id === id ? optimistic : i)),
+  }));
+  const args = {
     p_room: before.room_id,
     p_item: id,
     p_area: optimistic.area_id,
@@ -132,20 +237,82 @@ export async function updateItem(
     p_tile_x: optimistic.tile_x,
     p_tile_y: optimistic.tile_y,
     p_flipped: optimistic.flipped,
-  });
-  if (
-    scope !== houseScope() ||
-    useSession.getState().room?.id !== before.room_id ||
-    useSession.getState().profile?.id !== userId
-  )
+  };
+  const current = () =>
+    scope === editScope() &&
+    useSession.getState().room?.id === before.room_id &&
+    useSession.getState().profile?.id === userId;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const { data, error } = await (
+      modern
+        ? supabase.rpc('set_item_placement_v2', {
+            ...args,
+            p_rotation: optimistic.rotation,
+            p_expected_version: before.placement_version,
+          })
+        : supabase.rpc('set_item_placement', args)
+    ).abortSignal(controller.signal);
+    if (!current()) {
+      if (
+        useSession.getState().room?.id === before.room_id &&
+        useSession.getState().profile?.id === userId
+      ) {
+        useItems.setState((s) => ({
+          items: s.items.map((item) => (item === optimistic ? before : item)),
+          unconfirmed: { ...s.unconfirmed, [id]: scope },
+        }));
+        await fetchItems(before.room_id);
+      }
+      return false;
+    }
+    if (
+      error ||
+      (modern &&
+        (!data ||
+          data.id !== id ||
+          data.room_id !== before.room_id ||
+          !validItemPose(data as Item, true) ||
+          !(['is_placed', 'area_id', 'tile_x', 'tile_y', 'flipped', 'rotation'] as const).every(
+            (key) => data[key] === optimistic[key],
+          ) ||
+          data.placement_version < before.placement_version!))
+    ) {
+      useItems.setState((s) => ({ items: s.items.map((i) => (i === optimistic ? before : i)) }));
+      useItems.setState((s) => ({
+        saveError: explainError(error?.message ?? ''),
+        unconfirmed: modern ? { ...s.unconfirmed, [id]: scope } : s.unconfirmed,
+      }));
+      if (modern) await fetchItems(before.room_id); // reconcile uncertainty, never retry or downgrade
+      return false;
+    }
+    if (data && useItems.getState().items.find((item) => item.id === id) === optimistic)
+      useItems.setState((s) => ({
+        items: s.items.map((item) => (item === optimistic ? (data as Item) : item)),
+      }));
+    return true;
+  } catch {
+    if (
+      useSession.getState().room?.id === before.room_id &&
+      useSession.getState().profile?.id === userId
+    ) {
+      useItems.setState((s) => ({
+        items: s.items.map((item) => (item === optimistic ? before : item)),
+        unconfirmed: modern ? { ...s.unconfirmed, [id]: scope } : s.unconfirmed,
+        saveError: 'The save could not be confirmed. Reconnecting will refresh it.',
+      }));
+      if (modern) await fetchItems(before.room_id);
+    }
     return false;
-  if (error) {
-    useItems.setState((s) => ({ items: s.items.map((i) => (i === optimistic ? before : i)) }));
-    return false;
+  } finally {
+    clearTimeout(timer);
+    // A later login/area operation may already own this key.
+    if (useItems.getState().pending[id] === scope)
+      useItems.setState((s) => ({
+        pending: Object.fromEntries(Object.entries(s.pending).filter(([key]) => key !== id)),
+      }));
   }
-  if (data && useItems.getState().items.find((item) => item.id === id) === optimistic)
-    applyItemChange('UPDATE', data as Item);
-  return true;
 }
 
 /** Wall/floor swap for both people (free). Optimistic, rolled back on error. */

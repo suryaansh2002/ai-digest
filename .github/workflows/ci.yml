@@ -1,3 +1,6 @@
+# DISABLED on purpose (the workflow is switched off and Actions is off for the repo). Private repos have a
+# monthly minutes allowance and exceeding it costs money. Tests run locally instead: scripts/pre-pr.sh.
+# Do not re-enable without the owner's say-so.
 name: CI
 permissions:
   contents: read
@@ -17,6 +20,7 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run catalog:check
       - run: npm run test:coverage
       - run: npm run build
       - uses: actions/upload-artifact@v4
@@ -45,6 +49,7 @@ jobs:
         working-directory: .
       - run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
       - run: npm run e2e -- --project=${{ matrix.browser }}
+      - run: npm run test:art:browser -- --project=${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,8 +65,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
-      - run: pip install -r requirements-test.txt
+      - run: pip install -r requirements-test.txt -r ../frontend/scripts/requirements-art.txt
       - run: ruff check .
+      - run: ruff check ../frontend/scripts/process_art.py ../frontend/scripts/room_art.py ../frontend/scripts/tests
+      - run: ruff format --check ../frontend/scripts/process_art.py ../frontend/scripts/room_art.py ../frontend/scripts/tests
+      - run: python -I -m unittest discover -s ../frontend/scripts/tests -p test_room_art.py
       - run: ruff format --check tests integration
       - run: pytest -q --cov --cov-report=term-missing --cov-report=xml --cov-report=html
       - uses: actions/upload-artifact@v4

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { loadAreas, selectArea, useAreas } from '../../data/areas';
+import { playInteractionSound } from '../../lib/sound';
 import {
   fetchAreaQuote,
   purchaseArea,
@@ -167,7 +168,11 @@ export function RoomNavigator() {
                       aria-current={area.id === a.activeAreaId ? 'true' : undefined}
                       disabled={unavailable}
                       onClick={() => {
-                        if (selectArea(area.id)) close();
+                        const changed = area.id !== a.activeAreaId;
+                        if (selectArea(area.id)) {
+                          close();
+                          if (changed) playInteractionSound('room.change');
+                        }
                       }}
                     >
                       <span className="block truncate">{area.name}</span>

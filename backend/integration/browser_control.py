@@ -16,11 +16,18 @@ if TYPE_CHECKING:
 class Arrange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal[
-        "wallet", "egg-ready", "pet-hunger", "expansion", "many-rooms", "word-seed"
+        "wallet",
+        "egg-ready",
+        "pet-hunger",
+        "expansion",
+        "many-rooms",
+        "word-seed",
+        "furniture",
     ]
     coins: int = Field(default=200, ge=0, le=4000)
     fullness: int = Field(default=10, ge=0, le=100)
     seed: int = Field(default=777, ge=1, le=2_000_000_000)
+    enabled: bool = True
 
 
 @dataclass
@@ -182,6 +189,11 @@ class BrowserControl:
                 self.stack.sql(
                     "update public.rooms set area_expansion_enabled=true,coins=%s where id=%s",
                     (body.coins, room_id),
+                )
+            elif body.action == "furniture":
+                self.stack.sql(
+                    "update public.rooms set furniture_contract_version=2,furniture_rotation_enabled=%s,coins=%s where id=%s",
+                    (body.enabled, body.coins, room_id),
                 )
             elif body.action == "word-seed":
                 # Gives the room's open word-guess round a known seed, so a browser test can work out the

@@ -53,11 +53,19 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "format:check": "prettier --check tests e2e vitest.config.ts vite.e2e.config.ts playwright.config.ts scripts/test-db.ts scripts/db-test-runner.ts scripts/test-browser.ts scripts/python-command.ts scripts/browser-environment.ts",
+    "format:check": "prettier --check tests e2e vitest.config.ts vite.e2e.config.ts playwright.config.ts scripts/test-db.ts scripts/db-test-runner.ts scripts/test-browser.ts scripts/python-command.ts scripts/browser-environment.ts art-e2e vite.art.config.ts playwright.art.config.ts scripts/art.ts scripts/generate-catalog-sql.ts scripts/build-sound-review.ts scripts/audio-review scripts/check-sound-review.ts scripts/build-facing-coverage.ts scripts/catalog-rotations.ts scripts/build-game-audio.ts audio-e2e vite.audio.config.ts playwright.audio.config.ts src/lib/audioBuffers.ts src/lib/audioClips.ts src/lib/audioEngine.ts src/lib/sound.ts src/lib/settings.ts src/app/useAudioLifecycle.ts src/features/settings/SoundSettings.tsx src/game/footsteps.ts src/game/itemPose.ts src/game/itemSheets.ts src/game/placement.ts src/game/catalog.ts src/game/entities/FurnitureLayer.ts src/game/scenes/RoomScene.ts src/data/items.ts src/data/furnitureContract.ts src/data/offline.ts src/data/session.ts src/data/realtime.ts src/data/types.ts src/lib/interaction.ts src/lib/soundPalette.ts src/ui/BottomSheet.tsx src/ui/CoinCounter.tsx src/app/App.tsx src/features/decorate/EditOverlay.tsx src/features/decorate/editStore.ts src/features/games/GamesSheet.tsx src/features/games/MemoryMatch.tsx src/features/games/TicTacToe.tsx src/features/games/WordGuess.tsx src/features/pets/PetSheet.tsx src/features/pets/PetsPage.tsx src/features/pets/petUi.ts src/features/quests/PhotoGallery.tsx src/features/quests/PostCard.tsx src/features/quests/QuestsPage.tsx src/features/room/NudgeSheet.tsx src/features/room/RoomControls.tsx src/features/room/RoomNavigator.tsx src/features/room/RoomView.tsx src/features/shop/ShopPanel.tsx src/game/entities/PetsLayer.ts src/data/house.ts src/data/quests.ts",
     "format": "prettier --write .",
     "test:db": "tsx scripts/test-db.ts",
     "e2e": "tsx scripts/test-browser.ts",
     "catalog:sync": "tsx scripts/generate-catalog-sql.ts",
-    "economy": "tsx scripts/economy-model.ts"
+    "catalog:check": "tsx scripts/generate-catalog-sql.ts --check",
+    "test:art": "tsx scripts/art.ts test",
+    "test:art:browser": "playwright test --config playwright.art.config.ts",
+    "art:rooms": "tsx scripts/art.ts export",
+    "economy": "tsx scripts/economy-model.ts",
+    "audio:sync": "tsx scripts/build-game-audio.ts",
+    "audio:check": "tsx scripts/build-game-audio.ts --check",
+    "test:audio:browser": "playwright test --config playwright.audio.config.ts",
+    "art:facings": "tsx scripts/art.ts facings"
   }
 }

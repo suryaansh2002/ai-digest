@@ -1,0 +1,287 @@
+{
+  "source": "Original Pocket Home audition recipes",
+  "format": "mono PCM16, 24000 Hz",
+  "totalBytes": 520928,
+  "clips": [
+    {
+      "id": "ball-bounce",
+      "bytes": 11804,
+      "sha256": "d20bb4d60ec3fdcb822f64b2a959ab530d35ca49033cf6da150c1069147a97ed",
+      "peak": 0.6121053099632263,
+      "rms": 0.1199999999377824,
+      "seconds": 0.245
+    },
+    {
+      "id": "ball-catch",
+      "bytes": 11806,
+      "sha256": "afdaf2ac5f0e3a9e86fb19927c12532ec3bafaff5a450e57ca22f3a77eeae937",
+      "peak": 0.39001137018203735,
+      "rms": 0.12000000002767003,
+      "seconds": 0.24504166666666666
+    },
+    {
+      "id": "ball-throw",
+      "bytes": 8924,
+      "sha256": "84282a7fae73a35b0ce894441938a88cf61f0d2fa43cbd68e964572ea118b328",
+      "peak": 0.677659809589386,
+      "rms": 0.11999999991965524,
+      "seconds": 0.185
+    },
+    {
+      "id": "buy-register",
+      "bytes": 17084,
+      "sha256": "00729ba2514f231340bda1c876d86687fda6399f1b5fa694f1f39bc08065c66d",
+      "peak": 0.5163050889968872,
+      "rms": 0.12000000005117276,
+      "seconds": 0.355
+    },
+    {
+      "id": "card-paper",
+      "bytes": 6044,
+      "sha256": "39c020bd785b5171698248abbfd299a3967e9263bea924a8e73944c6b17c141a",
+      "peak": 0.7024807333946228,
+      "rms": 0.12000000008872666,
+      "seconds": 0.125
+    },
+    {
+      "id": "coin-sparkle",
+      "bytes": 17084,
+      "sha256": "2a12125adb6453f9c6cd73df341430563ce2b88a696b65b0813b2eb9b2aa1e0a",
+      "peak": 0.3864094018936157,
+      "rms": 0.12000000000483622,
+      "seconds": 0.355
+    },
+    {
+      "id": "egg-crack",
+      "bytes": 27166,
+      "sha256": "3dde75c23268de8911e1484e2ac83c8b83405a8fb6ffa53b0a48720c97a6f885",
+      "peak": 0.446839839220047,
+      "rms": 0.11999999988512736,
+      "seconds": 0.5650416666666667
+    },
+    {
+      "id": "feed-crunch",
+      "bytes": 13726,
+      "sha256": "a97bc5e6d3205855068f21e695cb8d09d6afc698fb79b5b8c413d61fec6d2822",
+      "peak": 0.6776765584945679,
+      "rms": 0.11999999998083438,
+      "seconds": 0.2850416666666667
+    },
+    {
+      "id": "flip-swish",
+      "bytes": 9884,
+      "sha256": "fc4eb4bf975de9ae6df4766b1aadf2a41adbb89d03f62f73bb05ebb9a077f664",
+      "peak": 0.6589669585227966,
+      "rms": 0.11999999999054088,
+      "seconds": 0.205
+    },
+    {
+      "id": "game-complete",
+      "bytes": 16126,
+      "sha256": "552fdc971937d19e609e08cb24f438deed7b52976cb48a732e4149ba7a3efe31",
+      "peak": 0.43332260847091675,
+      "rms": 0.11999999985752755,
+      "seconds": 0.3350416666666667
+    },
+    {
+      "id": "game-draw",
+      "bytes": 22844,
+      "sha256": "9048076620295bb29668b085cd1efb30511ecf0d03a3beef6a420ecdee2e2e9f",
+      "peak": 0.45380833745002747,
+      "rms": 0.12000000007932517,
+      "seconds": 0.475
+    },
+    {
+      "id": "game-loss",
+      "bytes": 28126,
+      "sha256": "932c2620f0404888c9230cf946ad06dd94ba4ae6fc0d5c62d0a77e4112965f35",
+      "peak": 0.36281564831733704,
+      "rms": 0.12000000002090987,
+      "seconds": 0.5850416666666667
+    },
+    {
+      "id": "game-win",
+      "bytes": 28126,
+      "sha256": "cd4978d35ea300991e0a68cd2fb76619944df37e5ccf257d8601ffc49fd392cf",
+      "peak": 0.4840492904186249,
+      "rms": 0.12000000000417482,
+      "seconds": 0.5850416666666667
+    },
+    {
+      "id": "move-slide",
+      "bytes": 16604,
+      "sha256": "a7085b07d33b11bc58194ea6ebc1f368b8c883c58286112603c66121df2fa95c",
+      "peak": 0.5097255110740662,
+      "rms": 0.1199999999812629,
+      "seconds": 0.345
+    },
+    {
+      "id": "pair-match",
+      "bytes": 17084,
+      "sha256": "f74014a5b3ebc38e875ec8ff32a121b59f126a6d7ccaed6a85ac6ebc7e2c52b0",
+      "peak": 0.40818071365356445,
+      "rms": 0.12000000009822463,
+      "seconds": 0.355
+    },
+    {
+      "id": "pair-mismatch",
+      "bytes": 13726,
+      "sha256": "e07ec07dc661f3c135d25d5e952d25375940e2cfdc0b71c844b3342fd42d577a",
+      "peak": 0.4733976125717163,
+      "rms": 0.12000000011940717,
+      "seconds": 0.2850416666666667
+    },
+    {
+      "id": "pat-stroke",
+      "bytes": 13246,
+      "sha256": "2e2e0de82fa1ab3038fc4505a39d7017c5807a881e836fc052f0b38695961f22",
+      "peak": 0.5116934776306152,
+      "rms": 0.12000000016982655,
+      "seconds": 0.2750416666666667
+    },
+    {
+      "id": "pet-doe",
+      "bytes": 15644,
+      "sha256": "7dcbcf4f71d4159a456cd279a17b510c439a07997ea22b58394b39d9cd9b1864",
+      "peak": 0.5029024481773376,
+      "rms": 0.1199999999660563,
+      "seconds": 0.325
+    },
+    {
+      "id": "pet-dog",
+      "bytes": 9884,
+      "sha256": "f94ad536c8692def73df842a22f989059d64d86dc82390c12b924820e3174280",
+      "peak": 0.6535279154777527,
+      "rms": 0.1200000002381698,
+      "seconds": 0.205
+    },
+    {
+      "id": "pet-fox",
+      "bytes": 13726,
+      "sha256": "6d441f065031ecbc89f573871a0353fba6f5642a59f7851dcdae0ff2bf5d7fe2",
+      "peak": 0.42766013741493225,
+      "rms": 0.12000000006712873,
+      "seconds": 0.2850416666666667
+    },
+    {
+      "id": "pet-frog",
+      "bytes": 13726,
+      "sha256": "463d6cd4e341f467ae31f1a94bf83b0fd5615a26a9bd807860b320f7c2c01506",
+      "peak": 0.646874725818634,
+      "rms": 0.11999999993375579,
+      "seconds": 0.2850416666666667
+    },
+    {
+      "id": "pet-happy",
+      "bytes": 15646,
+      "sha256": "d3da0d85f427267d89f375ca18a145c9eaac0e6c6ecb535e6805cd25a8e6d7bb",
+      "peak": 0.39034968614578247,
+      "rms": 0.12000000007226472,
+      "seconds": 0.3250416666666667
+    },
+    {
+      "id": "pet-owl",
+      "bytes": 31006,
+      "sha256": "a4b2fcfb8bf79692f6fb0b751c2b48748480d98a369f2acd8878e73a6339754a",
+      "peak": 0.39040273427963257,
+      "rms": 0.11999999999087926,
+      "seconds": 0.6450416666666666
+    },
+    {
+      "id": "pet-squirrel",
+      "bytes": 15164,
+      "sha256": "9d91ec73819d87baaa602363ba4d68e70d0a148dc54ade68cf65c4f2d1fbfb6c",
+      "peak": 0.415547639131546,
+      "rms": 0.11999999992183397,
+      "seconds": 0.315
+    },
+    {
+      "id": "photo-post",
+      "bytes": 19484,
+      "sha256": "b6a865cc648343810cfd2d7a185544d17ee60b6890b07e1238252ba597e249b7",
+      "peak": 0.4720941483974457,
+      "rms": 0.12000000009620054,
+      "seconds": 0.405
+    },
+    {
+      "id": "place-wood",
+      "bytes": 9884,
+      "sha256": "acc8b4f5f9bf64c213884a026d1624dd6a4159cbebb605f2cd47a84c557755df",
+      "peak": 0.43519219756126404,
+      "rms": 0.12000000007392637,
+      "seconds": 0.205
+    },
+    {
+      "id": "pop-bubble",
+      "bytes": 9884,
+      "sha256": "6bb101112bd13dac3865db2f8245c75dd41139141d7f9e5c25f0d128e7f70dba",
+      "peak": 0.4486643970012665,
+      "rms": 0.12000000002647576,
+      "seconds": 0.205
+    },
+    {
+      "id": "reject-soft",
+      "bytes": 16604,
+      "sha256": "42108cc0ae65d91befb7c10a561eb2296fd05c42778d01b3ce6771cbc1d7116a",
+      "peak": 0.38372159004211426,
+      "rms": 0.12000000016485138,
+      "seconds": 0.345
+    },
+    {
+      "id": "room-chime",
+      "bytes": 18526,
+      "sha256": "c2f6e6abfaa88a5235f8dc90d3dbd5b61f08aa6e9b792ef2c353f937ace832ec",
+      "peak": 0.4307369291782379,
+      "rms": 0.12000000003783143,
+      "seconds": 0.38504166666666667
+    },
+    {
+      "id": "rotate-ratchet",
+      "bytes": 9884,
+      "sha256": "d09ceb8589486e648a5ed609fa11569bf90e9b4e4f3fc778d41484983b339038",
+      "peak": 0.6669119000434875,
+      "rms": 0.11999999986342962,
+      "seconds": 0.205
+    },
+    {
+      "id": "select-click",
+      "bytes": 3884,
+      "sha256": "9c3a5da3836cb193a9d12dd456536a783bd0c2aa00c230be7162619fe8deafb6",
+      "peak": 0.5990142226219177,
+      "rms": 0.11999999965887687,
+      "seconds": 0.08
+    },
+    {
+      "id": "step-carpet",
+      "bytes": 9884,
+      "sha256": "20af3f9d1590e4dce1f28e3e1fed7ea0d69586116a91117845d3b4f01e088437",
+      "peak": 0.6953246593475342,
+      "rms": 0.11999999994184306,
+      "seconds": 0.205
+    },
+    {
+      "id": "step-tile",
+      "bytes": 7004,
+      "sha256": "172f2207f3eb950a9c0ed35aa7ce6862eb30f79a0aaf7f37d7155a7742d6faab",
+      "peak": 0.6944714188575745,
+      "rms": 0.11999999980829296,
+      "seconds": 0.145
+    },
+    {
+      "id": "step-wood",
+      "bytes": 7004,
+      "sha256": "acb2b88996a30ad99a364e629299a560e29716311de2667ff41ee3308d1f886b",
+      "peak": 0.5723932981491089,
+      "rms": 0.12000000004354613,
+      "seconds": 0.145
+    },
+    {
+      "id": "store-bag",
+      "bytes": 14686,
+      "sha256": "4d0229fbe70d5059b8c32c518fe1b8d7ee952e1e081b5b6e1316ac06e773d7df",
+      "peak": 0.5365017056465149,
+      "rms": 0.12000000005215986,
+      "seconds": 0.30504166666666666
+    }
+  ]
+}

@@ -49,7 +49,7 @@ async function tile(page: Page, x: number, y: number) {
   };
 }
 
-test('recorded old client mixes safely before expansion, rejects old writes after it, and upgrades its real v1 PWA cache', async ({
+test('recorded PATCH client is read-compatible, cannot bypass versioned saves, and upgrades its real v1 PWA cache', async ({
   people,
 }) => {
   test.setTimeout(150_000);
@@ -68,7 +68,7 @@ test('recorded old client mixes safely before expansion, rejects old writes afte
   await expect(a.getByText('Bo is online')).toBeAttached();
   await expect(b.getByRole('button', { name: 'Rooms', exact: true })).toBeVisible();
 
-  // These are the actual baseline UI and its unmodified legacy PATCH payloads.
+  // Keep the actual baseline UI and its unmodified legacy PATCH payloads.
   await a.getByRole('button', { name: 'Shop', exact: true }).click();
   await a
     .getByRole('listitem')
@@ -81,33 +81,49 @@ test('recorded old client mixes safely before expansion, rejects old writes afte
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
   await a.getByRole('button', { name: /Round stool/ }).click();
+  const refused = a.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname === '/rest/v1/items',
+  );
   await a.getByRole('button', { name: 'Place item' }).click();
+  expect((await refused).status()).toBe(403);
+  expect((await people.state()).items.find((item) => item.item_key === 'stool')?.is_placed).toBe(
+    false,
+  );
+  await a.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await a.getByRole('button', { name: 'Done', exact: true }).click();
+  // The current client uses v2 even in a not-yet-enabled contract-1 house.
+  await b.getByRole('button', { name: 'Edit room' }).click();
+  await b.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await b.getByRole('button', { name: /Round stool/ }).click();
+  await b.getByRole('button', { name: 'Place item' }).click();
   await expect
     .poll(async () => (await people.state()).items.find((i) => i.item_key === 'stool')?.is_placed)
     .toBe(true);
   let stool = (await people.state()).items.find((i) => i.item_key === 'stool')!;
-  const placed = await tile(a, stool.tile_x!, stool.tile_y!),
-    moved = await tile(a, 12, 9);
-  await a.mouse.move(placed.x, placed.y);
-  await a.mouse.down();
-  await a.mouse.move(moved.x, moved.y, { steps: 10 });
-  await a.mouse.up();
+  const placed = await tile(b, stool.tile_x!, stool.tile_y!),
+    moved = await tile(b, 12, 9);
+  await b.mouse.move(placed.x, placed.y);
+  await b.mouse.down();
+  await b.mouse.move(moved.x, moved.y, { steps: 10 });
+  await b.mouse.up();
   await expect
     .poll(async () => (await people.state()).items.find((i) => i.id === stool.id))
     .toMatchObject({ tile_x: 12, tile_y: 9 });
-  await a.mouse.click(moved.x, moved.y);
-  await a.getByRole('button', { name: 'Flip', exact: true }).click();
+  await b.mouse.click(moved.x, moved.y);
+  await b.getByRole('button', { name: 'Flip', exact: true }).click();
   await expect
     .poll(async () => (await people.state()).items.find((i) => i.id === stool.id)?.flipped)
     .toBe(true);
-  await a.getByRole('button', { name: 'Store', exact: true }).click();
+  await b.getByRole('button', { name: 'Store', exact: true }).click();
   await expect
     .poll(async () => (await people.state()).items.find((i) => i.id === stool.id))
     .toMatchObject({ is_placed: false, area_id: null });
-  await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Round stool/ }).click();
-  await a.getByRole('button', { name: 'Place item' }).click();
-  await a.getByRole('button', { name: 'Done', exact: true }).click();
+  await b.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await b.getByRole('button', { name: /Round stool/ }).click();
+  await b.getByRole('button', { name: 'Place item' }).click();
+  await b.getByRole('button', { name: 'Done', exact: true }).click();
   await a.getByRole('button', { name: 'Shop', exact: true }).click();
   await a.getByRole('tab', { name: 'Walls', exact: true }).click();
   await a
@@ -157,7 +173,11 @@ test('recorded old client mixes safely before expansion, rejects old writes afte
   await a.getByRole('button', { name: 'Flip', exact: true }).click();
   const rejected = await blocked;
   expect(rejected.ok()).toBe(false);
-  expect((await rejected.json()).message).toBe('area_client_update_required');
+  // 0021 revokes direct pose grants before the old area trigger can run.
+  expect(await rejected.json()).toMatchObject({
+    code: '42501',
+    message: 'permission denied for table items',
+  });
   expect((await people.state()).items.find((i) => i.id === stool.id)?.flipped).toBe(stool.flipped);
   await a.getByRole('button', { name: 'Done', exact: true }).click();
 
@@ -192,7 +212,7 @@ test('recorded old client mixes safely before expansion, rejects old writes afte
   });
   await expect(a.getByRole('button', { name: 'Edit room' })).toBeEnabled();
   await ready(a);
-  await expect.poll(async () => (await snapshotVersion(a))?.v).toBe(2);
+  await expect.poll(async () => (await snapshotVersion(a))?.v).toBe(3);
   const saved = await snapshotVersion(a);
   expect(saved?.areaCount).toBe(5);
   expect(saved?.items.sort()).toEqual(originalIds);

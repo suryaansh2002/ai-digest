@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +17,8 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_private_key: str = ""  # server-only
     vapid_subject: str = "mailto:pocket-home@example.com"
+    # The hour of the day (0 to 23, in each house's own time zone) when the daily photo reminder goes out.
+    reminder_hour: int = Field(default=23, ge=0, le=23)
 
     @property
     def cors_list(self) -> list[str]:

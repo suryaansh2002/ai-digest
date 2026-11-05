@@ -17,12 +17,15 @@ npm ci
 npm run format:check
 npm run lint
 npm run typecheck
+npm run catalog:check
 npm test
 npm run test:coverage
 npm run build
 ```
 
 `npm test` and `npm run test:coverage` are alternative runs of the same tests.
+`npm run catalog:check` verifies generated catalogue SQL and guide tables without
+writing. Run `npm run catalog:sync` after an intentional catalogue change.
 `npm run test:watch` runs them interactively. They require no `.env.local`, running
 server or Supabase account. Standalone `vitest.config.ts` disables dotenv loading
 and supplies dummy settings. Unexpected `fetch` calls fail unless explicitly
@@ -45,6 +48,36 @@ Pytest fixtures remove `POCKET_*` variables for each test, use a temporary worki
 directory instead of a personal `.env`, clear cached settings and create a fresh
 FastAPI app/client. Real HTTPX and Requests transports are blocked. Tests mock
 external HTTP boundaries and use the in-process ASGI client for server routes.
+
+## Room artwork checks (issue #2)
+
+From `frontend/`, `npm run test:art` runs eight synthetic exporter regressions.
+It needs Python and the pinned Pillow version in `scripts/requirements-art.txt`,
+but no source packs, database or server. Set `POCKET_ART_PYTHON` to a separate
+art environment; setup and source fingerprints are in
+[`frontend/art/README.md`](../frontend/art/README.md).
+
+`npm run art:rooms -- --check` compares all three generated outputs without
+writing, using the pinned raw files in ignored `art/raw/issue-2-research/`.
+In PowerShell use `npm.cmd` so forwarded option separators are preserved.
+Ordinary `npm test` covers the committed atlas/hash, crop bounds, shared sheet
+lookup, icons, placed furniture, placement previews and attribution links.
+
+After process approval, `npm run test:art:browser` starts one owned loopback
+Vite server on port 4179 and runs Chromium/WebKit sequentially, one browser at
+a time. It uses actual Phaser/React renderers with prepared definitions; no
+Docker, Supabase, backend or personal dotenv files. Playwright closes its server
+afterward and refuses an occupied port. Screenshots/traces are under
+`frontend/test-results/art-browser/`. This proof does not replace purchase,
+realtime, offline or physical-phone acceptance in issue #2 Phase 4.
+
+Issue #2 Phase 4 adds furnished layout/frame/icon checks to the standalone proof.
+Its full-app `e2e/room-art-offline.spec.ts` runs against the production test build:
+new floor/wall/rug purchases, partner updates, a cached-atlas fingerprint, creator
+notice, saved placement/flip, offline read-only controls and reconnect. It uses
+the existing disposable browser coordinator (`npm run e2e`) and needs process
+approval. Results, screenshots and manual phone checks are in
+[Phase 4 acceptance](ISSUE_2_PHASE_4_ACCEPTANCE.md).
 
 ## Scratch database checks
 
@@ -93,6 +126,139 @@ See [the house plan](ISSUE_1_HOUSE_AREAS_PLAN.md) for results and
 [Phase 1 contracts](ISSUE_1_PHASE_1_CONTRACTS.md) for fixtures, cap/purchase cases
 and client-update release gates. These helpers do not implement area purchases.
 
+### Furniture pose contract and upgrade rehearsals (issue #3)
+
+Migration 0021 adds managed placement versions and an explicit
+`set_item_placement_v2` RPC. Fresh-schema checks use that RPC or the guarded
+seven-argument legacy RPC; direct authenticated pose PATCH requests now return
+403. Frozen pre-0011 fixtures retain their historical direct-PATCH expectations.
+
+`furniture_rotation_test.sql` checks constraints, grants, full-pose/version rules,
+pause behaviour and version exhaustion. Real Auth/PostgREST cases live in
+`integration/test_furniture_rotation.py`: they force partner-write overlap and
+catalogue-policy lock contention rather than relying on request timing. Nonzero
+angles use private synthetic catalogue entries, not unregistered production art.
+
+With approval for temporary database services, run these commands from `backend/`
+**sequentially**. Each invocation exits and stops its owned stack before the next
+starts, keeping at most one five-container stack alive:
+
+```sh
+python -m pytest -c pytest-integration.ini integration --ignore=integration/test_house_upgrade_baseline.py --ignore=integration/test_house_areas_upgrade.py --ignore=integration/test_furniture_rotation_upgrade.py -q -s --junitxml=test-results/issue3-phase2-fresh.xml
+python -m pytest -c pytest-integration.ini integration/test_furniture_rotation_upgrade.py -q -s --junitxml=test-results/issue3-phase2-upgrade.xml
+python -m pytest -c pytest-integration.ini integration/test_house_upgrade_baseline.py integration/test_house_areas_upgrade.py -q -s --junitxml=test-results/issue3-phase2-old-upgrades.xml
+```
+
+The new upgrade rehearsal starts through actual migration 0020, decorates and
+expands homes, injects an atomic migration failure, then applies/replays actual
+0021. It verifies field/coin/room/receipt preservation, old grant restoration on
+rollback and nonzero-angle preservation on replay/seed refresh. The generated
+seed applies its rotation tail only when the new column exists, so the pinned
+0010 and 0020 projects remain usable. A single unfiltered full-suite invocation
+may retain the session fresh stack while module upgrade stacks run; use the
+separate invocations above when the resource budget permits only one stack.
+
+See [Phase 2 evidence](ISSUE_3_PHASE_2_DATABASE.md) for the implementation,
+compatibility limits, results and cleanup. These checks do not exercise Realtime,
+the future Rotate UI, installed PWAs or hosted deployment.
+
+### Shared audio foundation (issue #3)
+
+`audio-engine.test.ts`, `audio-buffers.test.ts`, `sound.dom.test.ts` and the
+settings/lifecycle cases check real policies against mocked browser APIs.
+`game-audio-assets.test.ts` reproduces all adopted original WAVs, validates PCM
+and hashes, and rejects unregistered downloads. `npm run audio:check` additionally
+verifies the generated manifest; it starts no browser/server and runs in CI.
+
+With the user's temporary-process approval, run from `frontend/`, sequentially:
+
+```sh
+npm run test:audio:browser -- --project=chromium
+npm run test:audio:browser -- --project=webkit
+```
+
+Each command owns one loopback Vite server at port 4181 and one browser. It refuses
+to reuse an existing server and stops owned resources on completion. The fixture
+uses `vite.audio.config.ts` (`envDir: false`); no Supabase, Docker, FastAPI,
+application login or personal dotenv file is needed. Real-time AudioContext
+constructors are disabled before imports; OfflineAudioContext renders the actual
+decoded assets and engine graph without speaker output. JSON attachments are
+included in `test-results/audio-report.json`; copy that ignored report before
+the next invocation if preserving both browser runs locally.
+
+Native checks cover 44.1/48 kHz decoding, buffer/synth output, overlap/volume and
+ended-node cleanup, corrupt-file fallback and stored settings with unavailable
+real-time audio. The offline context's state/resume are shimmed; gesture and
+interruption regressions use controlled unit APIs. Actual iPhone/PWA listening,
+silent-switch behaviour, long-session fatigue and call/background recovery need
+separate device checks. See [Phase 3 evidence](ISSUE_3_PHASE_3_AUDIO.md) for actual
+run status. An actual missing offline renderer permits PCM skips only in Windows
+WebKit; Chromium and non-Windows CI must supply it. The capability probe runs
+before real-time output is disabled and records missing standard/legacy APIs.
+Skipped PCM checks never count as native audio passes.
+
+### Native furniture geometry and local walking (issue #3 Phase 4)
+
+`rotated-placement.test.ts` checks actual approved non-square sofas at room
+edges, beside rotated blockers/avatars and across a sealing path. Renderer
+regressions check same-item/same-key frame changes, selection/depth and flip.
+`footsteps.test.ts` checks distance cadence, resets and correction/no-backlog
+rules. The exporter tests cover separate facing output names and original atlas
+preservation. Use the pinned art environment in `frontend/art/README.md` for
+`npm run test:art` and real-source `art:facings -- --check` reproduction.
+
+The existing art-browser command now includes `rotations.html` and
+`movement.html`, in addition to the old/new and furnished-room galleries:
+
+```sh
+npm run test:art:browser -- --project=chromium
+npm run test:art:browser -- --project=webkit
+```
+
+Run these sequentially only with process approval. One owned loopback Vite server
+and browser run at a time; no app preview, Supabase or backend service is needed.
+The actual RoomScene uses dummy SDK configuration and no session startup. Request
+guards reject external/backend origins while allowing Phaser's same-origin image
+blobs. Real-time audio is disabled. Walking checks prove local cue requests during
+actual motion (including offline), quiet conditions, blocked routes, position
+corrections, hidden-drag refreshes and idempotent disposal. They do not prove
+speaker output or two-client persistence; those retain their own checkpoints.
+
+See [Phase 4 results](ISSUE_3_PHASE_4_SCENE.md) for exact runs, screenshots and
+cleanup. Generated server angles still require a separately authorized seed
+application; they do not activate house rotation.
+
+### Saved furniture and interaction owners (issue #3 Phase 5)
+
+`furniture-saves.test.ts`, `furniture-controls.test.tsx` and
+`furniture-snapshots.test.ts` cover compare-and-set writes, stale drafts/gestures,
+per-item serialization, delayed responses, paused rollout, uncertainty/timeout
+reconciliation, strict modern reads and v1/v2-to-v3 offline boundaries.
+`interaction-owners.test.tsx` and game component regressions verify correct local
+outcomes/rewards, quiet remote/wallet updates, rejected inputs, scoped callbacks
+and pet-family clips. Session/Realtime tests cover offline cached auth and queued
+metadata reads; delayed room responses retain the sticky furniture contract.
+
+With temporary process approval, run one engine at a time:
+
+```sh
+npm run e2e -- --project=chromium furniture-rotation room-art.spec.ts room-art-offline.spec.ts upgrade.spec.ts
+npm run e2e -- --project=webkit furniture-rotation room-art.spec.ts room-art-offline.spec.ts upgrade.spec.ts
+```
+
+Each command owns one disposable Realtime-enabled Supabase stack, its test API,
+app servers and one browser job, then cleans up. The fixture's named `furniture`
+capability only enables/pauses its owned disposable house. No hosted rollout is
+performed. The rotation journey covers two clients, draft placement, stale
+writes, store/re-place, paused editing and reload. The production journey checks
+the exact debounced v3 pose, cached facing/audio assets and no offline writes.
+
+The pinned-client upgrade keeps the actual old bundle unchanged. Migration 0021
+now rejects its direct PATCH with 403/42501 even before expansion. The test
+asserts that boundary, current-client edits and the actual old v1 PWA's offline
+upgrade to v3. [Phase 5 evidence](ISSUE_3_PHASE_5_CONTROLS.md) records exact results,
+visual proof and cleanup; full acceptance and physical listening remain Phase 6.
+
 ### General conventions
 
 - Name tests after behavior/features, such as `settings.dom.test.ts`, rather than
@@ -126,13 +292,21 @@ coverage is in `backend/coverage/coverage.xml`. Both reports include untested so
 files. Phase 1 establishes a baseline without a percentage gate. Later phases
 should add justified coverage requirements for critical logic and failure paths.
 
-CI runs lint, frontend/test type checks, formatting checks, frontend/backend
-coverage, the production build, scratch SQL suites and disposable Supabase
-integration tests on PRs and pushes to `main`. Coverage and integration JUnit
-reports are retained as GitHub Actions artifacts for 14 days.
-Browser CI uses separate Chromium and WebKit jobs with disposable services.
-Browser HTML/JUnit/JSON reports, traces and failure screenshots are retained for
-seven days. Retries are disabled so intermittent failures remain visible.
+**There is no hosted CI.** GitHub Actions is switched off for this repo: it is private, so it has a monthly
+minutes allowance and going over it costs money (the allowance ran out on 3 November 2026). Tests run on your own
+machine instead, and **all of them must pass locally before a PR is opened**:
+
+```
+scripts/pre-pr.sh          # lint, format, types, catalogue, unit + component tests with coverage, production build,
+                           # backend ruff + pytest, SQL suites, Supabase integration, and the Chromium and WebKit
+                           # browser journeys (needs Docker running; stops at the first failure)
+scripts/pre-pr.sh --fast   # the same without the Docker suites: a quick check while working, not enough for a PR
+```
+
+`.github/workflows/ci.yml` is kept (switched off) as the record of what the old CI ran; the script mirrors it.
+The PR description should say the script passed, with the date and the commit it ran on.
+Browser HTML/JUnit/JSON reports, traces and failure screenshots are written locally. Retries are disabled so
+intermittent failures remain visible.
 
 ## Phase 4: component regressions
 
@@ -457,3 +631,15 @@ retain their original product-phase numbering.
 5. Turn notifications off in Settings, post again: nothing arrives. Turn them on again: it works.
 6. Stop or sleep the server, then post: the post must still succeed and earn coins.
 7. Automated: backend unit/integration tests cover identity, secret checks, reminders, subscription privacy and failure handling. `e2e/push.spec.ts` verifies the actual subscribe/unsubscribe routes against disposable local services started by `npm run e2e`. Actual delivery to a phone remains a device check.
+
+
+### Issue #3 full local acceptance
+
+The cross-platform entry is `scripts/pre-pr.sh`, or on Windows PowerShell
+`backend\.venv\Scripts\python.exe scripts/pre_pr.py`. Both execute the same
+full gate, including audio and separate fresh/upgrade projects. `--list` is
+read-only and `--fast` never qualifies for a PR. No dependency upgrades are
+performed during a run; install requirements beforehand. Receipts/logs identify
+the exact clean commit under `frontend/test-results/pre-pr/`. See
+[Phase 6 acceptance](ISSUE_3_PHASE_6_ACCEPTANCE.md) for actual result handoff and
+the physical phone/listening checklist, which browser automation cannot complete.

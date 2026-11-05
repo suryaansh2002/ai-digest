@@ -34,10 +34,12 @@ drop trigger if exists quest_posted_push on public.quest_posts;
 create trigger quest_posted_push after insert on public.quest_posts
   for each row execute function public.notify_quest_posted();
 
--- 2) Daily reminder: once a day. pg_cron uses UTC: 11:00 UTC = 19:00 in Singapore. Change to taste.
---    The server only reminds people who haven't posted yet, and at most once per room-local day.
+-- 2) Daily reminder (#65): the job runs every 15 minutes, but the server only acts on a house during its own
+--    reminder hour (POCKET_REMINDER_HOUR, default 23 = 11pm in the house's time zone, so it follows daylight
+--    saving too). The four runs inside that hour are retries: the server still reminds a house at most once
+--    per local day, and only people who haven't posted yet.
 select cron.unschedule('pocket-daily-reminder') where exists (select 1 from cron.job where jobname = 'pocket-daily-reminder');
-select cron.schedule('pocket-daily-reminder', '0 11 * * *', $job$
+select cron.schedule('pocket-daily-reminder', '*/15 * * * *', $job$
   select net.http_post(
     url := '<SERVER_URL>/v1/jobs/daily-reminder',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', '<WEBHOOK_SECRET>'),

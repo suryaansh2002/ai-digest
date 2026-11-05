@@ -6,6 +6,7 @@ import { prepareQuestPhoto } from '../lib/image';
 import { useSession } from './session';
 import { supabase } from './supabase';
 import { canMutateHouse, houseScope, READ_ONLY_HINT } from './readiness';
+import { acceptFurnitureRoom } from './furnitureContract';
 
 export type QuestPost = {
   id: string;
@@ -153,7 +154,8 @@ export async function postQuest(args: {
     room &&
     scope === houseScope() &&
     useSession.getState().room?.id === roomId &&
-    useSession.getState().profile?.id === userId
+    useSession.getState().profile?.id === userId &&
+    acceptFurnitureRoom(room, useSession.getState().room)
   )
     useSession.setState({ room });
   return null;

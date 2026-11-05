@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Audio verification</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <script>
+      // This proof must never emit speaker output. Only OfflineAudioContext may render.
+      window.nativeAudioCapabilities = {
+        audio: typeof window.AudioContext === 'function',
+        webkitAudio: typeof window.webkitAudioContext === 'function',
+        offline: typeof window.OfflineAudioContext === 'function',
+        webkitOffline: typeof window.webkitOfflineAudioContext === 'function',
+      };
+      window.AudioContext = undefined;
+      window.webkitAudioContext = undefined;
+    </script>
+  </head>
+  <body>
+    <main id="root"></main>
+    <script type="module" src="./proof.tsx"></script>
+  </body>
+</html>

@@ -23,20 +23,31 @@ import {
 import { findPath } from '../pathfinding';
 import { floorFrame, wallFrame } from '../themes';
 import { useLive, type PresenceMeta } from '../../data/live';
-import { updateItem, useItems, type Item } from '../../data/items';
-import { toast, useEdit } from '../../features/decorate/editStore';
-import { CATALOG_BY_KEY } from '../catalog';
+import { itemBusy, updateItem, useItems, type Item } from '../../data/items';
+import { cancelPlacing, toast, useEdit } from '../../features/decorate/editStore';
+import { CATALOG_BY_KEY, type Rotation } from '../catalog';
 import { FurnitureLayer, registerItemFrames } from '../entities/FurnitureLayer';
 import { createPetAnims, PetsLayer } from '../entities/PetsLayer';
 import { isPetHost, petMeta } from '../pets';
 import { usePets } from '../../data/pets';
-import { openPet } from '../../features/pets/petUi';
+import { hidePetActions, showPetActions, stopThrow, usePetUi } from '../../features/pets/petUi';
+import { interactWithPet } from '../../data/pets';
+import { beginInteraction } from '../../lib/interaction';
+import { captureAudioScope, playInteractionSound, resetAudioScope } from '../../lib/sound';
+import { BALL_CLIPS } from '../../lib/audioClips';
+import { registerPlacementGuard } from '../placementGuard';
+import { useSettings } from '../../lib/settings';
+import { isTyping } from '../../lib/typing';
+import { FootstepTracker } from '../footsteps';
+import { itemRotation, resolveOwnedItemPose, itemDragGrab } from '../itemPose';
+import type { PetFx } from '../petsNet';
 import { blockedTiles, validatePlacement, type PlacedItem } from '../placement';
 import { useAreas } from '../../data/areas';
 import { useSession } from '../../data/session';
 import { areaItems } from '../areaItems';
 import { canMutateHouse } from '../../data/readiness';
 import { acceptsAreaMove } from '../areaPresence';
+import { loadItemSheets } from '../itemSheets';
 
 export type RoomSceneData = {
   onReady?: () => void;
@@ -61,6 +72,9 @@ export class RoomScene extends Phaser.Scene {
   private theirLastT = 0;
   private peerEpoch: string | undefined;
   private path: Tile[] = [];
+  private pathIsLocal = false;
+  private footsteps = new FootstepTracker();
+  private footstepRequests = 0;
   private keys!: Record<
     'W' | 'A' | 'S' | 'D' | 'UP' | 'LEFT' | 'DOWN' | 'RIGHT',
     Phaser.Input.Keyboard.Key
@@ -72,6 +86,7 @@ export class RoomScene extends Phaser.Scene {
   private pets!: PetsLayer;
   private dragId: string | null = null; // placed item being dragged
   private dragOrigin: Tile | null = null;
+  private dragPose: { rotation: Rotation; flipped: boolean; version?: number } | null = null;
   private dragGrab: Tile = { x: 0, y: 0 }; // which tile of the item the finger grabbed
   private pointerDown = false;
   private disposed = false;
@@ -81,6 +96,10 @@ export class RoomScene extends Phaser.Scene {
   }
 
   init(data: RoomSceneData) {
+    this.disposed = false;
+    this.footsteps.reset();
+    this.path = [];
+    this.pathIsLocal = false;
     this.cfg = data;
   }
 
@@ -91,7 +110,7 @@ export class RoomScene extends Phaser.Scene {
         frameHeight: m.frameH,
       });
     }
-    this.load.image('interiors', `${ASSET_BASE}/interiors.png`);
+    loadItemSheets(this);
     this.load.spritesheet('room_builder', `${ASSET_BASE}/room_builder.png`, {
       frameWidth: TILE_SIZE,
       frameHeight: TILE_SIZE,
@@ -129,7 +148,9 @@ export class RoomScene extends Phaser.Scene {
     );
 
     const kb = this.input.keyboard!;
-    this.keys = kb.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT') as typeof this.keys;
+    // enableCapture is off: a captured key gets preventDefault page-wide, which swallowed W, A, S and D (and
+    // the arrows) in every text field while the room was on screen. Walking only needs to read the keys.
+    this.keys = kb.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT', false) as typeof this.keys;
     this.furniture = new FurnitureLayer(this);
     this.pets = new PetsLayer(this);
     this.input.on('pointerdown', this.onPointerDown, this);
@@ -142,22 +163,47 @@ export class RoomScene extends Phaser.Scene {
 
     this.syncPartner(useLive.getState().partner);
     this.cleanups.push(
+      usePetUi.subscribe((next, old) => {
+        this.syncReadyBall();
+        if (next.openPetId || next.actionPetId || next.throwFor) {
+          this.path = [];
+          this.pathIsLocal = false;
+        }
+        if (
+          next.openPetId !== old.openPetId ||
+          next.actionPetId !== old.actionPetId ||
+          next.throwFor !== old.throwFor
+        )
+          this.footsteps.reset();
+      }),
+      useSettings.subscribe((settings, old) => {
+        if (
+          settings.sound !== old.sound ||
+          settings.effectsVolume !== old.effectsVolume ||
+          settings.footsteps !== old.footsteps
+        )
+          this.footsteps.reset();
+      }),
       useLive.subscribe((s, prev) => {
         if (s.partner !== prev.partner) this.syncPartner(s.partner);
       }),
       bus.on('remoteMove', (p) => this.onRemoteMove(p)),
       bus.on('remotePets', (p) => this.pets.applyRemote(p)),
+      bus.on('remotePetFx', (fx) => this.onPetFx(fx)),
       usePets.subscribe((s, prev) => {
         if (s.pets !== prev.pets) this.pets.sync(s.pets);
       }),
       useItems.subscribe((s, prev) => {
-        if (s.items !== prev.items) this.onItemsChanged();
+        if (s.items !== prev.items || s.pending !== prev.pending) this.onItemsChanged();
       }),
       useEdit.subscribe((s, prev) => {
+        if (s.editing !== prev.editing || s.inventoryOpen !== prev.inventoryOpen)
+          this.footsteps.reset();
         if (
           s.editing !== prev.editing ||
           s.selectedId !== prev.selectedId ||
-          s.placingId !== prev.placingId
+          s.placingId !== prev.placingId ||
+          s.draft !== prev.draft
         )
           this.onEditChanged();
       }),
@@ -166,7 +212,32 @@ export class RoomScene extends Phaser.Scene {
           this.setArea(s.activeAreaId, s.viewEpoch, s.livingAreaId, s.status === 'legacy');
       }),
     );
+    this.cleanups.push(
+      registerPlacementGuard((item) => {
+        if (
+          this.disposed ||
+          item.area_id !== this.cfg.areaId ||
+          item.tile_x === null ||
+          item.tile_y === null
+        )
+          return { ok: false, reason: 'Choose a spot in the current room.' };
+        return validatePlacement(
+          this.placedItems(),
+          {
+            id: item.id,
+            key: item.item_key,
+            x: item.tile_x,
+            y: item.tile_y,
+            rotation: itemRotation(item),
+          },
+          this.avatarTiles(),
+        );
+      }),
+    );
     this.onItemsChanged();
+    const resetSteps = () => this.footsteps.reset();
+    document.addEventListener('visibilitychange', resetSteps);
+    this.cleanups.push(() => document.removeEventListener('visibilitychange', resetSteps));
     this.pets.sync(usePets.getState().pets);
     this.pets.setVisible(this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId);
     this.cfg.onReady?.();
@@ -176,9 +247,12 @@ export class RoomScene extends Phaser.Scene {
 
   /** Drops every outside listener. Safe to call more than once (game.destroy skips SHUTDOWN). */
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
     this.cleanups.forEach((fn) => fn());
     this.cleanups = [];
+    this.footsteps.reset();
+    resetAudioScope();
     this.scale?.off('resize', this.fit, this);
     this.furniture?.destroy();
     this.pets?.destroy();
@@ -198,6 +272,8 @@ export class RoomScene extends Phaser.Scene {
     };
     return {
       mine: { x: this.mine.x, y: this.mine.y, anim: this.mine.anim },
+      footstepRequests: this.footstepRequests,
+      readyBall: this.pets.debugReadyBall(),
       theirs:
         this.theirs && this.theirTarget
           ? { x: this.theirs.x, y: this.theirs.y, anim: this.theirs.anim }
@@ -237,10 +313,15 @@ export class RoomScene extends Phaser.Scene {
     legacy: boolean,
   ) {
     if (!this.mine || this.disposed) return;
+    hidePetActions();
+    this.furniture.setHidden(this.dragId, false);
     this.dragId = null;
     this.dragOrigin = null;
+    this.dragPose = null;
     this.pointerDown = false;
     this.path = [];
+    this.pathIsLocal = false;
+    this.footsteps.reset();
     this.furniture.hideGhost();
     this.furniture.select(null);
     this.cfg = { ...this.cfg, areaId, viewEpoch, livingAreaId, legacy };
@@ -294,9 +375,11 @@ export class RoomScene extends Phaser.Scene {
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer) {
+    if (this.disposed || usePetUi.getState().openPetId) return;
     this.pointerDown = true;
-    if (useEdit.getState().editing && canMutateHouse()) this.onEditDown(pointer);
-    else this.onTap(pointer);
+    if (useEdit.getState().editing) {
+      if (canMutateHouse()) this.onEditDown(pointer);
+    } else this.onTap(pointer);
   }
 
   private onPointerMove(pointer: Phaser.Input.Pointer) {
@@ -311,6 +394,7 @@ export class RoomScene extends Phaser.Scene {
           t.y - this.dragGrab.y,
           this.dragId,
           item.flipped,
+          itemRotation(item),
         );
     } else if (useEdit.getState().placingId) {
       this.moveGhostTo(t);
@@ -323,14 +407,20 @@ export class RoomScene extends Phaser.Scene {
     const id = this.dragId;
     const ghost = useEdit.getState().ghost;
     const origin = this.dragOrigin;
+    const version = this.dragPose?.version;
     this.endDrag();
     if (ghost && origin && (ghost.x !== origin.x || ghost.y !== origin.y)) {
       if (ghost.ok) {
-        void updateItem(id, { tile_x: ghost.x, tile_y: ghost.y }).then((ok) => {
+        const scope = captureAudioScope();
+        const operationId = crypto.randomUUID();
+        void updateItem(id, { tile_x: ghost.x, tile_y: ghost.y }, version).then((ok) => {
+          if (this.disposed || scope !== captureAudioScope()) return;
+          playInteractionSound(ok ? 'edit.move' : 'action.reject', { scope, operationId });
           if (!ok) toast("Couldn't move that. Try again.");
         });
       } else if (ghost.reason) {
         toast(ghost.reason);
+        playInteractionSound('action.reject');
       }
     }
   }
@@ -339,12 +429,70 @@ export class RoomScene extends Phaser.Scene {
     const target = this.worldTile(pointer);
     const pet = this.pets.hit(target.wx, target.wy);
     if (pet) {
-      openPet(pet); // tapping a pet opens its sheet instead of walking
+      this.petTapped(pet); // tapping a pet pats it instead of walking
       return;
     }
+    const { throwFor, actionViewEpoch } = usePetUi.getState();
+    if (
+      throwFor &&
+      actionViewEpoch === this.cfg.viewEpoch &&
+      (this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId) &&
+      this.pets.has(throwFor)
+    ) {
+      if (isWalkable(this.grid, target.x, target.y))
+        this.throwBall(throwFor, { x: target.x, y: target.y });
+      else stopThrow();
+      return;
+    }
+    hidePetActions();
     if (!isWalkable(this.grid, target.x, target.y)) return;
     const found = findPath(this.grid, pxToTile(this.mine.x, this.mine.y), target);
-    if (found) this.path = found.slice(1); // first step is the tile we're on
+    if (found) {
+      this.path = found.slice(1);
+      this.pathIsLocal = true;
+    } // first step is the tile we're on
+  }
+
+  // ---------------------------------------------------------------- pets
+
+  /** You patted a pet: it reacts here and on your partner's phone, and the action bar offers more. */
+  private petTapped(petId: string) {
+    const from = { x: this.mine.x, y: this.mine.y };
+    if (!this.pets.react(petId, from)) return;
+    playInteractionSound('pet.pat');
+    showPetActions(petId, this.cfg.viewEpoch);
+    this.emitPetFx({ kind: 'pet', pet_id: petId, from });
+    void interactWithPet(petId);
+  }
+
+  /** You threw a pet a ball: it shows on both phones and the pet runs to it. */
+  private throwBall(petId: string, tile: Tile) {
+    stopThrow();
+    const caught = beginInteraction();
+    const from = { x: this.mine.x, y: this.mine.y - TILE_SIZE / 2 };
+    if (!this.pets.addBall(petId, tile, () => caught('pet.retrieve', BALL_CLIPS.retrieve), from)) {
+      toast("Your pet can't reach that spot.");
+      playInteractionSound('action.reject');
+      return;
+    }
+    playInteractionSound('pet.throw');
+    this.emitPetFx({ kind: 'ball', pet_id: petId, tile, from });
+    void interactWithPet(petId);
+  }
+
+  private emitPetFx(fx: Pick<PetFx, 'kind' | 'pet_id' | 'tile' | 'from'>) {
+    bus.emit('localPetFx', {
+      ...fx,
+      by: this.cfg.me.user_id,
+      t: Date.now(),
+      area_id: this.cfg.livingAreaId,
+    });
+  }
+
+  /** Your partner patted a pet or threw it a ball. */
+  private onPetFx(fx: PetFx) {
+    if (fx.kind === 'pet') this.pets.react(fx.pet_id, fx.from);
+    else if (fx.tile) this.pets.addBall(fx.pet_id, fx.tile, undefined, fx.from);
   }
 
   // ---------------------------------------------------------------- edit mode
@@ -362,7 +510,13 @@ export class RoomScene extends Phaser.Scene {
   private placedItems(): PlacedItem[] {
     return this.visibleItems()
       .filter((i) => i.tile_x != null && i.tile_y != null)
-      .map((i) => ({ id: i.id, key: i.item_key, x: i.tile_x!, y: i.tile_y! }));
+      .map((i) => ({
+        id: i.id,
+        key: i.item_key,
+        x: i.tile_x!,
+        y: i.tile_y!,
+        rotation: itemRotation(i),
+      }));
   }
 
   private avatarTiles(): Tile[] {
@@ -381,11 +535,28 @@ export class RoomScene extends Phaser.Scene {
     const id = this.furniture.hit(t.wx, t.wy);
     useEdit.setState({ selectedId: id });
     const item = this.itemById(id);
+    if (itemBusy(id)) return;
+    if (item && id !== edit.selectedId) playInteractionSound('edit.select');
     if (item && item.tile_x != null && item.tile_y != null) {
       this.dragId = item.id;
       this.dragOrigin = { x: item.tile_x, y: item.tile_y };
-      this.dragGrab = { x: t.x - item.tile_x, y: t.y - item.tile_y };
-      this.updateGhost(item.item_key, item.tile_x, item.tile_y, item.id, item.flipped);
+      this.dragPose = {
+        rotation: itemRotation(item),
+        flipped: item.flipped,
+        version: item.placement_version,
+      };
+      this.dragGrab = itemDragGrab(CATALOG_BY_KEY[item.item_key], itemRotation(item), {
+        x: t.x - item.tile_x,
+        y: t.y - item.tile_y,
+      });
+      this.updateGhost(
+        item.item_key,
+        item.tile_x,
+        item.tile_y,
+        item.id,
+        item.flipped,
+        itemRotation(item),
+      );
       this.furniture.setHidden(item.id, true);
     }
   }
@@ -394,6 +565,7 @@ export class RoomScene extends Phaser.Scene {
     this.furniture.setHidden(this.dragId, false);
     this.dragId = null;
     this.dragOrigin = null;
+    this.dragPose = null;
     this.furniture.hideGhost();
     useEdit.setState({ ghost: null });
     this.onItemsChanged();
@@ -403,13 +575,15 @@ export class RoomScene extends Phaser.Scene {
   private moveGhostTo(t: Tile) {
     const item = this.itemById(useEdit.getState().placingId);
     if (!item) return;
-    const fp = CATALOG_BY_KEY[item.item_key].footprint!;
+    const pose = { ...item, ...useEdit.getState().draft };
+    const fp = resolveOwnedItemPose(CATALOG_BY_KEY[item.item_key], pose).footprint;
     this.updateGhost(
       item.item_key,
       t.x - Math.floor((fp.w - 1) / 2),
       t.y - Math.floor((fp.h - 1) / 2),
       undefined,
-      false,
+      pose.flipped,
+      itemRotation(pose),
     );
   }
 
@@ -419,13 +593,14 @@ export class RoomScene extends Phaser.Scene {
     y: number,
     excludeId: string | undefined,
     flipped: boolean,
+    rotation: Rotation,
   ) {
     const verdict = validatePlacement(
       this.placedItems(),
-      { id: excludeId, key, x, y },
+      { id: excludeId, key, x, y, rotation },
       this.avatarTiles(),
     );
-    this.furniture.showGhost(key, x, y, verdict.ok, flipped);
+    this.furniture.showGhost(key, x, y, verdict.ok, flipped, rotation);
     useEdit.setState({
       ghost: { x, y, ok: verdict.ok, reason: verdict.ok ? null : verdict.reason },
     });
@@ -440,39 +615,67 @@ export class RoomScene extends Phaser.Scene {
       return;
     }
     this.path = [];
+    this.pathIsLocal = false;
+    hidePetActions();
     this.furniture.select(this.itemById(selectedId) ?? null);
     if (placingId) {
       // Start the ghost on a free spot near the middle so it's visible straight away.
       const item = this.itemById(placingId);
       if (item) {
-        const fp = CATALOG_BY_KEY[item.item_key].footprint!;
-        const spot = this.findFreeSpot(item.item_key, fp.w, fp.h);
-        this.updateGhost(item.item_key, spot.x, spot.y, undefined, false);
+        const pose = { ...item, ...useEdit.getState().draft };
+        const fp = resolveOwnedItemPose(CATALOG_BY_KEY[item.item_key], pose).footprint;
+        const spot =
+          useEdit.getState().ghost ??
+          this.findFreeSpot(item.item_key, fp.w, fp.h, itemRotation(pose));
+        this.updateGhost(
+          item.item_key,
+          spot.x,
+          spot.y,
+          undefined,
+          pose.flipped,
+          itemRotation(pose),
+        );
       }
     } else if (!this.dragId) {
       this.furniture.hideGhost();
     }
   }
 
-  private findFreeSpot(key: string, w: number, h: number): Tile {
+  private findFreeSpot(key: string, w: number, h: number, rotation: Rotation): Tile {
     const def = CATALOG_BY_KEY[key];
     const rows = def.placement === 'wall' ? [0, 1, 2] : [6, 7, 8, 5, 9, 4, 10, 3, 11];
     const placed = this.placedItems();
     for (const y of rows)
       for (const x of [6, 7, 5, 8, 4, 9, 3, 10, 2, 11, 1, 12, 0, 13]) {
-        if (validatePlacement(placed, { key, x, y }, this.avatarTiles()).ok) return { x, y };
+        if (validatePlacement(placed, { key, x, y, rotation }, this.avatarTiles()).ok)
+          return { x, y };
       }
     return { x: 6, y: def.placement === 'wall' ? 0 : 6 + Math.min(0, h - w) };
   }
 
   /** Items changed (ours, the partner's, or a re-sync): redraw, rebuild walls, and move avatars off new furniture. */
   private onItemsChanged() {
+    const edit = useEdit.getState();
+    if (edit.placingId && edit.draft && !itemBusy(edit.placingId)) {
+      const item = this.itemById(edit.placingId);
+      if (!item || item.is_placed || item.placement_version !== edit.draft.version) {
+        cancelPlacing();
+        // A confirmed local Place also clears the draft here; only announce external conflicts.
+        if (!item?.is_placed) toast('That item changed. Choose it from inventory again.');
+      }
+    }
     const items = this.visibleItems();
     this.furniture.sync(items);
     this.grid = buildWalkGrid(ROOM_COLS, ROOM_ROWS, WALL_ROWS, blockedTiles(this.placedItems()));
     const livingItems = areaItems(useItems.getState().items, this.cfg.livingAreaId, this.cfg.legacy)
       .filter((i) => i.tile_x !== null && i.tile_y !== null)
-      .map((i) => ({ id: i.id, key: i.item_key, x: i.tile_x!, y: i.tile_y! }));
+      .map((i) => ({
+        id: i.id,
+        key: i.item_key,
+        x: i.tile_x!,
+        y: i.tile_y!,
+        rotation: itemRotation(i),
+      }));
     this.pets?.setGrid(buildWalkGrid(ROOM_COLS, ROOM_ROWS, WALL_ROWS, blockedTiles(livingItems)));
     const { editing, selectedId } = useEdit.getState();
     if (selectedId && !this.itemById(selectedId)) useEdit.setState({ selectedId: null });
@@ -481,10 +684,23 @@ export class RoomScene extends Phaser.Scene {
       // Conflict rule: the partner moved/removed the thing we're dragging, so cancel gracefully.
       const item = this.itemById(this.dragId);
       const o = this.dragOrigin;
-      if (!item || !item.is_placed || (o && (item.tile_x !== o.x || item.tile_y !== o.y)))
+      const pose = this.dragPose;
+      if (
+        !item ||
+        !item.is_placed ||
+        (o && (item.tile_x !== o.x || item.tile_y !== o.y)) ||
+        (pose &&
+          (itemRotation(item) !== pose.rotation ||
+            item.flipped !== pose.flipped ||
+            (pose.version !== undefined && item.placement_version !== pose.version)))
+      )
         this.endDrag();
     }
-    this.path = this.path.filter((t) => isWalkable(this.grid, t.x, t.y));
+    if (this.path.some((t) => !isWalkable(this.grid, t.x, t.y))) {
+      this.path = [];
+      this.pathIsLocal = false;
+      this.footsteps.reset();
+    }
     this.keepAvatarOnFloor();
     this.mine?.refresh();
   }
@@ -506,6 +722,7 @@ export class RoomScene extends Phaser.Scene {
     ]) {
       if (isWalkable(this.grid, here.x + dx, here.y + dy)) {
         this.path = [{ x: here.x + dx, y: here.y + dy }];
+        this.pathIsLocal = false;
         return;
       }
     }
@@ -525,6 +742,8 @@ export class RoomScene extends Phaser.Scene {
             me.x = c.x;
             me.y = c.y;
             this.path = [];
+            this.pathIsLocal = false;
+            this.footsteps.reset();
             return;
           }
         }
@@ -592,6 +811,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number) {
+    if (this.disposed) return;
     const dt = Math.min(deltaMs, 100) / 1000;
     this.updateMine(dt);
     this.updateTheirs(dt);
@@ -600,22 +820,43 @@ export class RoomScene extends Phaser.Scene {
   }
 
   private updatePets(dt: number) {
+    this.syncReadyBall();
     const partnerId = useLive.getState().partner?.user_id ?? null;
     this.pets.update(dt, isPetHost(this.cfg.me.user_id, partnerId), this.cfg.me.user_id, (p) =>
       bus.emit('localPets', { ...p, area_id: this.cfg.livingAreaId }),
     );
   }
 
+  private syncReadyBall() {
+    const ui = usePetUi.getState();
+    const here =
+      this.cfg.legacy || (this.cfg.areaId !== null && this.cfg.areaId === this.cfg.livingAreaId);
+    const armed =
+      ui.throwFor &&
+      ui.actionViewEpoch === this.cfg.viewEpoch &&
+      here &&
+      !ui.openPetId &&
+      !useEdit.getState().editing &&
+      this.pets?.has(ui.throwFor);
+    this.pets?.prepareThrow(armed ? { x: this.mine.x, y: this.mine.y - TILE_SIZE / 2 } : null);
+  }
+
   private updateMine(dt: number) {
     const k = this.keys;
-    const editing = useEdit.getState().editing;
-    const kx = editing
+    const inputBlocked =
+      useEdit.getState().editing || !!usePetUi.getState().openPetId || isTyping();
+    if (inputBlocked) {
+      this.path = [];
+      this.pathIsLocal = false;
+    }
+    const kx = inputBlocked
       ? 0
       : Number(k.D.isDown || k.RIGHT.isDown) - Number(k.A.isDown || k.LEFT.isDown);
-    const ky = editing
+    const ky = inputBlocked
       ? 0
       : Number(k.S.isDown || k.DOWN.isDown) - Number(k.W.isDown || k.UP.isDown);
     const me = this.mine;
+    const deliberate = !!(kx || ky) || this.pathIsLocal;
     let dx = 0;
     let dy = 0;
 
@@ -635,16 +876,37 @@ export class RoomScene extends Phaser.Scene {
       const step = WALK_SPEED * dt;
       const nx = stepToward(me.x, goal.x, step);
       const ny = stepToward(me.y, goal.y, step);
-      dx = nx - me.x;
-      dy = ny - me.y;
-      me.x = nx;
-      me.y = ny;
-      if (nx === goal.x && ny === goal.y) this.path.shift();
+      if (this.canStand(nx, me.y)) dx = nx - me.x;
+      if (this.canStand(me.x + dx, ny)) dy = ny - me.y;
+      me.x += dx;
+      me.y += dy;
+      if (me.x === goal.x && me.y === goal.y) this.path.shift();
+      if (!dx && !dy) this.path = [];
     }
 
     me.anim = dx || dy ? 'run' : 'idle';
     me.dir = dirFromVector(dx, dy, me.dir);
     me.refresh();
+    const settings = useSettings.getState();
+    const petUi = usePetUi.getState();
+    const audibleWalk =
+      deliberate &&
+      this.input.enabled &&
+      !inputBlocked &&
+      !useEdit.getState().inventoryOpen &&
+      settings.sound &&
+      settings.footsteps &&
+      settings.effectsVolume > 0 &&
+      !petUi.openPetId &&
+      !petUi.actionPetId &&
+      !petUi.throwFor &&
+      document.visibilityState !== 'hidden' &&
+      !document.querySelector('[role="dialog"], dialog[open]');
+    if (this.footsteps.advance(dx, dy, dt, !!audibleWalk)) {
+      this.footstepRequests++;
+      playInteractionSound('avatar.step');
+    }
+    if (!this.path.length) this.pathIsLocal = false;
   }
 
   private canStand(x: number, y: number) {

@@ -1,0 +1,21 @@
+Pocket Home original interaction audio — issue #3, 2026-11-04.
+
+These 35 short cues are original procedural Pocket Home sounds selected from
+the user-reviewed local audition. No third-party recordings or audio packs are
+included in this production folder. Aj_ and Kenney alternatives remain review
+inputs under frontend/art/audio-review and are not shipped here.
+
+Reproduce from frontend/ with:
+  npm run audio:sync
+Verify with:
+  npm run audio:check
+
+Selection: frontend/src/lib/audioClips.ts.
+Source recipes: frontend/scripts/audio-review/options.ts.
+Renderer: frontend/scripts/audio-review/render.ts.
+Exporter: frontend/scripts/build-game-audio.ts.
+manifest.json pins sizes, SHA-256 hashes, duration and measured peak/RMS levels.
+
+Preparation: deterministic tone/noise synthesis, mono 24 kHz PCM16 WAV,
+RMS normalization with a 0.72 peak ceiling. The runtime applies master volume
+and shared headroom separately. The full 90-choice audition is not installed.

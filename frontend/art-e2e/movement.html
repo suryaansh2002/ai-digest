@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Local movement proof</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      body {
+        background: #f5ead7;
+        color: #2a2145;
+        font: 16px system-ui;
+        margin: 20px;
+      }
+      canvas {
+        image-rendering: pixelated;
+        max-width: 100%;
+      }
+    </style>
+    <script>
+      window.AudioContext = undefined;
+      window.webkitAudioContext = undefined;
+    </script>
+  </head>
+  <body>
+    <h1>Real room scene: local walking</h1>
+    <p>
+      Standalone disposable artwork fixture. Audio APIs are disabled; counters verify cue requests,
+      not speaker output.
+    </p>
+    <p id="status">Loading…</p>
+    <div id="room"></div>
+    <script type="module" src="./movement-proof.ts"></script>
+  </body>
+</html>

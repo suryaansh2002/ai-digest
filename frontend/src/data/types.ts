@@ -20,6 +20,9 @@ export type Room = {
   house_type_key: string;
   house_type_version: number;
   area_expansion_enabled: boolean;
+  /** Both absent only on the pre-0021 schema. Never infer legacy from malformed values. */
+  furniture_rotation_enabled?: boolean;
+  furniture_contract_version?: 1 | 2;
 };
 
 export type Area = {

@@ -33,7 +33,8 @@ do $$ declare n int; begin
   assert (select count(*) from profiles) = 1, 'C sees other profiles';
   begin update rooms set coins = 9999; raise exception 'C edited coins'; exception when insufficient_privilege then null; end;
   update rooms set name = 'hacked'; get diagnostics n = row_count; assert n = 0, 'C renamed room';
-  update items set tile_x = 0; get diagnostics n = row_count; assert n = 0;
+  begin update items set tile_x = 0; raise exception 'direct item update allowed';
+  exception when insufficient_privilege then null; end;
 end $$;
 do $$ begin
   begin perform public.buy_item((select id from room_a), 'food_berries'); raise exception 'C bought';

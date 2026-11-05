@@ -63,7 +63,7 @@ describe('saved room persistence', () => {
       members: legacy.members,
     });
     expect(useItems.getState().items).toEqual(
-      legacy.items.map((item) => ({ ...item, area_id: null })),
+      legacy.items.map((item) => ({ ...item, area_id: null, rotation: 0, placement_version: 0 })),
     );
     expect(usePets.getState()).toMatchObject({ pets: legacy.pets, eggs: legacy.eggs });
     expect(useQuests.getState()).toMatchObject({
@@ -82,7 +82,7 @@ describe('saved room persistence', () => {
     await saveSnapshot();
     const loaded = await loadSnapshot();
     expect(loaded).toMatchObject({
-      v: 2,
+      v: 3,
       savedAt,
       profile: snap.profile,
       room: snap.room,

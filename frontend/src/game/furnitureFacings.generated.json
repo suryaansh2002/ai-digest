@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "sheet": {
+    "key": "furniture_facings",
+    "url": "/assets/rooms/facings.png",
+    "width": 256,
+    "height": 64,
+    "sha256": "52b9d255c261cc92cca208c12f25d1be4a35c45e01ca7a5002647fe4b9cb430e"
+  },
+  "frames": {
+    "sofa_cozy_grey_180": {
+      "sheet": "furniture_facings",
+      "x": 2,
+      "y": 2,
+      "w": 48,
+      "h": 32
+    },
+    "sofa_cozy_grey_270": {
+      "sheet": "furniture_facings",
+      "x": 54,
+      "y": 2,
+      "w": 32,
+      "h": 48
+    },
+    "sofa_cozy_grey_90": {
+      "sheet": "furniture_facings",
+      "x": 90,
+      "y": 2,
+      "w": 32,
+      "h": 48
+    },
+    "sofa_cozy_rose_180": {
+      "sheet": "furniture_facings",
+      "x": 126,
+      "y": 2,
+      "w": 48,
+      "h": 32
+    },
+    "sofa_cozy_rose_270": {
+      "sheet": "furniture_facings",
+      "x": 178,
+      "y": 2,
+      "w": 32,
+      "h": 48
+    },
+    "sofa_cozy_rose_90": {
+      "sheet": "furniture_facings",
+      "x": 214,
+      "y": 2,
+      "w": 32,
+      "h": 48
+    }
+  },
+  "credits": [
+    {
+      "author": "Bitglow",
+      "source_url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "license_url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "notice_file": "docs/issue-2/licenses/bitglow.txt",
+      "notice_sha256": "e6fdcb0695c966a25d3c528727b01501078352b8c59bf7ac8c08ad29f04ed626",
+      "title": "Pixel Interior free kitchen, bathroom and bedroom packs",
+      "permission_summary": "Personal/commercial project use and modifications permitted. No standalone redistribution/resale, asset-pack reuse or sharing outside the project team. Credit appreciated.",
+      "changes": "Native sprite crops and atlas layout.",
+      "additional_sources": [
+        "https://bitglow.itch.io/pixelinterior-bedroom",
+        "https://bitglow.itch.io/pixelinterior-bathroom"
+      ]
+    }
+  ],
+  "changes": "Native approved furniture-facing crops and atlas layout. No rescaling, recolouring or bitmap rotation."
+}

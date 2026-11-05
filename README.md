@@ -18,7 +18,7 @@ and browser tests need a running Docker engine. Browser tests use disposable loc
 Supabase services and Playwright's Chromium/WebKit binaries; see
 [testing instructions](docs/TESTING.md). No personal Supabase project is needed for tests.
 
-1. **Supabase.** Create a free project. In the SQL Editor run, in filename order, everything in `backend/supabase/migrations/` (currently through `0019_word_guess.sql`) and then `backend/supabase/seed_catalog.sql`. Apply the complete 0011 file in one transaction; see [the database/operator notes](docs/ISSUE_1_PHASE_2_DATABASE.md). Its expansion switch defaults off until the area-aware client is ready.
+1. **Supabase.** Create a free project. In the SQL Editor run, in filename order, everything in `backend/supabase/migrations/` (currently through `0020_pet_interactions.sql`) and then `backend/supabase/seed_catalog.sql`. Apply the complete 0011 file in one transaction; see [the database/operator notes](docs/ISSUE_1_PHASE_2_DATABASE.md). Its expansion switch defaults off until the area-aware client is ready.
    - Authentication: for two known users, turn off "Confirm email" (the default email sending is heavily rate-limited).
    - When you are both signed in, turn off public sign-ups (Authentication, Sign In / Providers).
 2. **Environment files** (all git-ignored):
@@ -65,7 +65,7 @@ Two notifications: "your partner posted" and a once-a-day "quest is waiting" rem
 
 - **Subscribe:** Settings → Notifications → on. The service worker (`frontend/public/push-sw.js`, loaded by the generated one) shows the notification; the app saves the device in `push_subscriptions` through `POST /v1/push/subscribe` (own rows only, RLS).
 - **Partner posted:** a database trigger on `quest_posts` calls `POST /v1/hooks/quest-posted` through `pg_net`. It is fire-and-forget and swallows errors, so a sleeping server can't fail a post.
-- **Daily reminder:** `pg_cron` calls `POST /v1/jobs/daily-reminder` once a day (default 11:00 UTC = 19:00 Singapore). The server skips anyone who posted and reminds each room at most once per local day (`rooms.last_reminder_date`).
+- **Daily reminder:** `pg_cron` calls `POST /v1/jobs/daily-reminder` every 15 minutes, and the server only acts during each house's own reminder hour (`POCKET_REMINDER_HOUR`, default 23 = 11pm in the house's time zone). The server skips anyone who posted and reminds each room at most once per local day (`rooms.last_reminder_date`).
 - **Secrets:** both calls carry a shared `x-webhook-secret` header. The VAPID **private** key and the Supabase **secret** key live only in `backend/.env` locally and in the host's env vars when deployed. All server env vars carry a `POCKET_` prefix (e.g. `POCKET_VAPID_PRIVATE_KEY`) because the server is co-hosted inside another app. The public VAPID key is `VITE_VAPID_PUBLIC_KEY` in the frontend.
 - **Keys:** generate a new VAPID pair with `py_vapid` (see `backend/README.md`). Changing the public key invalidates existing subscriptions; people just turn notifications on again.
 - **At deploy time:** fill in the two placeholders in `backend/supabase/push_hooks.sql` and run it once in the SQL Editor (never commit it filled in).

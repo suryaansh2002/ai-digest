@@ -1,5 +1,10 @@
 # Physical-device release checks
 
+Issue #2's additional furniture/touch, room-edge and offline review is tracked
+in [Phase 4 acceptance](ISSUE_2_PHASE_4_ACCEPTANCE.md#physical-iphone-review-manual).
+Those physical checks remain unperformed; automated screenshots are linked
+separately from their manual results.
+
 Run these on both intended iPhones against the release candidate, using dedicated
 test accounts and photos. Chromium and Playwright WebKit cannot establish these
 OS-level behaviors. Record the build, iOS versions, device models, date and results

@@ -1,11 +1,16 @@
-import { CATALOG_BY_KEY } from '../game/catalog';
+import { CATALOG_BY_KEY, type CatalogEntry } from '../game/catalog';
+import { itemSheet } from '../game/itemSheets';
 import { SHEET_COLS, floorFrame, wallFrame } from '../game/themes';
 
 const BOX = 48;
 
 /** A catalog item's sprite cut out of the sheet with CSS (pixel-crisp), fitted into a small box. */
 export function SpriteIcon({ itemKey, box = BOX }: { itemKey: string; box?: number }) {
-  const def = CATALOG_BY_KEY[itemKey];
+  return <CatalogIcon entry={CATALOG_BY_KEY[itemKey]} box={box} />;
+}
+
+/** The same renderer also accepts prepared definitions before catalogue publication. */
+export function CatalogIcon({ entry: def, box = BOX }: { entry?: CatalogEntry; box?: number }) {
   if (def?.kind === 'egg')
     return (
       <span
@@ -20,12 +25,12 @@ export function SpriteIcon({ itemKey, box = BOX }: { itemKey: string; box?: numb
   if (def?.kind === 'wall' || def?.kind === 'floor') {
     const frames =
       def.kind === 'wall'
-        ? [wallFrame(itemKey, 0, 0, 3), wallFrame(itemKey, 0, 1, 3), wallFrame(itemKey, 0, 2, 3)]
+        ? [wallFrame(def.key, 0, 0, 3), wallFrame(def.key, 0, 1, 3), wallFrame(def.key, 0, 2, 3)]
         : [
-            floorFrame(itemKey, 0, 0),
-            floorFrame(itemKey, 1, 0),
-            floorFrame(itemKey, 0, 1),
-            floorFrame(itemKey, 1, 1),
+            floorFrame(def.key, 0, 0),
+            floorFrame(def.key, 1, 0),
+            floorFrame(def.key, 0, 1),
+            floorFrame(def.key, 1, 1),
           ];
     const cols = def.kind === 'wall' ? 1 : 2;
     const scale = def.kind === 'wall' ? 1.5 : 1.5;
@@ -74,7 +79,7 @@ export function SpriteIcon({ itemKey, box = BOX }: { itemKey: string; box?: numb
           width: s.w,
           height: s.h,
           flex: 'none',
-          backgroundImage: 'url(/assets/limezu/interiors.png)',
+          backgroundImage: `url(${itemSheet(def).url})`,
           backgroundPosition: `-${s.x}px -${s.y}px`,
           imageRendering: 'pixelated',
           transform: `scale(${scale})`,

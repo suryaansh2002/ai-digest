@@ -6,11 +6,19 @@ import { clearAreas, loadAreas } from './areas';
 import { useItems } from './items';
 import { usePets } from './pets';
 import { useQuests } from './quests';
+import { acceptFurnitureRoom } from './furnitureContract';
 
 let refreshEpoch = 0;
 function clearHouseStores() {
   clearAreas();
-  useItems.setState({ items: [], loaded: false });
+  useItems.setState({
+    items: [],
+    loaded: false,
+    pending: {},
+    unconfirmed: {},
+    error: null,
+    saveError: null,
+  });
   usePets.setState({ pets: [], eggs: [], loaded: false });
   useQuests.setState({ posts: [], reactions: [], loaded: false });
 }
@@ -54,6 +62,8 @@ async function loadAll(session: Session) {
   ]);
   const ids = (memberRows ?? []).map((m) => m.user_id);
   const members = must(await supabase.from('profiles').select('*').in('id', ids));
+  if (!acceptFurnitureRoom(room as Room, useSession.getState().room))
+    throw new Error('Invalid furniture contract');
   return { profile: profile as Profile, room: room as Room, members: (members ?? []) as Profile[] };
 }
 
@@ -94,6 +104,20 @@ export const useSession = create<SessionState>((set, get) => ({
         members: [],
         fromSnapshot: false,
       });
+      return;
+    }
+    if (navigator.onLine === false) {
+      const snap = await offline.loadSnapshot();
+      if (epoch !== refreshEpoch) return;
+      if (snap && snap.profile.id === session.user.id) {
+        set({ session });
+        offline.hydrate(snap);
+      } else
+        set({
+          session,
+          status: 'error',
+          authMessage: "Couldn't load your room. Reconnect to load this account.",
+        });
       return;
     }
     try {
@@ -163,7 +187,8 @@ export async function refreshRoom(roomId: string) {
     data &&
     useSession.getState().room === previous.room &&
     useSession.getState().profile === previous.profile &&
-    !useSession.getState().fromSnapshot
+    !useSession.getState().fromSnapshot &&
+    acceptFurnitureRoom(data as Room, previous.room)
   ) {
     useSession.setState({ room: data as Room });
   }

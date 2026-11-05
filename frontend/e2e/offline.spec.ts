@@ -1,46 +1,7 @@
 import { test, expect, ready } from './helpers';
+import { savedCopy } from './offline-helpers';
 
 test.use({ baseURL: process.env.POCKET_E2E_PRODUCTION_URL });
-
-async function savedCopy(page: import('@playwright/test').Page) {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  // Finish live loading before navigation so WebKit does not report cancelled
-  // cross-origin reads as page errors. The offline boundary starts below.
-  await expect(page.getByRole('button', { name: 'Edit room' })).toBeEnabled();
-  await page.waitForLoadState('networkidle');
-  await page.reload();
-  await ready(page);
-  await expect
-    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
-    .toBe(true);
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const databases = await indexedDB.databases();
-        if (!databases.some((database) => database.name === 'keyval-store')) return false;
-        return new Promise<boolean>((resolve, reject) => {
-          const opened = indexedDB.open('keyval-store');
-          opened.onerror = () => reject(opened.error);
-          opened.onsuccess = () => {
-            const database = opened.result;
-            const transaction = database.transaction('keyval');
-            const request = transaction.objectStore('keyval').get('pocket-home.snapshot');
-            request.onsuccess = () => {
-              database.close();
-              resolve(Boolean(request.result?.room && request.result?.items?.length === 4));
-            };
-            request.onerror = () => {
-              database.close();
-              reject(request.error);
-            };
-          };
-        });
-      }),
-    )
-    .toBe(true);
-}
 
 test('production service worker opens a saved room offline and recovers after reconnecting', async ({
   home,
@@ -79,7 +40,7 @@ test('signing out removes the saved room before an offline reload', async ({ hom
   ).toHaveCount(0);
 });
 
-test('v2 saves the complete house and reopens the selected room read only offline', async ({
+test('v3 saves the complete house and reopens the selected room read only offline', async ({
   home,
 }) => {
   const a = home.a.page;
@@ -103,7 +64,7 @@ test('v2 saves the complete house and reopens the selected room read only offlin
               database.close();
               const s = read.result;
               resolve(
-                s?.v === 2 &&
+                s?.v === 3 &&
                   s.areaContext?.complete &&
                   s.areaContext.areas.length === 4 &&
                   s.areaContext.areas.some(

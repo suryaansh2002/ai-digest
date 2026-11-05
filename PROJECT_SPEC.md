@@ -1,5 +1,64 @@
 # PROJECT SPEC: A Shared Pixel Room for Two (PWA)
 
+> **Issue #60 bugfix update (2026-11-05):** Pet Play/throw input now belongs to
+> the scene view that opened it. Changing rooms, entering Edit, opening Details
+> or removing the pet cancels pending local interaction state. A stale throw
+> cannot consume the next room's movement tap. Valid living-room simulation and
+> partner events continue while hidden. The ball uses an original pixel drawing
+> with a short flight and static reduced-motion alternative; hearts and ball
+> drawings have explicit bounded cleanup. Findings, regression results and the
+> outstanding physical iPhone freeze investigation are tracked in
+> [issue #60 notes](docs/ISSUE_60_PET_PLAY_MOVEMENT.md). No SQL migration or new
+> economy behaviour is involved; local implementation is not a hosted release.
+>
+> The approved small-animation follow-up adds local ready feedback, one landing
+> bounce, catch sparkle, facing/nodding on pats, confirmed feeding feedback and
+> control transitions. All have reduced-motion alternatives and bounded cleanup.
+> [Polish tracker](docs/ISSUE_60_ANIMATION_POLISH.md) records verification.
+> Returning/carrying the ball and dedicated species/character art are deferred
+> to separate issue #61.
+
+> **Issue #3 development update (2026-11-04):** Furniture rotation and interaction
+> audio share one branch/PR. Local checkpoints M1?M5 are complete; Phase 5 implementation and
+> verification are recorded in [Phase 5 evidence](docs/ISSUE_3_PHASE_5_CONTROLS.md).
+> The [seven-phase tracker](docs/ISSUE_3_FURNITURE_ROTATION_PLAN.md) remains the
+> active issue plan, separate from the original product phases below.
+>
+> Two approved sofas have genuine native views and shared drawing/geometry.
+> Rotate keeps the top-left tile; drafts retain changes until Place; versioned
+> full-pose writes, monotonic sync and reconciliation protect partner edits.
+> New offline snapshots use v3; v1/v2 copies still open read only. Modern invalid
+> data never silently becomes a zero-angle legacy pose. Paused contract-2 houses
+> can preserve existing directions but cannot make new turns.
+>
+> Typed local sound owners cover furniture, navigation, pets, purchases, social
+> actions and the three registered games. Wallet refreshes and remote events are
+> silent; reward cues require actual award results. Shared lifecycle/resource
+> bounds, 35 original WAVs, 30% initial volume and optional footsteps remain.
+>
+> Migration 0021 and generated catalogue capabilities retain off-by-default house
+> activation. No hosted SQL/enablement, economy change or new asset selection
+> occurs in Phase 5. The oldest recorded direct-PATCH client is intentionally
+> write-blocked after 0021 and must upgrade; the seven-argument RPC is a separate
+> compatibility path. [Phase 3 evidence](docs/ISSUE_3_PHASE_3_AUDIO.md) retains
+> native PCM results and the Windows WebKit API gap. Actual physical listening
+> remains Phase 6. Ask before services; interactive preview remains off.
+>
+> **Issue #2 development update (2026-11-03):** All 113 room-art additions were
+> selected in Phase 1 (`8b91e68`). Phase 2 (`1195e49`, pushed) prepares a reproducible
+> atlas and shared image lookup. Phase 3 adds 113 paid entries to the 50 existing
+> catalogue entries and generates matching SQL/guide tables. No schema migration
+> is needed. Starter grants, existing prices and house rules are unchanged.
+> Hosted catalogue application is a separate release action. Progress:
+> [art plan](docs/ISSUE_2_ROOM_ART_PLAN.md),
+> [Phase 2 evidence](docs/ISSUE_2_PHASE_2_PREPARATION.md),
+> [Phase 3 evidence](docs/ISSUE_2_PHASE_3_CATALOGUE.md).
+> Saved per-room wall/floor choices remain issue #7.
+> Phase 4 automated/visual acceptance and remaining manual phone checks are in
+> [docs/ISSUE_2_PHASE_4_ACCEPTANCE.md](docs/ISSUE_2_PHASE_4_ACCEPTANCE.md).
+> Local tests pass; physical-device results and hosted release actions are
+> recorded separately when performed.
+
 > **Issue #1 update (2026-11-01):** The approved house design and phase tracker are
 > in [docs/ISSUE_1_HOUSE_AREAS_PLAN.md](docs/ISSUE_1_HOUSE_AREAS_PLAN.md).
 > Migration 0011 adds the database foundation: four free starter rooms, six total
@@ -294,9 +353,11 @@ Plain, friendly, short. Sentence case. Buttons say exactly what they do ("Take p
 - **Conflict rule:** last write wins. If the partner moves an item you're dragging, cancel your drag gracefully.
 
 ### 7.5 Pets in the room
-- Pets wander randomly on walkable tiles, pause, idle-animate, and occasionally "sleep" in a spot.
+- Pets wander randomly on walkable tiles, pause, idle-animate, and occasionally "sleep" in a spot. Sleeping is a curled-up side pose (sheet row 8, drawn facing left and flipped for right); playing (row 9) happens after a pat or a caught ball and, for a loved pet, spontaneously. `PetSim.play` and `playful` drive it, the host broadcasts an optional `playing` flag, and reduced motion holds the first frame. Rows 8 and 9 are derived from the idle art by `scripts/process_pets.py` for every species (issue #16, see ASSETS.md).
 - **Sync approach:** to avoid both clients simulating different paths, the **pet host** is the online user with the lexicographically smaller `user_id`. The host simulates and broadcasts pet positions at ~2 Hz; the other client interpolates. If a user is alone, they simulate locally. Persisting pet positions to the DB is **not** required; pets can start at a default tile on load.
-- Tapping a pet opens the pet sheet (name, species, rarity, fullness, feed button).
+- Tapping a pet in the room pats it (issue #11): `PetsLayer.react` hops it and floats a heart (reduced motion: no movement, the heart just shows), `playSound('purr')`, and the pet action bar (`features/pets/PetActions.tsx`) appears with **Play** and **Details** and hides itself after 8 s or when the floor is tapped. Details opens the pet sheet (name, species, rarity, fullness, feed button, "Feeling loved"), which is also reachable from the Pets tab.
+- **Play:** Play arms `usePetUi.throwFor`; the next floor tap on a walkable tile drops a 🎾 there. Whichever phone is simulating the pets (`isPetHost`, or the one running them because the host went quiet) sends the pet along `startChase` (`game/pets.ts`); both phones remove the ball and react when the pet is within 9 px of it, or after 12 s.
+- **Sync:** pats and throws go over a `pet-fx` realtime broadcast (`PetFx` in `game/petsNet.ts`), validated by `acceptPetFx` (from the partner, about the living area, whole-number tile). The state that outlasts the moment is `pets.last_petted_at`, written by `pet_interact(p_pet)` (migration 0020: members only, at most one write per pet per 10 s, never changes fullness or coins; clients cannot write the column). `isLoved` (two hours) drives the 💗 emote and the sheet line. There is deliberately no coin reward and no decay: attention is a nicety, never a chore.
 
 ---
 
@@ -770,7 +831,7 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
   5. Insert the `quest_posts` row. The DB trigger awards coins/streak. Show a small coin-gain animation and refresh the HUD from the realtime `rooms` update.
 - **Display:** photos load through **signed URLs** (about 1 hour expiry), requested in batches and cached in memory. Show blur/skeleton placeholders.
 - **Feed tab:** reverse-chronological list of posts from both people, grouped by day. Each post: photo (the feed image, over the blurred thumbnail while it loads; a gallery on tap), prompt, caption, who/when, and a reaction summary with one **React** button that opens the tray (❤️ 😂 😮 🥹 🔥; one reaction per person per post, tap again to remove; you cannot react to your own post).
-- **Photo gallery** (`PhotoGallery.tsx`, owned by the Feed over the visible posts, newest first): horizontal scroll-snap swipe between photos, pinch zoom and pan, a Zoom button, swipe down to close, tap toggles the controls, double tap sends a heart (set, never removed), a bottom reaction bar and who/when/caption, the position (n / total), neighbour photos signed and preloaded with the feed image shown at once under the full photo, page scroll locked, focus handed back on close, keys heard on the whole window. The gesture maths is in `src/lib/gestures.ts`. Posts are kept newest first by `byNewest` wherever one is added, so the order never depends on arrival time.
+- **Photo gallery** (`PhotoGallery.tsx`, owned by the Feed over the visible posts, newest first): horizontal scroll-snap swipe between photos, pinch zoom and pan, a Zoom button, swipe down to close, tap toggles the controls, double tap sends a heart (set, never removed), a bottom reaction bar and who/when/caption, the position (n / total), neighbour photos signed and preloaded with the feed image shown at once under the full photo, page scroll locked, focus handed back on close, keys heard on the whole window. The gesture maths is in `src/lib/gestures.ts`. Posts are kept newest first by `byNewest` wherever one is added, so the order never depends on arrival time. **Save** (issue #53): a header button saves the full-size photo on screen with `savePhoto` (`src/lib/savePhoto.ts`): the photo is fetched from its signed URL and, where `navigator.canShare({files})` allows, handed to the system share sheet (iOS and Android: Save Image puts it in Photos); a refused share falls back to a download, closing the sheet (`AbortError`) is not an error, and anywhere else it downloads `pocket-home-<date>-<author>.jpg` via a temporary link. It needs a connection and is disabled offline.
 - **House name** (issue #36, migration 0017): `rooms.name` is trimmed and must be 1 to 40 characters with no control characters (a trigger and a check constraint); either member can rename it from Settings (`RenameHouse`, `renameHouse` in `src/data/house.ts`) and the other person's screen follows through the live room update.
 - **Today card** at the top of the Quests tab: today's prompt, your status, partner's status ("waiting for you" / "posted"), current streak.
 - Config flag `REVEAL_AFTER_POSTING` (default `false`): when `true`, you can only see your partner's photo for today after posting your own.
@@ -779,7 +840,8 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 ### 10.3b Coins (summary of economy)
 - Start: 200 coins. Quest post: +10 each. Both post same day: +20 bonus. Every 7th streak day: +50.
 - Prices follow per-class bands (indoor: furniture 15 to 180, floor decor 20 to 45, rugs 25 to 60, wall decor 25 to 60, food 5 to 12, egg 50). **Garden items are about 20% cheaper** (the garden is optional). New areas are free and unlocked; the coin cost is the furniture inside. Wall and floor themes are free.
-- Mini-games (issue #8) will pay about 5 coins per game, capped at 20 coins a day per person.
+- Mini-games pay 5 coins for each round you play (win or lose), capped at 20 coins a day per person (`award_game_coins`, migration 0013; a test keeps the numbers in step). At the cap they are about 46% of a devoted couple's income.
+- Checked against the real catalogue after #49: 146 placeable items averaging 56.5 coins, 8,255 coins to own everything (about 93 days devoted, 177 typical, 332 casual).
 - The numbers live in `src/game/economy.ts` and are modelled in `src/game/economyModel.ts` (`npm run economy`); `docs/ECONOMY.md` explains how to price a new item. Tests keep the reward numbers in step with the database and fail if a catalogue item leaves its band.
 - There is no real money anywhere in this app.
 
@@ -793,7 +855,7 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 - Pick one of the available **pre-made character sprites** + an accent colour + display name. Layered outfit/hair customization is in the Backlog.
 
 ### 10.7 Settings
-- Profile, accent colour, character, sign out, "Install this app" help (iOS instructions: Share, then Add to Home Screen), app version, sound on/off (default off), reduced-motion override.
+- Profile, accent colour, character, sign out, "Install this app" help (iOS instructions: Share, then Add to Home Screen), app version, sound on/off (currently defaults on; preserve the saved choice), reduced-motion override.
 
 ---
 
@@ -812,7 +874,7 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 ## 12. iOS PWA gotchas (build with these in mind)
 
 - Storage and sessions in the installed PWA are **separate from Safari**. The human must sign in again inside the installed app.
-- **Audio** is blocked until a user gesture. Unlock/resume the audio context on the first tap; keep sound off by default.
+- **Audio** can be blocked until a user gesture. Unlock/resume through eligible user gestures and preserve the saved sound choice (currently on by default). Issue #3 will harden mute/background/voice handling; do not infer audible iPhone behaviour from mocked tests alone.
 - **No haptics** (Vibration API unsupported on iOS). Use visual feedback instead.
 - Backgrounded PWAs are suspended: sockets die. Re-sync on `visibilitychange` (Section 9).
 - iOS may evict site data if the app is unused for a long time. Anything important lives in Supabase; local storage is only a cache.

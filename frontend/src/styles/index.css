@@ -151,6 +151,64 @@ button {
     flex-direction: column;
   }
 }
+/* The little bar for the pet you just tapped: Play and Details. Sits just above the dock. */
+.pet-bar {
+  animation: pet-bar-appear 140ms ease-out;
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 84px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 360px;
+  margin-inline: auto;
+  padding: 6px 8px;
+  background: var(--dusk);
+  color: var(--mist);
+  border: 2px solid color-mix(in srgb, var(--mist) 55%, transparent);
+  box-shadow: inset -2px -2px 0 rgb(0 0 0 / 0.25), inset 2px 2px 0 rgb(255 255 255 / 0.08);
+}
+.pet-bar button:active {
+  filter: brightness(1.12);
+  animation: pet-button-press 120ms ease-out;
+}
+.pet-feed-portrait {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.pet-fed { animation: pet-feed-hop 420ms ease-out; }
+.pet-food-pop {
+  position: absolute;
+  top: 0;
+  right: -6px;
+  pointer-events: none;
+  animation: pet-food-rise 800ms ease-out both;
+}
+.pet-fullness-fill { transition: width 280ms ease-out; }
+@keyframes pet-bar-appear {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pet-button-press {
+  50% { transform: translateY(1px); }
+}
+@keyframes pet-feed-hop {
+  35% { transform: translateY(-4px); }
+  70% { transform: translateY(1px); }
+}
+@keyframes pet-food-rise {
+  from { opacity: 1; transform: translateY(4px); }
+  to { opacity: 0; transform: translateY(-12px); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .pet-bar {
+    bottom: 12px;
+    inset-inline: 12px 84px;
+    margin-inline: 0;
+  }
+}
 /* The action dock above the tab bar, with its icon-over-label buttons. */
 .pixel-dock {
   display: flex;

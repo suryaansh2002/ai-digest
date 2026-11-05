@@ -1,22 +1,50 @@
 import { useState } from 'react';
 import { startRound, tttMove, useGames } from '../../data/games';
 import { cellsOf, markFor, recordedLine, winningLine, type Mark } from '../../game/ticTacToe';
-import { playSound } from '../../lib/sound';
+import { beginInteraction } from '../../lib/interaction';
 import { toast } from '../decorate/editStore';
 import type { TurnPlayProps } from './registry';
 
 // Original 8x8 pixel art for the marks. '#' is a filled pixel.
 const ART: Record<Mark, string[]> = {
-  X: ['#......#', '.#....#.', '..#..#..', '...##...', '...##...', '..#..#..', '.#....#.', '#......#'],
-  O: ['..####..', '.######.', '##....##', '##....##', '##....##', '##....##', '.######.', '..####..'],
+  X: [
+    '#......#',
+    '.#....#.',
+    '..#..#..',
+    '...##...',
+    '...##...',
+    '..#..#..',
+    '.#....#.',
+    '#......#',
+  ],
+  O: [
+    '..####..',
+    '.######.',
+    '##....##',
+    '##....##',
+    '##....##',
+    '##....##',
+    '.######.',
+    '..####..',
+  ],
 };
 // Colours come from the theme tokens; the letters X and O differ in shape too, so colour is never the only cue.
 const TINT: Record<Mark, string> = { X: 'text-berry-strong', O: 'text-sky' };
 
 function MarkArt({ mark }: { mark: Mark }) {
   return (
-    <svg viewBox="0 0 8 8" className={`h-3/4 w-3/4 ${TINT[mark]}`} shapeRendering="crispEdges" fill="currentColor" aria-hidden>
-      {ART[mark].flatMap((row, y) => [...row].map((c, x) => (c === '#' ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} /> : null)))}
+    <svg
+      viewBox="0 0 8 8"
+      className={`h-3/4 w-3/4 ${TINT[mark]}`}
+      shapeRendering="crispEdges"
+      fill="currentColor"
+      aria-hidden
+    >
+      {ART[mark].flatMap((row, y) =>
+        [...row].map((c, x) =>
+          c === '#' ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} /> : null,
+        ),
+      )}
     </svg>
   );
 }
@@ -36,14 +64,24 @@ export function TicTacToe({ session: opened, me, partnerName, onExit, onNewRound
   async function play(cell: number) {
     if (!myTurn || busy || cells[cell]) return;
     setBusy(true);
+    const sound = beginInteraction();
     const result = await tttMove(session, cell);
     setBusy(false);
     if ('error' in result) {
-      playSound('error');
+      sound('action.reject');
       toast(result.error);
       return;
     }
-    playSound(result.session.status === 'finished' ? 'coin' : 'pop');
+    // ttt_move returns no awarded amount. A finished round is not evidence of coins.
+    sound(
+      result.session.status !== 'finished'
+        ? 'game.move'
+        : !result.session.winner
+          ? 'game.draw'
+          : result.session.winner === me
+            ? 'game.win'
+            : 'game.loss',
+    );
   }
 
   async function again() {
@@ -69,10 +107,19 @@ export function TicTacToe({ session: opened, me, partnerName, onExit, onNewRound
 
   return (
     <div className="grid gap-3">
-      <p className="text-center font-pixel text-lg" role="status" aria-live="polite" data-testid="ttt-status">
+      <p
+        className="text-center font-pixel text-lg"
+        role="status"
+        aria-live="polite"
+        data-testid="ttt-status"
+      >
         {status}
       </p>
-      <div className="mx-auto grid w-full max-w-xs grid-cols-3 gap-2" role="group" aria-label="Tic-tac-toe board">
+      <div
+        className="mx-auto grid w-full max-w-xs grid-cols-3 gap-2"
+        role="group"
+        aria-label="Tic-tac-toe board"
+      >
         {cells.map((value, i) => {
           const inLine = line?.includes(i) ?? false;
           const playable = myTurn && !value && !busy;

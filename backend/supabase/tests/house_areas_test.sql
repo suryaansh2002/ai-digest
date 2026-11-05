@@ -43,7 +43,7 @@ do $$ declare q jsonb; receipt public.area_purchases; again public.area_purchase
   assert (public.get_area_quote((select id from area_home),'bathroom')->>'price')::integer=200;
   assert (public.get_area_quote((select id from area_home),'kitchen')->>'status')='area_template_limit';
   begin update public.items set flipped=true; raise exception 'old direct edit allowed';
-  exception when others then if sqlerrm<>'area_client_update_required' then raise; end if; end;
+  exception when insufficient_privilege then null; end;
   perform public.set_item_placement((select id from area_home),
     (select id from public.items order by id limit 1),receipt.area_id,true,2::smallint,4::smallint,true);
   assert (select count(*) from public.items where area_id=receipt.area_id)=1;

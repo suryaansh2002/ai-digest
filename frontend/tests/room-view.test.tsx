@@ -4,6 +4,7 @@ import { useSession } from '../src/data/session';
 import { useEdit } from '../src/features/decorate/editStore';
 import { RoomView } from '../src/features/room/RoomView';
 import { componentHome } from './support/components';
+import { captureAudioScope } from '../src/lib/sound';
 
 // Phaser is a browser boundary: replace the game factory, keep RoomView and its overlays real.
 vi.mock('../src/game/createGame', () => ({
@@ -27,6 +28,13 @@ beforeEach(() => {
 });
 
 describe('room overlays', () => {
+  it('invalidates late action sounds when the canvas host is destroyed', async () => {
+    const { unmount } = render(<RoomView />);
+    await screen.findByRole('button', { name: 'Edit room' });
+    const scope = captureAudioScope();
+    unmount();
+    expect(captureAudioScope()).toBeGreaterThan(scope);
+  });
   it('offers Nudge once the room is ready and a partner is in the house', async () => {
     render(<RoomView />);
     expect(await screen.findByRole('button', { name: 'Nudge' })).toBeInTheDocument();
