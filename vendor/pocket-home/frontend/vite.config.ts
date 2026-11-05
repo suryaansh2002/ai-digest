@@ -16,7 +16,7 @@ export default defineConfig({
     VitePWA({
       // 'prompt': never reload mid-session; the UpdateBanner asks the user.
       registerType: 'prompt',
-      includeAssets: ['icons/apple-touch-icon.png'],
+      includeAssets: ['icons/apple-touch-icon.png', 'assets/rooms/NOTICE.txt', 'assets/rooms/FACINGS_NOTICE.txt', 'assets/audio/NOTICE.txt'],
       manifest: {
         name: 'Pocket Home',
         short_name: 'PocketHome',
@@ -33,7 +33,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,woff2,wav}'],
         // Push + notification-click handlers (public/push-sw.js).
         importScripts: ['push-sw.js'],
         // Never cache Supabase / API calls.

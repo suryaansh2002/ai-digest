@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../src/game/catalog';
+import { rotationSeed } from './catalog-rotations';
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const n = (v: number | undefined) => (v === undefined ? 'null' : String(v));
@@ -19,36 +20,87 @@ on conflict (key) do update set
   kind = excluded.kind, name = excluded.name, price = excluded.price, purchasable = excluded.purchasable,
   starter = excluded.starter, starter_x = excluded.starter_x, starter_y = excluded.starter_y,
   food_value = excluded.food_value;
-`;
+${rotationSeed(CATALOG)}`;
 
 const out = fileURLToPath(new URL('../../backend/supabase/seed_catalog.sql', import.meta.url));
-writeFileSync(out, sql);
-console.log(`Wrote ${CATALOG.length} catalog rows to ${out}`);
 
 // Keep the price tables in docs/GUIDE.md (shown in-app under Settings) in step with the catalog.
 const money = (n: number) => `${n}`;
-const size = (c: (typeof CATALOG)[number]) => (c.footprint ? `${c.footprint.w}x${c.footprint.h}` : '');
-function table(title: string, rows: typeof CATALOG, extra?: (c: (typeof CATALOG)[number]) => string) {
+const size = (c: (typeof CATALOG)[number]) =>
+  c.footprint ? `${c.footprint.w}x${c.footprint.h}` : '';
+function table(
+  title: string,
+  rows: typeof CATALOG,
+  extra?: (c: (typeof CATALOG)[number]) => string,
+) {
   if (!rows.length) return '';
-  const head = extra ? '| Item | Price | Size (tiles) | Notes |\n|---|---|---|---|' : '| Item | Price | Size (tiles) |\n|---|---|---|';
-  const body = rows.map((c) => `| ${c.name} | ${money(c.price)} | ${size(c)} |${extra ? ` ${extra(c)} |` : ''}`).join('\n');
+  const head = extra
+    ? '| Item | Price | Size (tiles) | Notes |\n|---|---|---|---|'
+    : '| Item | Price | Size (tiles) |\n|---|---|---|';
+  const body = rows
+    .map((c) => `| ${c.name} | ${money(c.price)} | ${size(c)} |${extra ? ` ${extra(c)} |` : ''}`)
+    .join('\n');
   return `### ${title}\n\n${head}\n${body}\n`;
 }
 const buyable = CATALOG.filter((c) => c.purchasable);
 const tables = [
   '## Everything you can buy\n',
-  table('Furniture', buyable.filter((c) => c.kind === 'furniture')),
-  table('Decor on the floor', buyable.filter((c) => c.kind === 'decor' && c.placement === 'floor')),
-  table('Rugs (you can walk over these)', buyable.filter((c) => c.placement === 'rug')),
-  table('Wall decor', buyable.filter((c) => c.kind === 'decor' && c.placement === 'wall')),
-  `### Food\n\n| Item | Price | Fills a pet by |\n|---|---|---|\n${buyable.filter((c) => c.kind === 'food').map((c) => `| ${c.name} | ${c.price} | ${c.foodValue}% |`).join('\n')}\n`,
-  `### Eggs\n\n| Item | Price | Hatches in |\n|---|---|---|\n${buyable.filter((c) => c.kind === 'egg').map((c) => `| ${c.name} | ${c.price} | 30 minutes |`).join('\n')}\n`,
-  `### Walls and floors (free)\n\nWalls: ${buyable.filter((c) => c.kind === 'wall').map((c) => c.name).join(', ')}.\n\nFloors: ${buyable.filter((c) => c.kind === 'floor').map((c) => c.name).join(', ')}.\n`,
-  `Starter pieces (free, already in your room): ${CATALOG.filter((c) => c.starter).map((c) => c.name).join(', ')}.\n`,
-].filter(Boolean).join('\n');
+  table(
+    'Furniture',
+    buyable.filter((c) => c.kind === 'furniture'),
+  ),
+  table(
+    'Decor on the floor',
+    buyable.filter((c) => c.kind === 'decor' && c.placement === 'floor'),
+  ),
+  table(
+    'Rugs (you can walk over these)',
+    buyable.filter((c) => c.placement === 'rug'),
+  ),
+  table(
+    'Wall decor',
+    buyable.filter((c) => c.kind === 'decor' && c.placement === 'wall'),
+  ),
+  `### Food\n\n| Item | Price | Fills a pet by |\n|---|---|---|\n${buyable
+    .filter((c) => c.kind === 'food')
+    .map((c) => `| ${c.name} | ${c.price} | ${c.foodValue}% |`)
+    .join('\n')}\n`,
+  `### Eggs\n\n| Item | Price | Hatches in |\n|---|---|---|\n${buyable
+    .filter((c) => c.kind === 'egg')
+    .map((c) => `| ${c.name} | ${c.price} | 30 minutes |`)
+    .join('\n')}\n`,
+  `### Walls and floors (free)\n\nWalls: ${buyable
+    .filter((c) => c.kind === 'wall')
+    .map((c) => c.name)
+    .join(', ')}.\n\nFloors: ${buyable
+    .filter((c) => c.kind === 'floor')
+    .map((c) => c.name)
+    .join(', ')}.\n`,
+  `Starter pieces (free, already in your room): ${CATALOG.filter((c) => c.starter)
+    .map((c) => c.name)
+    .join(', ')}.\n`,
+]
+  .filter(Boolean)
+  .join('\n');
 
 const guidePath = fileURLToPath(new URL('../../docs/GUIDE.md', import.meta.url));
 const guide = readFileSync(guidePath, 'utf8');
-const updated = guide.replace(/<!-- CATALOG:START -->[\s\S]*<!-- CATALOG:END -->/, `<!-- CATALOG:START -->\n${tables}<!-- CATALOG:END -->`);
-if (updated !== guide) writeFileSync(guidePath, updated);
-console.log('Updated the price tables in docs/GUIDE.md');
+if (!guide.includes('<!-- CATALOG:START -->') || !guide.includes('<!-- CATALOG:END -->')) {
+  throw new Error('Missing catalogue markers in docs/GUIDE.md');
+}
+const updated = guide.replace(
+  /<!-- CATALOG:START -->[\s\S]*<!-- CATALOG:END -->/,
+  `<!-- CATALOG:START -->\n${tables}<!-- CATALOG:END -->`,
+);
+const check = process.argv.includes('--check');
+if (check) {
+  if (readFileSync(out, 'utf8').replace(/\r\n/g, '\n') !== sql || updated !== guide) {
+    throw new Error('Generated catalogue SQL or guide is stale. Run npm run catalog:sync.');
+  }
+  console.log(`Verified ${CATALOG.length} catalogue rows and guide tables without writing.`);
+} else {
+  writeFileSync(out, sql);
+  if (updated !== guide) writeFileSync(guidePath, updated);
+  console.log(`Wrote ${CATALOG.length} catalog rows to ${out}`);
+  console.log('Updated the price tables in docs/GUIDE.md');
+}

@@ -126,6 +126,15 @@ afterEach(() => {
 });
 
 describe('realtime connection state', () => {
+  it('does not start a queued area resync after connectivity is lost', async () => {
+    const first = deferred<boolean>();
+    vi.mocked(loadAreas).mockReturnValueOnce(first.promise).mockResolvedValue(false);
+    fake.channels[0].changes.get('areas')?.({});
+    fake.channels[0].changes.get('areas')?.({});
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    first.resolve(false);
+    await vi.waitFor(() => expect(loadAreas).toHaveBeenCalledTimes(1));
+  });
   it('refreshes again when a room change arrives during an earlier metadata read', async () => {
     const first = deferred<boolean>();
     vi.mocked(loadAreas).mockReturnValueOnce(first.promise).mockResolvedValue(false);

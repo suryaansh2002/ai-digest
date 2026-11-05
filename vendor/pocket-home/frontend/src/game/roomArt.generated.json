@@ -1,0 +1,860 @@
+{
+  "schema_version": 1,
+  "sheet": {
+    "key": "room_furniture",
+    "url": "/assets/rooms/furniture.png",
+    "width": 512,
+    "height": 480,
+    "sha256": "785793061041e442d29cb21c3afe9fe3aad723c554fa07ad4a2b0e7a58abbbbd"
+  },
+  "frames": {
+    "armchair_cozy_cream": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 2,
+      "w": 32,
+      "h": 32
+    },
+    "armchair_cozy_grey": {
+      "sheet": "room_furniture",
+      "x": 38,
+      "y": 2,
+      "w": 32,
+      "h": 32
+    },
+    "art_daisies": {
+      "sheet": "room_furniture",
+      "x": 74,
+      "y": 2,
+      "w": 32,
+      "h": 16
+    },
+    "art_study_blue": {
+      "sheet": "room_furniture",
+      "x": 110,
+      "y": 2,
+      "w": 40,
+      "h": 26
+    },
+    "art_study_landscape": {
+      "sheet": "room_furniture",
+      "x": 154,
+      "y": 2,
+      "w": 32,
+      "h": 16
+    },
+    "basin_pedestal": {
+      "sheet": "room_furniture",
+      "x": 190,
+      "y": 2,
+      "w": 20,
+      "h": 29
+    },
+    "bath_clawfoot_olive": {
+      "sheet": "room_furniture",
+      "x": 214,
+      "y": 2,
+      "w": 42,
+      "h": 35
+    },
+    "bathroom_basin": {
+      "sheet": "room_furniture",
+      "x": 260,
+      "y": 2,
+      "w": 32,
+      "h": 21
+    },
+    "bathroom_bath": {
+      "sheet": "room_furniture",
+      "x": 296,
+      "y": 2,
+      "w": 65,
+      "h": 32
+    },
+    "bathroom_cabinet": {
+      "sheet": "room_furniture",
+      "x": 365,
+      "y": 2,
+      "w": 16,
+      "h": 48
+    },
+    "bathroom_cabinet_tall_oak": {
+      "sheet": "room_furniture",
+      "x": 385,
+      "y": 2,
+      "w": 16,
+      "h": 48
+    },
+    "bathroom_cabinet_tall_taupe": {
+      "sheet": "room_furniture",
+      "x": 405,
+      "y": 2,
+      "w": 16,
+      "h": 48
+    },
+    "bathroom_cabinet_wide_cream": {
+      "sheet": "room_furniture",
+      "x": 425,
+      "y": 2,
+      "w": 32,
+      "h": 20
+    },
+    "bathroom_cabinet_wide_oak": {
+      "sheet": "room_furniture",
+      "x": 461,
+      "y": 2,
+      "w": 32,
+      "h": 20
+    },
+    "bathroom_cabinet_wide_taupe": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 54,
+      "w": 32,
+      "h": 20
+    },
+    "bathroom_curtain_blue": {
+      "sheet": "room_furniture",
+      "x": 38,
+      "y": 54,
+      "w": 42,
+      "h": 44
+    },
+    "bathroom_curtain_pink": {
+      "sheet": "room_furniture",
+      "x": 84,
+      "y": 54,
+      "w": 42,
+      "h": 44
+    },
+    "bathroom_linen_locker": {
+      "sheet": "room_furniture",
+      "x": 130,
+      "y": 54,
+      "w": 16,
+      "h": 40
+    },
+    "bathroom_mat": {
+      "sheet": "room_furniture",
+      "x": 150,
+      "y": 54,
+      "w": 64,
+      "h": 28
+    },
+    "bathroom_mat_contour_mint": {
+      "sheet": "room_furniture",
+      "x": 218,
+      "y": 54,
+      "w": 32,
+      "h": 21
+    },
+    "bathroom_mat_large_blue": {
+      "sheet": "room_furniture",
+      "x": 254,
+      "y": 54,
+      "w": 64,
+      "h": 28
+    },
+    "bathroom_mat_large_sage": {
+      "sheet": "room_furniture",
+      "x": 322,
+      "y": 54,
+      "w": 64,
+      "h": 28
+    },
+    "bathroom_mat_small_blue": {
+      "sheet": "room_furniture",
+      "x": 390,
+      "y": 54,
+      "w": 32,
+      "h": 16
+    },
+    "bathroom_mat_small_mint": {
+      "sheet": "room_furniture",
+      "x": 426,
+      "y": 54,
+      "w": 32,
+      "h": 16
+    },
+    "bathroom_toilet": {
+      "sheet": "room_furniture",
+      "x": 462,
+      "y": 54,
+      "w": 22,
+      "h": 44
+    },
+    "bathroom_towel_rail": {
+      "sheet": "room_furniture",
+      "x": 488,
+      "y": 54,
+      "w": 16,
+      "h": 15
+    },
+    "bed_double_blue": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 102,
+      "w": 48,
+      "h": 56
+    },
+    "bed_double_olive": {
+      "sheet": "room_furniture",
+      "x": 54,
+      "y": 102,
+      "w": 48,
+      "h": 56
+    },
+    "bed_single_grey": {
+      "sheet": "room_furniture",
+      "x": 106,
+      "y": 102,
+      "w": 32,
+      "h": 55
+    },
+    "bedroom_bench_cream": {
+      "sheet": "room_furniture",
+      "x": 142,
+      "y": 102,
+      "w": 32,
+      "h": 16
+    },
+    "bedroom_fairy_lights": {
+      "sheet": "room_furniture",
+      "x": 178,
+      "y": 102,
+      "w": 48,
+      "h": 23
+    },
+    "bedroom_nightstand": {
+      "sheet": "room_furniture",
+      "x": 230,
+      "y": 102,
+      "w": 16,
+      "h": 24
+    },
+    "bedroom_twin_sconce": {
+      "sheet": "room_furniture",
+      "x": 250,
+      "y": 102,
+      "w": 14,
+      "h": 17
+    },
+    "bedroom_vase_blue": {
+      "sheet": "room_furniture",
+      "x": 268,
+      "y": 102,
+      "w": 13,
+      "h": 19
+    },
+    "bedroom_window_grey": {
+      "sheet": "room_furniture",
+      "x": 285,
+      "y": 102,
+      "w": 48,
+      "h": 30
+    },
+    "bookshelf_oak_low": {
+      "sheet": "room_furniture",
+      "x": 337,
+      "y": 102,
+      "w": 48,
+      "h": 34
+    },
+    "bookshelf_oak_narrow": {
+      "sheet": "room_furniture",
+      "x": 389,
+      "y": 102,
+      "w": 16,
+      "h": 34
+    },
+    "bookshelf_oak_wide": {
+      "sheet": "room_furniture",
+      "x": 409,
+      "y": 102,
+      "w": 48,
+      "h": 48
+    },
+    "cabinet_display_cream": {
+      "sheet": "room_furniture",
+      "x": 461,
+      "y": 102,
+      "w": 48,
+      "h": 34
+    },
+    "clock_study_wall": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 162,
+      "w": 10,
+      "h": 10
+    },
+    "coffee_table_cream": {
+      "sheet": "room_furniture",
+      "x": 16,
+      "y": 162,
+      "w": 32,
+      "h": 16
+    },
+    "counter_blender": {
+      "sheet": "room_furniture",
+      "x": 52,
+      "y": 162,
+      "w": 32,
+      "h": 50
+    },
+    "counter_coffee": {
+      "sheet": "room_furniture",
+      "x": 88,
+      "y": 162,
+      "w": 32,
+      "h": 50
+    },
+    "counter_microwave": {
+      "sheet": "room_furniture",
+      "x": 124,
+      "y": 162,
+      "w": 32,
+      "h": 50
+    },
+    "desk_writing_cream": {
+      "sheet": "room_furniture",
+      "x": 160,
+      "y": 162,
+      "w": 48,
+      "h": 25
+    },
+    "desk_writing_oak": {
+      "sheet": "room_furniture",
+      "x": 212,
+      "y": 162,
+      "w": 48,
+      "h": 25
+    },
+    "dining_bench_oak": {
+      "sheet": "room_furniture",
+      "x": 264,
+      "y": 162,
+      "w": 32,
+      "h": 16
+    },
+    "dining_chair_cream": {
+      "sheet": "room_furniture",
+      "x": 300,
+      "y": 162,
+      "w": 16,
+      "h": 32
+    },
+    "dining_chair_oak": {
+      "sheet": "room_furniture",
+      "x": 320,
+      "y": 162,
+      "w": 16,
+      "h": 32
+    },
+    "dining_table_oak": {
+      "sheet": "room_furniture",
+      "x": 340,
+      "y": 162,
+      "w": 48,
+      "h": 32
+    },
+    "dining_table_round": {
+      "sheet": "room_furniture",
+      "x": 392,
+      "y": 162,
+      "w": 32,
+      "h": 32
+    },
+    "dining_table_rustic": {
+      "sheet": "room_furniture",
+      "x": 428,
+      "y": 162,
+      "w": 48,
+      "h": 32
+    },
+    "dresser_cream_wide": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 216,
+      "w": 48,
+      "h": 40
+    },
+    "dresser_oak_three": {
+      "sheet": "room_furniture",
+      "x": 54,
+      "y": 216,
+      "w": 48,
+      "h": 40
+    },
+    "dressing_table_cream": {
+      "sheet": "room_furniture",
+      "x": 106,
+      "y": 216,
+      "w": 32,
+      "h": 44
+    },
+    "dressing_table_oak": {
+      "sheet": "room_furniture",
+      "x": 142,
+      "y": 216,
+      "w": 32,
+      "h": 44
+    },
+    "kitchen_cookbook_hutch": {
+      "sheet": "room_furniture",
+      "x": 178,
+      "y": 216,
+      "w": 48,
+      "h": 45
+    },
+    "kitchen_counter": {
+      "sheet": "room_furniture",
+      "x": 230,
+      "y": 216,
+      "w": 32,
+      "h": 42
+    },
+    "kitchen_counter_olive": {
+      "sheet": "room_furniture",
+      "x": 266,
+      "y": 216,
+      "w": 32,
+      "h": 42
+    },
+    "kitchen_counter_wide": {
+      "sheet": "room_furniture",
+      "x": 302,
+      "y": 216,
+      "w": 64,
+      "h": 23
+    },
+    "kitchen_cupboard": {
+      "sheet": "room_furniture",
+      "x": 370,
+      "y": 216,
+      "w": 32,
+      "h": 16
+    },
+    "kitchen_cupboard_cream": {
+      "sheet": "room_furniture",
+      "x": 406,
+      "y": 216,
+      "w": 32,
+      "h": 23
+    },
+    "kitchen_cupboard_olive": {
+      "sheet": "room_furniture",
+      "x": 442,
+      "y": 216,
+      "w": 32,
+      "h": 23
+    },
+    "kitchen_fridge": {
+      "sheet": "room_furniture",
+      "x": 478,
+      "y": 216,
+      "w": 24,
+      "h": 56
+    },
+    "kitchen_fridge_charcoal": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 276,
+      "w": 32,
+      "h": 61
+    },
+    "kitchen_sink": {
+      "sheet": "room_furniture",
+      "x": 38,
+      "y": 276,
+      "w": 32,
+      "h": 42
+    },
+    "kitchen_sink_olive": {
+      "sheet": "room_furniture",
+      "x": 74,
+      "y": 276,
+      "w": 32,
+      "h": 42
+    },
+    "kitchen_steel_drawers": {
+      "sheet": "room_furniture",
+      "x": 110,
+      "y": 276,
+      "w": 18,
+      "h": 25
+    },
+    "kitchen_stove": {
+      "sheet": "room_furniture",
+      "x": 132,
+      "y": 276,
+      "w": 32,
+      "h": 42
+    },
+    "kitchen_tripod_lamp": {
+      "sheet": "room_furniture",
+      "x": 168,
+      "y": 276,
+      "w": 16,
+      "h": 46
+    },
+    "kitchen_window_wide": {
+      "sheet": "room_furniture",
+      "x": 188,
+      "y": 276,
+      "w": 48,
+      "h": 30
+    },
+    "lamp_study_compact": {
+      "sheet": "room_furniture",
+      "x": 240,
+      "y": 276,
+      "w": 16,
+      "h": 25
+    },
+    "lamp_study_tall": {
+      "sheet": "room_furniture",
+      "x": 260,
+      "y": 276,
+      "w": 16,
+      "h": 47
+    },
+    "lamp_wide_shade": {
+      "sheet": "room_furniture",
+      "x": 280,
+      "y": 276,
+      "w": 16,
+      "h": 46
+    },
+    "mirror_bathroom_oval": {
+      "sheet": "room_furniture",
+      "x": 300,
+      "y": 276,
+      "w": 16,
+      "h": 23
+    },
+    "mirror_oval_gold": {
+      "sheet": "room_furniture",
+      "x": 320,
+      "y": 276,
+      "w": 16,
+      "h": 32
+    },
+    "mirror_oval_silver": {
+      "sheet": "room_furniture",
+      "x": 340,
+      "y": 276,
+      "w": 16,
+      "h": 32
+    },
+    "mirror_square": {
+      "sheet": "room_furniture",
+      "x": 360,
+      "y": 276,
+      "w": 12,
+      "h": 12
+    },
+    "mirror_study_tall": {
+      "sheet": "room_furniture",
+      "x": 376,
+      "y": 276,
+      "w": 16,
+      "h": 46
+    },
+    "nightstand_oak": {
+      "sheet": "room_furniture",
+      "x": 396,
+      "y": 276,
+      "w": 16,
+      "h": 20
+    },
+    "nightstand_taupe": {
+      "sheet": "room_furniture",
+      "x": 416,
+      "y": 276,
+      "w": 16,
+      "h": 20
+    },
+    "plant_fern": {
+      "sheet": "room_furniture",
+      "x": 436,
+      "y": 276,
+      "w": 16,
+      "h": 31
+    },
+    "plant_monstera": {
+      "sheet": "room_furniture",
+      "x": 456,
+      "y": 276,
+      "w": 15,
+      "h": 30
+    },
+    "plant_study_round": {
+      "sheet": "room_furniture",
+      "x": 475,
+      "y": 276,
+      "w": 16,
+      "h": 31
+    },
+    "rug_bedroom_round": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 341,
+      "w": 62,
+      "h": 48
+    },
+    "rug_midnight_woven": {
+      "sheet": "room_furniture",
+      "x": 68,
+      "y": 341,
+      "w": 68,
+      "h": 48
+    },
+    "rug_pattern_red": {
+      "sheet": "room_furniture",
+      "x": 140,
+      "y": 341,
+      "w": 64,
+      "h": 32
+    },
+    "rug_round_grey": {
+      "sheet": "room_furniture",
+      "x": 208,
+      "y": 341,
+      "w": 48,
+      "h": 32
+    },
+    "rug_striped_cream": {
+      "sheet": "room_furniture",
+      "x": 260,
+      "y": 341,
+      "w": 32,
+      "h": 64
+    },
+    "sconce_reading_single": {
+      "sheet": "room_furniture",
+      "x": 296,
+      "y": 341,
+      "w": 10,
+      "h": 15
+    },
+    "shower_enclosed": {
+      "sheet": "room_furniture",
+      "x": 310,
+      "y": 341,
+      "w": 28,
+      "h": 48
+    },
+    "sofa_cozy_grey": {
+      "sheet": "room_furniture",
+      "x": 342,
+      "y": 341,
+      "w": 48,
+      "h": 32
+    },
+    "sofa_cozy_rose": {
+      "sheet": "room_furniture",
+      "x": 394,
+      "y": 341,
+      "w": 48,
+      "h": 32
+    },
+    "sofa_reading_blue": {
+      "sheet": "room_furniture",
+      "x": 446,
+      "y": 341,
+      "w": 18,
+      "h": 23
+    },
+    "stool_round_oak": {
+      "sheet": "room_furniture",
+      "x": 468,
+      "y": 341,
+      "w": 16,
+      "h": 16
+    },
+    "study_book_shelf": {
+      "sheet": "room_furniture",
+      "x": 488,
+      "y": 341,
+      "w": 14,
+      "h": 10
+    },
+    "study_chair": {
+      "sheet": "interiors",
+      "x": 16,
+      "y": 616,
+      "w": 16,
+      "h": 16
+    },
+    "study_computer_desk": {
+      "sheet": "room_furniture",
+      "x": 2,
+      "y": 409,
+      "w": 32,
+      "h": 28
+    },
+    "study_desk": {
+      "sheet": "interiors",
+      "x": 32,
+      "y": 576,
+      "w": 16,
+      "h": 24
+    },
+    "study_executive_desk": {
+      "sheet": "room_furniture",
+      "x": 38,
+      "y": 409,
+      "w": 32,
+      "h": 21
+    },
+    "study_filing_cabinet": {
+      "sheet": "room_furniture",
+      "x": 74,
+      "y": 409,
+      "w": 10,
+      "h": 24
+    },
+    "study_notice_board": {
+      "sheet": "room_furniture",
+      "x": 88,
+      "y": 409,
+      "w": 15,
+      "h": 11
+    },
+    "study_printer_cabinet": {
+      "sheet": "room_furniture",
+      "x": 107,
+      "y": 409,
+      "w": 25,
+      "h": 29
+    },
+    "study_rolling_chair": {
+      "sheet": "room_furniture",
+      "x": 136,
+      "y": 409,
+      "w": 16,
+      "h": 26
+    },
+    "study_wall_notes": {
+      "sheet": "room_furniture",
+      "x": 156,
+      "y": 409,
+      "w": 13,
+      "h": 14
+    },
+    "table_round_steel": {
+      "sheet": "room_furniture",
+      "x": 173,
+      "y": 409,
+      "w": 28,
+      "h": 23
+    },
+    "toilet_vintage": {
+      "sheet": "room_furniture",
+      "x": 205,
+      "y": 409,
+      "w": 14,
+      "h": 31
+    },
+    "vanity_sink_oak": {
+      "sheet": "room_furniture",
+      "x": 223,
+      "y": 409,
+      "w": 28,
+      "h": 26
+    },
+    "vanity_stool": {
+      "sheet": "room_furniture",
+      "x": 255,
+      "y": 409,
+      "w": 12,
+      "h": 10
+    },
+    "vase_rose": {
+      "sheet": "room_furniture",
+      "x": 271,
+      "y": 409,
+      "w": 16,
+      "h": 16
+    },
+    "wardrobe_cream": {
+      "sheet": "room_furniture",
+      "x": 291,
+      "y": 409,
+      "w": 48,
+      "h": 64
+    },
+    "wardrobe_oak": {
+      "sheet": "room_furniture",
+      "x": 343,
+      "y": 409,
+      "w": 48,
+      "h": 64
+    },
+    "water_cooler": {
+      "sheet": "room_furniture",
+      "x": 395,
+      "y": 409,
+      "w": 12,
+      "h": 29
+    }
+  },
+  "credits": [
+    {
+      "author": "LimeZu",
+      "source_url": "https://limezu.itch.io/moderninteriors",
+      "license_url": null,
+      "notice_file": "docs/issue-2/licenses/limezu-free.txt",
+      "notice_sha256": "1dc458179fcb7c3cb2ea08dbce70bf25e01cc452034f48ccf0bfaed35dc8dad2",
+      "title": "Modern Interiors Free v2.2",
+      "permission_summary": "Non-commercial projects and edits only; no commercial use or resale of edited sprites.",
+      "changes": "Native sprite crops and atlas layout."
+    },
+    {
+      "author": "Bitglow",
+      "source_url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "license_url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "notice_file": "docs/issue-2/licenses/bitglow.txt",
+      "notice_sha256": "e6fdcb0695c966a25d3c528727b01501078352b8c59bf7ac8c08ad29f04ed626",
+      "title": "Pixel Interior free kitchen, bathroom and bedroom packs",
+      "permission_summary": "Personal/commercial project use and modifications permitted. No standalone redistribution/resale, asset-pack reuse or sharing outside the project team. Credit appreciated.",
+      "changes": "Native sprite crops and atlas layout.",
+      "additional_sources": [
+        "https://bitglow.itch.io/pixelinterior-bedroom",
+        "https://bitglow.itch.io/pixelinterior-bathroom"
+      ]
+    },
+    {
+      "author": "Biruk Okami",
+      "source_url": "https://biruk-okami.itch.io/pixel-bathroom-pack-free-demo",
+      "license_url": null,
+      "notice_file": "docs/issue-2/licenses/biruk-bathroom.md",
+      "notice_sha256": "8328620d932f93c43d38079376e6a6f793a209d1f86d47c9a22ae05ab431d891",
+      "title": "Pixel Bathroom Pack - FREE Demo",
+      "permission_summary": "Personal/commercial project use permitted. Do not resell or redistribute the assets themselves. A source link is appreciated.",
+      "changes": "Native sprite crops and atlas layout."
+    },
+    {
+      "author": "Antea",
+      "source_url": "https://stcrbcn.itch.io/furniture-office-set",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "notice_file": "docs/issue-2/licenses/antea-office.md",
+      "notice_sha256": "82f3fdebd8308dd27d3781e5e5b510fdb204385a8bf880b4b385ef9363b54e7c",
+      "title": "Free Furniture Office Equipment Set Pixel Art",
+      "permission_summary": "CC BY 4.0. Credit the creator, link the source and licence, indicate changes and preserve the CC BY rights in this material.",
+      "changes": "Native sprite crops and atlas layout. Selected appliances combined with Bitglow counter artwork."
+    },
+    {
+      "author": "FrozenTaurus / LuizaTorello",
+      "source_url": "https://luizatorello.itch.io/frozentauruss-furniture-pack",
+      "license_url": null,
+      "notice_file": "docs/issue-2/licenses/frozentaurus.md",
+      "notice_sha256": "d34c08bd16f6fbf7805c95c13b94c146e487d0b87eebad9e30f699dceb817551",
+      "title": "FrozenTaurus's Furniture Pack",
+      "permission_summary": "Creator grants free use with credit to FrozenTaurus.",
+      "changes": "Native sprite crops and atlas layout. Selected appliances combined with Bitglow counter artwork."
+    }
+  ],
+  "changes": "Native crops and atlas layout; K13-K15 appliance/counter compositions. No rescaling or recolouring."
+}

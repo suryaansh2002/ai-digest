@@ -1,5 +1,5 @@
 import type { MovePacket } from './movement';
-import type { PetsPacket } from './petsNet';
+import type { PetFx, PetsPacket } from './petsNet';
 
 // Tiny typed event bus between the data layer and Phaser. Positions fire ~10x/second, so they
 // go through here rather than the React store.
@@ -8,6 +8,8 @@ type Events = {
   remoteMove: MovePacket; // data layer -> game
   localPets: PetsPacket; // game -> data layer (pet host only, ~2 per second)
   remotePets: PetsPacket; // data layer -> game
+  localPetFx: PetFx; // game -> data layer: you petted a pet or threw it a ball
+  remotePetFx: PetFx; // data layer -> game: your partner did
 };
 type Handler<T> = (payload: T) => void;
 

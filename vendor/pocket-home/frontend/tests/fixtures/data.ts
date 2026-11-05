@@ -63,12 +63,12 @@ export function makePost(overrides: Partial<QuestPost> = {}): QuestPost {
 export function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   const profile = makeProfile();
   return {
-    v: 2,
+    v: 3,
     savedAt: Date.parse('2026-10-31T00:00:00Z'),
     profile,
     room: makeRoom(),
     members: [profile],
-    items: [makeItem()],
+    items: [makeItem({ rotation: 0, placement_version: 0 })],
     pets: [makePet()],
     eggs: [makeEgg()],
     posts: [makePost()],

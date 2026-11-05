@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG, CATALOG_BY_KEY } from '../src/game/catalog';
 import { ROOM_ROWS, WALL_ROWS } from '../src/game/config';
+import { itemSheet } from '../src/game/itemSheets';
 import { buildWalkGrid } from '../src/game/grid';
 import {
   blockedTiles,
@@ -22,11 +23,14 @@ describe('catalog', () => {
       expect(c.blocksWalking === true, c.key).toBe(c.placement === 'floor');
     }
   });
-  it('keeps sprites inside the interiors sheet (256x1424)', () => {
+  it('keeps sprites inside their own image sheet', () => {
     for (const c of CATALOG.filter((c) => c.sprite)) {
       const s = c.sprite!;
-      expect(s.x + s.w, c.key).toBeLessThanOrEqual(256);
-      expect(s.y + s.h, c.key).toBeLessThanOrEqual(1424);
+      const sheet = itemSheet(c);
+      expect(s.x, c.key).toBeGreaterThanOrEqual(0);
+      expect(s.y, c.key).toBeGreaterThanOrEqual(0);
+      expect(s.x + s.w, c.key).toBeLessThanOrEqual(sheet.width);
+      expect(s.y + s.h, c.key).toBeLessThanOrEqual(sheet.height);
     }
   });
   it('starter pieces are free, valid and do not overlap', () => {

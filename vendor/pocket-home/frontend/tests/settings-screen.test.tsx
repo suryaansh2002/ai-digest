@@ -27,6 +27,22 @@ async function showSettings() {
 }
 
 describe('settings form and device preferences', () => {
+  it('keeps required artwork attribution and licence links accessible in About', async () => {
+    await showSettings();
+    expect(screen.getByRole('link', { name: 'Antea' })).toHaveAttribute(
+      'href',
+      'https://stcrbcn.itch.io/furniture-office-set',
+    );
+    expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute(
+      'href',
+      'https://creativecommons.org/licenses/by/4.0/',
+    );
+    expect(screen.getByRole('link', { name: 'Sources, changes and permissions' })).toHaveAttribute(
+      'href',
+      '/assets/rooms/NOTICE.txt',
+    );
+  });
+
   it('saves a trimmed profile with the selected avatar/colour and refreshes the session', async () => {
     const user = userEvent.setup();
     await showSettings();
@@ -81,11 +97,18 @@ describe('settings form and device preferences', () => {
     expect(calls.some((call) => call.url.pathname.endsWith('/profiles'))).toBe(false);
     await user.click(screen.getByRole('switch', { name: 'Sound effects' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Animations' }), 'reduce');
-    expect(useSettings.getState()).toEqual({ sound: false, motion: 'reduce' });
+    expect(useSettings.getState()).toEqual({
+      sound: false,
+      motion: 'reduce',
+      effectsVolume: 0.3,
+      footsteps: false,
+    });
     expect(document.documentElement).toHaveAttribute('data-motion', 'reduce');
     expect(JSON.parse(localStorage.getItem('pocket-home.settings')!)).toEqual({
       sound: false,
       motion: 'reduce',
+      effectsVolume: 0.3,
+      footsteps: false,
     });
     act(() => useOnline.setState({ online: true }));
     expect(save).toBeEnabled();

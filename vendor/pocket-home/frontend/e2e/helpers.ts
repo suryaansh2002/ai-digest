@@ -17,10 +17,32 @@ import { browserEnvironment } from '../scripts/browser-environment';
 export { expect } from '@playwright/test';
 export type Debug = {
   mine: { x: number; y: number; anim: string };
+  readyBall: { x: number; y: number; visible: boolean } | null;
   theirs: { x: number; y: number; anim: string } | null;
   tileToScreen: (tile: { x: number; y: number }) => { x: number; y: number };
-  pets: Array<{ id: string; x: number; y: number }>;
+  pets: Array<{
+    id: string;
+    x: number;
+    y: number;
+    joy: number;
+    pose: string;
+    ball: boolean;
+    ballVisual: {
+      x: number;
+      y: number;
+      visible: boolean;
+      texture: string;
+      airborne: boolean;
+      phase: 'flight' | 'bounce' | 'rest';
+    } | null;
+    floatingHeart: boolean;
+    catchSparkle: boolean;
+    facingPlayer: string | null;
+    emote: string;
+    centre: { x: number; y: number } | null;
+  }>;
   simulatedPets: Array<{ id: string; x: number; y: number; wait: number }>;
+  worldToScreen: (wx: number, wy: number) => { x: number; y: number };
   areaId: string | null;
   visibleItemIds: string[];
   walkable: (tile: { x: number; y: number }) => boolean;
@@ -56,7 +78,8 @@ type Arrange =
   | { action: 'pet-hunger'; fullness: number }
   | { action: 'expansion'; coins: number }
   | { action: 'many-rooms' }
-  | { action: 'word-seed'; seed: number };
+  | { action: 'word-seed'; seed: number }
+  | { action: 'furniture'; enabled?: boolean; coins?: number };
 type Actor = {
   page: Page;
   context: BrowserContext;
@@ -259,6 +282,33 @@ export const tileScreen = (page: Page, tile: { x: number; y: number }) =>
     if (!state) throw new Error('Room scene is not ready');
     return state.tileToScreen(position);
   }, tile);
+
+/** Buys an egg, makes it ready, hatches it and leaves the pet hungry; both people end on the Pets tab. */
+export async function adoptPet(home: Home) {
+  const a = home.a.page;
+  const b = home.b.page;
+  await a.getByRole('button', { name: 'Shop', exact: true }).click();
+  await a.getByRole('tab', { name: 'Eggs' }).click();
+  await a
+    .getByRole('listitem')
+    .filter({ hasText: 'Forest egg' })
+    .getByRole('button', { name: 'Buy' })
+    .click();
+  await expect.poll(async () => (await roomOf(b))?.coins).toBe(150);
+  await a.getByRole('button', { name: 'Pets', exact: true }).click();
+  await b.getByRole('button', { name: 'Pets', exact: true }).click();
+  await expect(b.getByText(/Hatches in/)).toBeVisible();
+  await expect(a.getByRole('button', { name: 'Hatch' })).toBeDisabled();
+  await home.arrange({ action: 'egg-ready' });
+  await expect(b.getByText('Ready to hatch!')).toBeVisible();
+  await a.getByRole('button', { name: 'Hatch' }).click();
+  const reveal = a.getByRole('dialog', { name: 'New pet' });
+  await expect(reveal.getByText(/^(common|uncommon|rare)$/)).toBeVisible();
+  await reveal.getByRole('button', { name: 'Great' }).click();
+  await expect.poll(async () => (await petsOf(b)).length).toBe(1);
+  await home.arrange({ action: 'pet-hunger', fullness: 10 });
+  await expect.poll(async () => (await petsOf(a))[0].fullness).toBe(10);
+}
 
 export async function bigJpeg(page: Page): Promise<Buffer> {
   const data = await page.evaluate(() => {

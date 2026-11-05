@@ -2,7 +2,7 @@ import { useHouseWritable } from '../../data/readiness';
 import { useState } from 'react';
 import { EMOJIS, toggleReaction, useQuests, type QuestPost } from '../../data/quests';
 import { useSession } from '../../data/session';
-import { playSound } from '../../lib/sound';
+import { playInteractionSound } from '../../lib/sound';
 import { inkFor } from '../../lib/colour';
 
 /**
@@ -10,7 +10,17 @@ import { inkFor } from '../../lib/colour';
  * the small placeholder that shows blurred behind it until it has loaded. With only `thumbUrl`, that one is
  * shown as the picture.
  */
-export function PostCard({ post, imageUrl, thumbUrl, onOpen }: { post: QuestPost; imageUrl?: string; thumbUrl?: string; onOpen: () => void }) {
+export function PostCard({
+  post,
+  imageUrl,
+  thumbUrl,
+  onOpen,
+}: {
+  post: QuestPost;
+  imageUrl?: string;
+  thumbUrl?: string;
+  onOpen: () => void;
+}) {
   const { profile, members } = useSession();
   const reactions = useQuests((s) => s.reactions).filter((r) => r.post_id === post.id);
   const [trayOpen, setTrayOpen] = useState(false);
@@ -116,7 +126,7 @@ export function PostCard({ post, imageUrl, thumbUrl, onOpen }: { post: QuestPost
                   disabled={!online}
                   onClick={() => {
                     if (!profile) return;
-                    playSound('pop');
+                    playInteractionSound('photo.react');
                     void toggleReaction(post.id, profile.id, e);
                     setTrayOpen(false);
                   }}

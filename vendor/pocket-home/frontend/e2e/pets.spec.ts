@@ -1,30 +1,4 @@
-import { test, expect, petsOf, roomOf, itemsOf, type Home } from './helpers';
-
-async function adopt(home: Home) {
-  const a = home.a.page;
-  const b = home.b.page;
-  await a.getByRole('button', { name: 'Shop', exact: true }).click();
-  await a.getByRole('tab', { name: 'Eggs' }).click();
-  await a
-    .getByRole('listitem')
-    .filter({ hasText: 'Forest egg' })
-    .getByRole('button', { name: 'Buy' })
-    .click();
-  await expect.poll(async () => (await roomOf(b))?.coins).toBe(150);
-  await a.getByRole('button', { name: 'Pets', exact: true }).click();
-  await b.getByRole('button', { name: 'Pets', exact: true }).click();
-  await expect(b.getByText(/Hatches in/)).toBeVisible();
-  await expect(a.getByRole('button', { name: 'Hatch' })).toBeDisabled();
-  await home.arrange({ action: 'egg-ready' });
-  await expect(b.getByText('Ready to hatch!')).toBeVisible();
-  await a.getByRole('button', { name: 'Hatch' }).click();
-  const reveal = a.getByRole('dialog', { name: 'New pet' });
-  await expect(reveal.getByText(/^(common|uncommon|rare)$/)).toBeVisible();
-  await reveal.getByRole('button', { name: 'Great' }).click();
-  await expect.poll(async () => (await petsOf(b)).length).toBe(1);
-  await home.arrange({ action: 'pet-hunger', fullness: 10 });
-  await expect.poll(async () => (await petsOf(a))[0].fullness).toBe(10);
-}
+import { adoptPet as adopt, test, expect, petsOf, itemsOf } from './helpers';
 
 test('eggs hatch into shared pets, consume food once and synchronize names', async ({ home }) => {
   await adopt(home);

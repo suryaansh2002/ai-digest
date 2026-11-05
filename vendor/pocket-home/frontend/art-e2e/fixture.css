@@ -1,0 +1,10 @@
+/* Utility classes used by the real CatalogIcon, without loading the product/PWA entry. */
+.flex {
+  display: flex;
+}
+.items-center {
+  align-items: center;
+}
+.justify-center {
+  justify-content: center;
+}

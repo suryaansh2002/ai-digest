@@ -37,7 +37,7 @@ rooms, but changes wait until the house has reconnected.
 | Area | What you can do | Where |
 |---|---|---|
 | **Room** | Walk around together, switch/name rooms and buy permitted additions; tap living-room pets | Room tab, Rooms button |
-| **Decorate** | Move, flip and store furniture; change walls and floors | Room tab, Edit button |
+| **Decorate** | Move, flip, rotate supported furniture and store it; change walls and floors | Room tab, Edit button |
 | **Shop** | Buy furniture, decor, food and eggs with coins | Shop tab |
 | **Daily photo** | Post photos from your day (anything goes, up to 5); your first one earns coins and grows your streak | Quests tab |
 | **Feed** | Browse every photo, react with ❤️ 😂 😮 🥹 🔥, view full-screen | Feed tab |
@@ -79,7 +79,7 @@ rooms, but changes wait until the house has reconnected.
 - **Top bar:** the house name, a green square when your partner is online, your coins, your streak and the gear for Settings.
 - **Which room you're in:** the **chip** under the top bar (a little house, the room's name and an arrow). Tap it to see your rooms, switch between them and buy more.
 - **Things you can do from the room:** three buttons in a small panel at the bottom, above the tab bar. **Nudge** sends your partner a sweet message, **Games** opens the mini-games, and **Edit** lets you decorate. (Nudge appears once your partner has joined, and Games once there are games.) On a phone held sideways the panel moves to the right edge so it doesn't cover the room.
-- **While you decorate**, the panel is replaced by the editing buttons (Inventory, and Place, Flip or Store when you've picked something). **Done** is the one pink button, at the bottom right where your thumb is.
+- **While you decorate**, the panel is replaced by Inventory and the controls for your selected item. **Rotate** appears for supported furniture when your house has rotation enabled. **Done** is the pink button at the bottom right.
 
 ## Coins: how to earn and spend
 
@@ -94,7 +94,7 @@ Every new room starts with **200 coins**.
 | Play a mini-game round (see below) | +5 for each round you play, up to 20 a day each |
 | Buy furniture, decor, food or an egg | spend the item's price |
 | Change a wall or floor | free |
-| Move, flip or store furniture | free |
+| Move, flip, rotate or store furniture | free |
 
 Coins are only ever added or removed by the server, so nobody can cheat them, including you.
 
@@ -162,6 +162,7 @@ Mini-games are small games you play **on your own time**, one round at a time, a
 - Tap a photo to open the **gallery**, full-screen over the Feed:
   - **Swipe left and right** to go through every photo (on a computer, use the arrow keys or the side buttons). The top shows where you are, like **3 / 12**.
   - **Pinch** to zoom in and drag to look around, or tap **Zoom**. **Swipe down** to close, or tap Close (or press Escape).
+  - **Save** (top right) keeps the full-size photo. On an iPhone or Android phone it opens the share sheet: choose **Save Image** and it goes straight into your Photos. On a computer, or a browser that can't share files, it downloads a file called like `pocket-home-2026-11-03-ada.jpg` (the day it was taken and who took it). It works for your partner's photos too, once you've posted, because the gallery only shows what you're allowed to see. It needs a connection, so it's switched off while you're offline.
   - **Tap once** to hide or show the controls. **Double-tap** a photo to send a quick ❤️.
   - At the bottom you see who posted it, when, the caption, and the **reaction buttons**, big enough for your thumb, so you can react without closing the gallery. On your own photo you see who reacted with what, live.
   - The page behind stays put, and when you close you're back where you were in the Feed.
@@ -170,18 +171,38 @@ Mini-games are small games you play **on your own time**, one round at a time, a
 
 ## Decorating your room
 
+The shop includes kitchen appliances and counters, beds and bedroom storage,
+bathroom fixtures, study desks and chairs, and extra living-room furniture.
+Browse **Furniture** for the main pieces and **Decor** for lamps, plants, rugs
+and wall pieces. These are optional coin purchases; your four free starter
+pieces stay the same. You can place purchased furniture in any available room.
+To make a study, rename a bedroom and furnish it with a desk and shelves.
+
 1. Tap **Edit room** (bottom right of the Room tab). Walking is switched off while you edit.
 2. **Place something new:** tap **Inventory**, pick an item, then tap or drag in the room to choose a spot. It glows **green** where it fits and **pink** where it doesn't, and tells you why. Tap **Place item**.
 3. **Move something:** tap it (its name shows at the bottom as "Selected: ..."), then drag it. It snaps to the grid and saves when you let go.
 4. **Flip** mirrors it. **Store** puts it back in your inventory.
 5. Tap **Done** when you've finished.
 
+**Rotate** turns supported furniture to its next prepared view while keeping the
+same top-left floor tile. Currently the rose and grey cosy sofas have four views;
+other pieces keep Flip/Store. Rotation is available only in enabled houses, so a
+missing Rotate button does not mean you need to buy another copy. Turning is free.
+
+When placing from inventory, Rotate and Flip change the preview. **Place item**
+saves the whole pose; **Cancel** keeps the saved pose. Stored furniture remembers
+its direction and flip. A turn must fit around furniture, avatars and walking
+paths. If your partner changes the same item, review its latest position before
+trying again. Buttons pause while that item saves; reconnect before editing an
+offline saved copy. If turning is temporarily unavailable, existing views stay saved; you can still
+move, flip, store and re-place those pieces.
+
 Rules the room enforces:
 
 - Floor furniture stays on the floor, and wall items (paintings, windows, mirrors) stay on the wall.
 - Two things of the same kind can't overlap. Furniture can sit on **rugs**, and rugs never block walking.
 - You can't put furniture on a character, and you can't seal off part of the floor, so nobody can ever get trapped.
-- If you and your partner edit at once, the **last change wins**. If they move what you're dragging, your drag cancels.
+- If your partner changes the same item first, your older edit is rejected and the latest saved pose is loaded. A stale drag or placement draft cancels. Check the current position before trying again.
 
 **Walls and floors** are changed in the Shop (Walls and Floors tabs). They're free and change for both of you straight away.
 
@@ -215,6 +236,76 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 | Small dresser | 50 | 2x1 |
 | Wide dresser | 65 | 2x1 |
 | Brick fireplace | 180 | 2x2 |
+| Cream fridge | 140 | 2x2 |
+| Kitchen stove | 110 | 2x2 |
+| Kitchen counter | 50 | 2x2 |
+| Kitchen sink unit | 80 | 2x2 |
+| Cream bathtub | 110 | 5x2 |
+| Bathroom toilet | 60 | 2x2 |
+| Bathroom basin | 45 | 2x1 |
+| Tall bathroom cabinet | 40 | 1x1 |
+| Cream nightstand | 35 | 1x1 |
+| Small oak desk | 55 | 1x1 |
+| Study chair | 20 | 1x1 |
+| Charcoal fridge | 140 | 2x2 |
+| Olive counter | 50 | 2x2 |
+| Olive sink unit | 80 | 2x2 |
+| Wide cream counter | 85 | 4x1 |
+| Oak dining table | 80 | 3x2 |
+| Rustic dining table | 80 | 3x2 |
+| Round cream table | 65 | 2x2 |
+| Oak dining chair | 25 | 1x1 |
+| Cream dining chair | 30 | 1x1 |
+| Oak dining bench | 45 | 2x1 |
+| Microwave counter | 95 | 2x2 |
+| Blender counter | 85 | 2x2 |
+| Coffee station | 100 | 2x2 |
+| Water cooler | 65 | 1x1 |
+| Steel utility drawers | 55 | 2x1 |
+| Cookbook hutch | 95 | 3x2 |
+| Blue double bed | 130 | 3x3 |
+| Olive double bed | 130 | 3x3 |
+| Grey single bed | 95 | 2x3 |
+| Oak double wardrobe | 135 | 3x2 |
+| Cream double wardrobe | 135 | 3x2 |
+| Oak chest of drawers | 75 | 3x1 |
+| Wide cream dresser | 85 | 3x2 |
+| Oak dressing table | 90 | 3x2 |
+| Cream dressing table | 90 | 3x2 |
+| Oak nightstand | 35 | 1x1 |
+| Taupe nightstand | 35 | 1x1 |
+| Vanity stool | 20 | 1x1 |
+| Upholstered bed bench | 45 | 3x1 |
+| Taupe bathroom drawers | 40 | 2x1 |
+| Oak bathroom drawers | 40 | 2x1 |
+| Cream bathroom drawers | 40 | 2x1 |
+| Oak tall cabinet | 40 | 1x1 |
+| Taupe tall cabinet | 40 | 1x1 |
+| Clawfoot bathtub | 100 | 3x2 |
+| Enclosed shower | 120 | 2x2 |
+| Pedestal basin | 45 | 2x1 |
+| Vintage bathroom toilet | 60 | 1x2 |
+| Oak sink vanity | 80 | 2x2 |
+| Slim linen locker | 40 | 1x1 |
+| Oak writing desk | 75 | 3x2 |
+| Cream writing desk | 75 | 3x2 |
+| Wide oak bookshelf | 100 | 3x2 |
+| Low oak bookshelf | 65 | 3x1 |
+| Narrow oak bookshelf | 45 | 1x1 |
+| Computer workstation | 100 | 2x2 |
+| Executive writing desk | 85 | 2x2 |
+| Rolling office chair | 40 | 1x1 |
+| Printer cabinet | 75 | 2x2 |
+| Tall filing cabinet | 55 | 1x1 |
+| Rose cosy sofa | 110 | 3x2 |
+| Grey cosy sofa | 110 | 3x2 |
+| Cream cosy armchair | 65 | 2x2 |
+| Grey cosy armchair | 65 | 2x2 |
+| Cream coffee table | 40 | 2x1 |
+| Cream display cabinet | 65 | 3x1 |
+| Compact reading sofa | 70 | 2x2 |
+| Round steel coffee table | 50 | 2x2 |
+| Round oak stool | 20 | 1x1 |
 
 ### Decor on the floor
 
@@ -226,6 +317,16 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 | Blue lamp | 25 | 1x1 |
 | Globe | 30 | 1x1 |
 | Standing mirror | 45 | 1x1 |
+| Dining tripod lamp | 35 | 1x1 |
+| Blue flower vase | 20 | 1x1 |
+| Cream reading lamp | 35 | 1x1 |
+| Compact reading lamp | 25 | 1x1 |
+| Tall study mirror | 45 | 1x1 |
+| Round potted plant | 25 | 1x1 |
+| Potted monstera | 30 | 1x1 |
+| Small potted fern | 25 | 1x1 |
+| Wide-shade floor lamp | 35 | 1x1 |
+| Rose flower vase | 20 | 1x1 |
 
 ### Rugs (you can walk over these)
 
@@ -234,6 +335,17 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 | Blue and gold rug | 60 | 3x4 |
 | Red and gold rug | 60 | 4x3 |
 | Small blue rug | 25 | 2x1 |
+| Mint bath mat | 25 | 4x2 |
+| Round cream bedroom rug | 45 | 4x3 |
+| Midnight woven rug | 45 | 5x3 |
+| Small mint bath mat | 25 | 2x1 |
+| Small blue bath mat | 25 | 2x1 |
+| Large blue bath mat | 25 | 4x2 |
+| Large sage bath mat | 25 | 4x2 |
+| Contoured mint bath mat | 25 | 2x2 |
+| Red patterned rug | 40 | 4x2 |
+| Cream striped rug | 40 | 2x4 |
+| Round grey rug | 40 | 3x2 |
 
 ### Wall decor
 
@@ -248,6 +360,28 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 | Red window | 40 | 2x1 |
 | White window | 40 | 2x1 |
 | Gold mirror | 30 | 1x1 |
+| Wall cupboard | 45 | 2x1 |
+| Olive wall cupboard | 45 | 2x2 |
+| Cream wall cupboard | 40 | 2x2 |
+| Wide kitchen window | 55 | 3x2 |
+| Hanging fairy lights | 30 | 3x2 |
+| Oval silver mirror | 35 | 1x3 |
+| Twin bedside sconce | 35 | 2x2 |
+| Grey bedroom window | 55 | 3x2 |
+| Blue shower curtain | 35 | 3x3 |
+| Pink shower curtain | 35 | 3x3 |
+| Wall towel rail | 25 | 1x1 |
+| Vintage oval mirror | 30 | 1x2 |
+| Small study wall clock | 25 | 1x1 |
+| Green landscape print | 30 | 2x1 |
+| Blue sky picture | 35 | 3x2 |
+| Magnetic notice board | 25 | 1x1 |
+| Small wall bookshelf | 25 | 1x1 |
+| Colourful wall notes | 25 | 1x1 |
+| Oval gold mirror | 35 | 1x3 |
+| Daisy wall picture | 30 | 2x1 |
+| Small wall reading light | 25 | 1x2 |
+| Square wall mirror | 25 | 1x1 |
 
 ### Food
 
@@ -306,9 +440,22 @@ You can have several pets, including more than one of the same kind.
 - Each pet has a **fullness** bar. It drops about **4% an hour** (one point every 15 minutes).
 - **Happy** at 60% or more, **fine** from 30% to 59%, **hungry** below 30%. A hungry pet shows a 🍖 above it in the room.
 - **Pets never die or run away.** Hunger only changes their mood.
-- **Feed** a pet by tapping it (in the room or on the Pets tab) and choosing food from your Fridge. Fullness goes up by the food's value (maximum 100%).
+- **Feed** a pet from its details sheet (open it from the Pets tab, or tap the pet in the room and choose **Details**) by choosing food from your Fridge. Fullness goes up by the food's value (maximum 100%).
 - Tap a pet's name to **rename** it. You both see the new name.
-- Pets wander, pause, and sometimes curl up with a 💤. They avoid furniture. If you place furniture on one, it hops to a free tile.
+
+### Pat and play
+- **Tap a pet in the room to pat it.** It hops, hearts float up, and there is a soft purr (if sound is on). A small bar appears with its name and two buttons: **Play** and **Details**. The bar tidies itself away after a few seconds, or when you tap the floor.
+- **Your partner sees it too.** If they are in the room they watch the pet react at the same moment.
+- **Play:** tap **Play**, then tap a spot on the floor. A bright pixel ball arcs to the spot, the pet runs after it, and when it catches it the pet is pleased. Both of you see the ball and the chase. Tap **Cancel** to change your mind. The pet needs a clear path to the ball; an unreachable throw is refused.
+- Switching rooms, entering Edit, or opening pet details cancels a pending throw. Your next floor tap walks normally. Pets keep their living-room routine when you visit another room.
+- While Play is ready, a small ball appears beside your character. A thrown ball bounces once on landing, and a catch gets a little sparkle. When patted, the pet briefly faces you before carrying on.
+- A successful feed shows a small food-and-happy-pet effect in Details, and the fullness bar fills smoothly. Failed feeding does not show a celebration.
+- **Feeling loved:** after a pat or a game, the pet shows a 💗 above it and "Feeling loved" in its details for **two hours**. It is only ever a nice extra: **it never affects hunger, costs nothing, and earns no coins**, and a pet that has had no attention is not sad or neglected.
+- If you have reduced motion on (Settings, or your phone's setting), the pet doesn't hop, the hearts simply appear for a moment, and the ball appears at its destination without flying. Sounds follow your sound setting.
+- Patting works offline on your own phone. Your partner sees it, and the 💗 is remembered, only when you are connected.
+- Pets wander, pause, and sometimes curl up on their side with a 💤, breathing slowly. They avoid furniture. If you place furniture on one, it hops to a free tile.
+- **Playing:** a pat or a caught ball makes the pet bounce about for a moment. A pet that feels loved (💗) also starts little games of its own now and then while it wanders. Every kind of pet, including the colour variants, can sleep and play.
+- With reduced motion on, a sleeping or playing pet holds a still pose instead of moving.
 
 ## Settings
 
@@ -316,7 +463,7 @@ Open it with the gear in the top right.
 
 - **Room:** the house name with a **Rename** button (either of you can change it, 1 to 40 characters, and the other person sees it straight away), the invite code (with a Copy button) and who is in it.
 - **Your profile:** your display name, your **accent colour** (the glowing ring under your character, your name tag in the room, and your name tag and the edge of your cards in the Feed) and your **character** (Luke, Max, Chloe or Ella). Your partner sees changes live.
-- **Sound:** short sound effects for coins, buying, placing things and hatching. They are **on by default**. Switch them off any time here. On iPhone, sound starts after your first tap, and it follows your phone's silent switch: if the switch is set to silent, or the volume is down, you won't hear them. If they go quiet after the app was in the background, tap anywhere and they come back.
+- **Sound:** short effects for furniture actions, buying, pets, photos, nudges and game results. Your own confirmed game reward may chime; a balance refresh or your partner earning coins stays quiet. Draft changes use a quieter preview cue. They are **on by default**. Switch them off any time. **Effects volume** starts at 30%; adjust it and use **Preview sound** to check your level. Your volume and the optional **Footsteps** preference are remembered on this device, even while sound is off. Footsteps start off; turn them on for quiet steps as your character walks. Partner and pet movement adds no footsteps. Sound stops when the app goes into the background; tap after returning to unlock it again. System volume and your phone/browser's audio rules can affect what you hear.
 - **Motion:** follow your device setting, always reduce animations, or always allow them.
 - **Notifications:** turn push notifications on or off for this device (see below).
 - **Install this app:** how a PWA gets onto your home screen, with the iPhone steps (Share, Add to Home Screen, Add).
@@ -329,7 +476,7 @@ Pocket Home can send you these kinds of notification:
 - **Your partner posted:** a few seconds after they post their first photo of the day (extra photos don't send one). If you haven't posted yet, it says "Post yours to see it." and tapping it opens the Quests tab, where you can post. If you already have, it says "Come and see." and opens the Feed. A notification that fails to send is tried once more.
 - **A hungry pet:** when one of your pets drops below 30% fullness, **both of you** get one gentle message ("Mochi is getting a little hungry. A snack would be lovely."). If several pets get hungry at the same time you get a single message ("Two of your pets are getting hungry"). You won't be reminded again for the same pet until it has been fed and later gets hungry again. Pets never die or run away. Tapping it opens the Pets tab.
 - **Little surprises:** every so often, at no fixed time, one of you gets a short warm message such as "Mochi misses you! Come say hi." or "Your streak says hello." Messages that mention a pet or your partner use their real names, and the same message never arrives twice in a row.
-- **Daily reminder:** once a day, **only if you haven't posted yet**. Tapping it opens the Quests tab. If you've already posted, you won't get one.
+- **Daily reminder:** once a day at **11pm** (in your house's time zone), **only if you haven't posted yet**. Tapping it opens the Quests tab. If you've already posted, you won't get one.
 - **A nudge from your partner:** a short sweet message they chose on purpose (see below). Tapping it opens the room.
 
 **Sending a nudge:** on the Room tab, tap **Nudge** (bottom left) and pick one of ten messages, grouped as *Affection* (Thinking of you, Miss you, Hug, Kiss, Love you), *Support* (You've got this, Drink some water) and *Through the day* (No photo yet?, Good morning, Goodnight). The last three you sent appear first under *Recent*. You can't type your own. Tapping *No photo yet?* opens your partner's quest screen. Your partner gets it as a notification, so only if they have notifications on.
@@ -394,6 +541,7 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 | Finish a mini-game round (Memory match, Tic-tac-toe, Word guess) | +5 coins for the house (up to 20 a day each) |
 | Turn notifications on | your partner's posts, nudges and a daily reminder reach this device |
 | Tap Nudge and pick a message | your partner gets that message as a notification |
+| Pat or play with a pet | nothing: no coins, no hunger change, just a happy pet |
 | Go offline | you see the saved copy; actions switch off |
 | Change character or colour | your partner sees it live |
 

@@ -1,141 +1,128 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AudioContextFake } from './support/audio';
 
-// A stand-in for iOS Safari's audio engine: it starts suspended and only begins running when resume()
-// is called while handling a finished touch, a click or a key press (never on pointerdown).
-const GESTURES = new Set(['touchend', 'pointerup', 'click', 'keydown']);
+let sound: typeof import('../src/lib/sound') | undefined;
 let lastEvent = '';
-class FakeAudioContext {
-  static instances: FakeAudioContext[] = [];
-  state: string = 'suspended';
-  currentTime = 0;
-  destination = {};
-  onstatechange: (() => void) | null = null;
-  resume = vi.fn(() => {
-    if (GESTURES.has(lastEvent)) this.set('running');
-    return Promise.resolve();
+const gestures = new Set(['touchend', 'pointerup', 'click', 'keydown']);
+class PhoneAudio extends AudioContextFake {
+  override resume = vi.fn(async () => {
+    if (gestures.has(lastEvent)) this.change('running');
   });
-  started: unknown[] = [];
-  oscillators = 0;
-  constructor() {
-    FakeAudioContext.instances.push(this);
-  }
-  set(state: string) {
-    this.state = state;
-    this.onstatechange?.();
-  }
-  createBuffer = () => ({});
-  createBufferSource = () => ({
-    buffer: null,
-    connect: () => undefined,
-    start: (t: number) => this.started.push(t),
-  });
-  createGain = () => ({
-    gain: { setValueAtTime: () => undefined, exponentialRampToValueAtTime: () => undefined },
-    connect: () => this.destination,
-  });
-  createOscillator = () => {
-    this.oscillators++;
-    return {
-      type: '',
-      frequency: { value: 0 },
-      connect: () => ({ connect: () => undefined }),
-      start: () => undefined,
-      stop: () => undefined,
-    };
-  };
 }
-
-const tap = (type: string) => {
+function tap(type: string) {
   lastEvent = type;
   window.dispatchEvent(new Event(type));
-};
+}
 async function load() {
   vi.resetModules();
-  const sound = await import('../src/lib/sound');
-  const { useSettings } = await import('../src/lib/settings');
-  return { ...sound, useSettings };
+  sound = await import('../src/lib/sound');
+  const settings = await import('../src/lib/settings');
+  return { ...sound, ...settings };
 }
-
 beforeEach(() => {
-  FakeAudioContext.instances.length = 0;
   lastEvent = '';
-  vi.stubGlobal('AudioContext', FakeAudioContext);
-  Object.defineProperty(window, 'AudioContext', { configurable: true, value: FakeAudioContext });
-});
-afterEach(() => vi.unstubAllGlobals());
-
-describe('unlocking audio on a phone', () => {
-  it('does not start on pointerdown, which iOS does not count as a gesture', async () => {
-    await load();
-    tap('pointerdown');
-    expect(FakeAudioContext.instances).toHaveLength(0);
-  });
-
-  it.each(['touchend', 'pointerup', 'click', 'keydown'])(
-    'starts the engine on %s and plays a silent sample to open the output',
-    async (type) => {
-      await load();
-      tap(type);
-      const [ctx] = FakeAudioContext.instances;
-      expect(ctx.state).toBe('running');
-      expect(ctx.resume).toHaveBeenCalled();
-      expect(ctx.started).toEqual([0]);
-    },
+  AudioContextFake.instances.length = 0;
+  Object.defineProperty(window, 'AudioContext', { configurable: true, value: PhoneAudio });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('', { status: 404 })),
   );
-
-  it('keeps trying on later taps while the engine is still suspended, then stops listening', async () => {
-    await load();
-    tap('pointerdown'); // no effect
-    lastEvent = 'blocked';
-    window.dispatchEvent(new Event('click')); // a tap the engine refuses (resume not honoured)
-    const [ctx] = FakeAudioContext.instances;
-    expect(ctx.state).toBe('suspended');
-    expect(ctx.resume).toHaveBeenCalledTimes(1);
-    tap('click'); // the next tap works
-    expect(ctx.state).toBe('running');
-    const calls = ctx.resume.mock.calls.length;
-    tap('click');
-    expect(ctx.resume.mock.calls.length).toBe(calls); // running: no more listening
-  });
-
-  it('listens again when the engine is suspended later, for example after the app was in the background', async () => {
-    await load();
-    tap('click');
-    const [ctx] = FakeAudioContext.instances;
-    expect(ctx.state).toBe('running');
-    ctx.set('interrupted'); // what iOS reports when the app leaves the foreground
-    tap('touchend');
-    expect(ctx.state).toBe('running');
-  });
+});
+afterEach(() => {
+  sound?.disposeAudio();
+  sound = undefined;
 });
 
-describe('playing sounds', () => {
-  it('plays notes only once the engine is running and sound is on', async () => {
-    const { playSound, useSettings } = await load();
+describe('gesture, preferences and page lifecycle', () => {
+  it('ignores pointerdown and does not initialize audio while muted', async () => {
+    const { setSound } = await load();
+    tap('pointerdown');
+    expect(AudioContextFake.instances).toHaveLength(0);
+    setSound(false);
     tap('click');
-    const [ctx] = FakeAudioContext.instances;
-    playSound('coin');
-    expect(ctx.oscillators).toBe(2);
-    useSettings.setState({ sound: false });
-    playSound('coin');
-    expect(ctx.oscillators).toBe(2);
+    expect(AudioContextFake.instances).toHaveLength(0);
+    expect(fetch).not.toHaveBeenCalled();
   });
-
-  it('skips a sound while suspended but asks the engine to resume', async () => {
+  it.each([...gestures])('unlocks on %s and cleans up the silent iOS primer', async (gesture) => {
+    await load();
+    tap(gesture);
+    const [context] = AudioContextFake.instances;
+    expect(context.state).toBe('running');
+    expect(context.sources).toHaveLength(1);
+    context.sources[0].finish();
+    expect(context.sources[0].disconnect).toHaveBeenCalledOnce();
+    tap('click');
+    expect(AudioContextFake.instances).toHaveLength(1);
+  });
+  it('cancels playing notes immediately when the setting changes', async () => {
+    const { playSound, setSound } = await load();
+    tap('click');
+    const [context] = AudioContextFake.instances;
+    playSound('coin');
+    expect(context.oscillators).toHaveLength(2);
+    setSound(false);
+    playSound('coin');
+    expect(context.oscillators).toHaveLength(2);
+    expect(context.oscillators.every((node) => node.disconnect.mock.calls.length === 1)).toBe(true);
+  });
+  it('stops on hidden/pagehide, drops background cues, and recovers on a visible gesture', async () => {
     const { playSound } = await load();
     tap('click');
-    const [ctx] = FakeAudioContext.instances;
-    ctx.set('suspended');
-    const before = ctx.resume.mock.calls.length;
     playSound('pop');
-    expect(ctx.oscillators).toBe(0);
-    expect(ctx.resume.mock.calls.length).toBe(before + 1);
+    const [context] = AudioContextFake.instances;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    tap('click');
+    playSound('coin');
+    expect(context.oscillators).toHaveLength(1);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    window.dispatchEvent(new Event('pageshow'));
+    tap('click');
+    playSound('coin');
+    expect(context.oscillators).toHaveLength(3);
+    window.dispatchEvent(new Event('pagehide'));
+    playSound('buy');
+    expect(context.oscillators).toHaveLength(3);
   });
-
-  it('does nothing, without error, when there is no audio support', async () => {
+  it('requires a new gesture after interruption and never replays the dropped sound', async () => {
+    const { playSound } = await load();
+    tap('click');
+    const [context] = AudioContextFake.instances;
+    context.change('interrupted');
+    playSound('coin');
+    expect(context.oscillators).toHaveLength(0);
+    tap('touchend');
+    expect(context.oscillators).toHaveLength(0);
+    playSound('coin');
+    expect(context.oscillators).toHaveLength(2);
+  });
+  it('makes semantic scope/operation ownership available without wiring new gameplay callers', async () => {
+    const { playInteractionSound, captureAudioScope, resetAudioScope } = await load();
+    tap('click');
+    const scope = captureAudioScope();
+    resetAudioScope();
+    expect(playInteractionSound('edit.rotate', { scope, operationId: 'old' })).toBe(false);
+    expect(
+      playInteractionSound('edit.rotate', { scope: captureAudioScope(), operationId: 'new' }),
+    ).toBe(true);
+    expect(playInteractionSound('game.reward', { operationId: 'new' })).toBe(false);
+  });
+  it('removes listeners and closes the owned context on disposal', async () => {
+    const { disposeAudio } = await load();
+    tap('click');
+    const [context] = AudioContextFake.instances;
+    disposeAudio();
+    tap('click');
+    expect(context.close).toHaveBeenCalledOnce();
+    expect(AudioContextFake.instances).toHaveLength(1);
+  });
+  it('contains absent and throwing browser audio support', async () => {
     Object.defineProperty(window, 'AudioContext', { configurable: true, value: undefined });
     const { playSound } = await load();
-    tap('click');
-    expect(() => playSound('buy')).not.toThrow();
+    expect(() => {
+      tap('click');
+      playSound('buy');
+    }).not.toThrow();
   });
 });

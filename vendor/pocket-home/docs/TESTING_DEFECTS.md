@@ -100,3 +100,34 @@ The final nine fixes require updated frontend and FastAPI deployments to take
 effect in a hosted installation. Migration `0010` remains required for the earlier
 database fixes. No hosted database or deployed application was changed by the test
 or fix implementation work.
+
+## Follow-up: pet Play/throw (#60, 2026-11-05)
+
+The confirmed defect is a pending throw surviving a room switch and consuming
+the first movement tap in the new room. Related regressions cover Edit and
+removed-pet state leaks, floating hearts crossing rooms or accumulating under
+repeated pats, blocked/unreachable ball targets, and a moving pet losing its pat
+animation on the next frame. Local fixes and unit tests
+are implemented on `bugfix/60-pet-play-movement`; native-touch browser acceptance
+and the physical iPhone limitation are tracked in
+[the issue notes](ISSUE_60_PET_PLAY_MOVEMENT.md).
+
+The maintained tests are `frontend/tests/pet-interactions.test.tsx`,
+`frontend/tests/pets-layer.test.ts`, `frontend/tests/pets.test.ts` and
+`frontend/e2e/pet-touch-movement.spec.ts`. The original report of a persistent
+physical iPhone freeze remains unconfirmed; this record does not claim that
+broader symptom has been resolved or deployed.
+
+## Follow-up: W, A, S and D lost in text fields (#64, 2026-11-05)
+
+While the room screen was mounted, the scene registered W, A, S, D and the arrow keys with Phaser's keyboard
+capture, which calls `preventDefault` on them for the whole page, so those letters never reached a text field
+(they were also read as walking while typing). The fix registers the keys without capture
+(`addKeys(..., false)`) and ignores walking keys while an input, slider, menu or editable area has focus
+(`src/lib/typing.ts`).
+
+Reproduced with a fake key press on the Room tab: all six probed keys were cancelled on the Room tab and none on
+the Quests or Feed tab. The photo caption itself could **not** be made to lose letters in desktop Chromium or
+WebKit after visiting the room, so the original report on a phone is not independently reproduced; the fix
+removes the mechanism wherever it applies. Maintained tests: `frontend/tests/typing.dom.test.ts` and
+`frontend/e2e/typing-keys.spec.ts`.

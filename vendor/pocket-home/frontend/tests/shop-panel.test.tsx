@@ -22,6 +22,34 @@ function card(name: string) {
 }
 
 describe('shop controls', () => {
+  it('buys a prepared-sheet item at its exact price and retains its key in inventory', async () => {
+    const user = userEvent.setup();
+    useSession.setState({ room: { ...home.room, coins: 139 } });
+    const calls = mockHttp(({ url }) =>
+      url.pathname.endsWith('/buy_item')
+        ? jsonResponse(makeItem({ id: 'fridge', item_key: 'kitchen_fridge', is_placed: false }))
+        : jsonResponse({ ...home.room, coins: 0 }),
+    );
+    render(<ShopPanel />);
+    expect(card('Cream fridge').getByRole('button')).toBeDisabled();
+    const icon = screen
+      .getByText('Cream fridge')
+      .closest('li')!
+      .querySelector('[style*="background-image"]');
+    expect(icon).toHaveStyle({ backgroundImage: 'url(/assets/rooms/furniture.png)' });
+    act(() => useSession.setState({ room: { ...home.room, coins: 140 } }));
+    await user.click(card('Cream fridge').getByRole('button', { name: 'Buy' }));
+    expect(calls.find((call) => call.url.pathname.endsWith('/buy_item'))?.body).toEqual({
+      p_room: home.room.id,
+      p_item_key: 'kitchen_fridge',
+    });
+    expect(useItems.getState().items).toEqual([
+      expect.objectContaining({ item_key: 'kitchen_fridge', is_placed: false }),
+    ]);
+    expect(useSession.getState().room?.coins).toBe(0);
+    expect(card('Cream fridge').getByText(/own 1/)).toBeInTheDocument();
+  });
+
   it('shows purchasable catalog entries, ownership counts and tab selection', async () => {
     const user = userEvent.setup();
     useItems.setState({ items: [makeItem(), makeItem({ id: 'second' })] });

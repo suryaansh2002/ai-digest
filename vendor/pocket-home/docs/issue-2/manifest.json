@@ -1,0 +1,530 @@
+{
+  "purpose": "Phase 1 research and review only; not a runtime catalogue or production processing manifest",
+  "checked_on": "2026-11-03",
+  "review_status": "All 113 additions selected by the user on 2026-11-03; Phase 2 authorized",
+  "sources": {
+    "existing": {
+      "archive": null,
+      "source": "Committed LimeZu assets; byte-matched to the free v2.2 archive",
+      "license": "licenses/limezu-free.txt"
+    },
+    "limezu": {
+      "archive": "limezu-free-v2.2.zip",
+      "original_filename": "Modern_Interiors_Free_v2.2.zip",
+      "url": "https://limezu.itch.io/moderninteriors",
+      "sha256": "1e38aae8896ec14764a5484a6d6a90a5026c233560ee97865dc8751053fba7f0",
+      "license_member": "Modern tiles_Free/LICENSE.txt",
+      "license_original_sha256": "a3a88dc952c3a4793bff4c29cdcfe512e5c959766f52a5cba712088fd44178d8",
+      "license": "licenses/limezu-free.txt",
+      "status": "Existing shipped baseline; two additional crops proposed"
+    },
+    "bitglow-kitchen": {
+      "archive": "bitglow-kitchen.zip",
+      "original_filename": "pixelinterior_LRK_v1.1.zip",
+      "url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "sha256": "d3ac2b7183b21b04d75dc358fdb7d9c2ab09f728f94bbc08214c9c23e1695f42",
+      "license_member": "license.txt",
+      "license_original_sha256": "150d0b437c04bd742ac65594dc3fbc4b765e4176d0589529eda0645bed5fe1c1",
+      "license": "licenses/bitglow.txt",
+      "status": "candidate, not wired into the app"
+    },
+    "bitglow-bathroom": {
+      "archive": "bitglow-bathroom.zip",
+      "original_filename": "pixelinterior_BA_v1.0.zip",
+      "url": "https://bitglow.itch.io/pixelinterior-bathroom",
+      "sha256": "1c9715deb5a80904fe6f198a39611981c8b2fe2d022f5c88a3ddec7f0fae4ab6",
+      "license_member": "license.txt",
+      "license_original_sha256": "150d0b437c04bd742ac65594dc3fbc4b765e4176d0589529eda0645bed5fe1c1",
+      "license": "licenses/bitglow.txt",
+      "status": "candidate, not wired into the app"
+    },
+    "bitglow-bedroom": {
+      "archive": "bitglow-bedroom.zip",
+      "original_filename": "pixelinterior_BR_v1.1.zip",
+      "url": "https://bitglow.itch.io/pixelinterior-bedroom",
+      "sha256": "1fec7ce24a7256542aba0ec65a5182a7bb8c8101639fd63d5a949f4b317592d6",
+      "license_member": "license.txt",
+      "license_original_sha256": "150d0b437c04bd742ac65594dc3fbc4b765e4176d0589529eda0645bed5fe1c1",
+      "license": "licenses/bitglow.txt",
+      "status": "candidate, not wired into the app"
+    },
+    "kenney-indoors": {
+      "archive": "roguelike-indoors-oga.zip",
+      "original_filename": "Roguelike Indoor pack.zip",
+      "url": "https://opengameart.org/content/roguelike-indoor-pack",
+      "sha256": "6a75149014c4230bb0f1c40ba1c1a8bcc749ca3d0731e1e31f35c5ea14c47354",
+      "license_member": "License.txt",
+      "license_original_sha256": "b3d697b7d67c4f5860487361de23bf0e72192709bf7eba7d88853b2a2baeb967",
+      "license": "licenses/kenney-indoors.txt",
+      "status": "Verified fallback; not selected for production"
+    },
+    "kenney-rpg": {
+      "archive": "roguelike-rpg-oga.zip",
+      "original_filename": "Roguelike pack.zip",
+      "url": "https://opengameart.org/content/roguelikerpg-pack-1700-tiles",
+      "sha256": "8e7d2378f8f794245645f6d7dc7aeeb246791410a7e512293c594b46a5a9524b",
+      "license_member": "License.txt",
+      "license_original_sha256": "e3158109ad8580ef266db5b00f97bbed853870a99c0721200ef23880bdfd416e",
+      "license": "licenses/kenney-rpg.txt",
+      "status": "Verified fallback; not selected for production"
+    },
+    "biruk-bathroom": {
+      "archive": "biruk-bathroom-demo.zip",
+      "original_filename": "Bathroom_Demo.zip",
+      "url": "https://biruk-okami.itch.io/pixel-bathroom-pack-free-demo",
+      "sha256": "1789e08041f9c9a21021e57f2578f32081ea91eb2e7b6ba7d3ef6af370cfe1c3",
+      "license": "licenses/biruk-bathroom.md",
+      "license_evidence_type": "Creator-page grant; archive contains a PNG only",
+      "author": "Biruk Okami",
+      "status": "Additional review candidates; adoption pending"
+    },
+    "antea-office": {
+      "archive": "antea-office.zip",
+      "original_filename": "Office-Furniture-Pixel-Art.zip",
+      "url": "https://stcrbcn.itch.io/furniture-office-set",
+      "sha256": "22f8f711a888c984a678a334c0883dadcce44a600fd69781d49caeace71b3e34",
+      "license": "licenses/antea-office.md",
+      "license_evidence_type": "Creator page explicitly links CC BY 4.0; archive contains PNGs only",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "author": "Antea",
+      "status": "Additional review candidates; attribution required"
+    },
+    "frozentaurus": {
+      "archive": null,
+      "original_filename": "furniture-basic.png",
+      "url": "https://luizatorello.itch.io/frozentauruss-furniture-pack",
+      "files_sha256": {
+        "art/raw/issue-2-research/frozentaurus.png": "0ba09e7bffc66b07becb3eadee950fd9cee4599a2f0890a52308afc253764207"
+      },
+      "license": "licenses/frozentaurus.md",
+      "license_evidence_type": "Creator-page permission with mandatory creator credit; download is one PNG",
+      "author": "FrozenTaurus / LuizaTorello",
+      "status": "Two native appliance crops proposed as counter bundles; adoption pending"
+    }
+  },
+  "groups": [
+    {
+      "title": "Current artwork: scale and style references",
+      "items": [
+        {
+          "key": "avatar-reference",
+          "label": "Current avatar",
+          "source": "existing",
+          "file": "frontend/public/assets/limezu/characters/GirlBrunette_idle_anim.png",
+          "crop": [
+            0,
+            0,
+            16,
+            32
+          ],
+          "note": "Reference only / 16x32 pixels"
+        },
+        {
+          "key": "bed_cream",
+          "label": "Existing cream bed",
+          "source": "existing",
+          "file": "frontend/public/assets/limezu/interiors.png",
+          "crop": [
+            92,
+            48,
+            42,
+            33
+          ],
+          "note": "Keep 90 coins / 3x2 tiles"
+        },
+        {
+          "key": "wardrobe",
+          "label": "Existing wardrobe",
+          "source": "existing",
+          "file": "frontend/public/assets/limezu/interiors.png",
+          "crop": [
+            113,
+            772,
+            29,
+            38
+          ],
+          "note": "Keep 120 coins / 2x2 tiles"
+        },
+        {
+          "key": "sofa_cream",
+          "label": "Existing cream sofa",
+          "source": "existing",
+          "file": "frontend/public/assets/limezu/interiors.png",
+          "crop": [
+            64,
+            1156,
+            48,
+            28
+          ],
+          "note": "Keep 100 coins / 3x2 tiles"
+        }
+      ]
+    },
+    {
+      "title": "Proposed kitchen additions: Bitglow free kitchen pack",
+      "items": [
+        {
+          "key": "kitchen_fridge",
+          "label": "Cream fridge",
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            356,
+            24,
+            24,
+            56
+          ],
+          "note": "140 coins / 2x2 tiles",
+          "proposed_price": 140,
+          "proposed_footprint": [
+            2,
+            2
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "kitchen_stove",
+          "label": "Kitchen stove",
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            192,
+            80,
+            32,
+            42
+          ],
+          "note": "110 coins / 2x2 tiles",
+          "proposed_price": 110,
+          "proposed_footprint": [
+            2,
+            2
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "kitchen_counter",
+          "label": "Kitchen counter",
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            16,
+            80,
+            32,
+            42
+          ],
+          "note": "50 coins / 2x2 tiles",
+          "proposed_price": 50,
+          "proposed_footprint": [
+            2,
+            2
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "kitchen_sink",
+          "label": "Kitchen sink unit",
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            48,
+            80,
+            32,
+            42
+          ],
+          "note": "80 coins / 2x2 tiles",
+          "proposed_price": 80,
+          "proposed_footprint": [
+            2,
+            2
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "kitchen_cupboard",
+          "label": "Wall cupboard",
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            192,
+            16,
+            32,
+            16
+          ],
+          "note": "45 coins / 2x1 tiles",
+          "proposed_price": 45,
+          "proposed_footprint": [
+            2,
+            1
+          ],
+          "placement": "wall",
+          "blocks_walking": false
+        }
+      ]
+    },
+    {
+      "title": "Proposed bathroom additions: Bitglow free bathroom pack",
+      "items": [
+        {
+          "key": "bathroom_bath",
+          "label": "Cream bathtub",
+          "source": "bitglow-bathroom",
+          "file": "fixtures_BA.png",
+          "crop": [
+            15,
+            16,
+            65,
+            32
+          ],
+          "note": "110 coins / 4x2 tiles",
+          "proposed_price": 110,
+          "proposed_footprint": [
+            4,
+            2
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "bathroom_toilet",
+          "label": "Bathroom toilet",
+          "source": "bitglow-bathroom",
+          "file": "fixtures_BA.png",
+          "crop": [
+            165,
+            16,
+            22,
+            44
+          ],
+          "note": "60 coins / 2x2 tiles",
+          "proposed_price": 60,
+          "proposed_footprint": [
+            2,
+            2
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "bathroom_basin",
+          "label": "Bathroom basin",
+          "source": "bitglow-bathroom",
+          "file": "fixtures_BA.png",
+          "crop": [
+            105,
+            13,
+            32,
+            21
+          ],
+          "note": "45 coins / 2x1 tiles",
+          "proposed_price": 45,
+          "proposed_footprint": [
+            2,
+            1
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "bathroom_cabinet",
+          "label": "Tall bathroom cabinet",
+          "source": "bitglow-bathroom",
+          "file": "cabinets_BA.png",
+          "crop": [
+            96,
+            16,
+            16,
+            48
+          ],
+          "note": "40 coins / 1x1 tiles",
+          "proposed_price": 40,
+          "proposed_footprint": [
+            1,
+            1
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "bathroom_mat",
+          "label": "Mint bath mat",
+          "source": "bitglow-bathroom",
+          "file": "textiles_BA.png",
+          "crop": [
+            16,
+            66,
+            64,
+            28
+          ],
+          "note": "20 coins / 4x2 tiles",
+          "proposed_price": 20,
+          "proposed_footprint": [
+            4,
+            2
+          ],
+          "placement": "rug",
+          "blocks_walking": false
+        }
+      ]
+    },
+    {
+      "title": "Bedroom finishing piece and study: reuse existing style",
+      "items": [
+        {
+          "key": "bedroom_nightstand",
+          "label": "Cream nightstand",
+          "source": "bitglow-bedroom",
+          "file": "wardrobes_BR.png",
+          "crop": [
+            160,
+            212,
+            16,
+            24
+          ],
+          "note": "35 coins / 1x1 tiles",
+          "proposed_price": 35,
+          "proposed_footprint": [
+            1,
+            1
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "study_desk",
+          "label": "Small oak desk",
+          "source": "existing",
+          "file": "frontend/public/assets/limezu/interiors.png",
+          "crop": [
+            32,
+            576,
+            16,
+            24
+          ],
+          "note": "55 coins / 1x1 tiles",
+          "proposed_price": 55,
+          "proposed_footprint": [
+            1,
+            1
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        },
+        {
+          "key": "study_chair",
+          "label": "Study chair",
+          "source": "existing",
+          "file": "frontend/public/assets/limezu/interiors.png",
+          "crop": [
+            16,
+            616,
+            16,
+            16
+          ],
+          "note": "20 coins / 1x1 tiles",
+          "proposed_price": 20,
+          "proposed_footprint": [
+            1,
+            1
+          ],
+          "placement": "floor",
+          "blocks_walking": true
+        }
+      ]
+    },
+    {
+      "title": "Verified CC0 fallback: Kenney (smaller, flatter appearance)",
+      "items": [
+        {
+          "key": "kenney-stove-reference",
+          "label": "Kenney stove tile",
+          "source": "kenney-indoors",
+          "file": "Spritesheet/roguelikeIndoor_transparent.png",
+          "crop": [
+            238,
+            238,
+            16,
+            16
+          ],
+          "note": "Fallback only / native size"
+        },
+        {
+          "key": "kenney-counter-reference",
+          "label": "Kenney counter tile",
+          "source": "kenney-indoors",
+          "file": "Spritesheet/roguelikeIndoor_transparent.png",
+          "crop": [
+            0,
+            204,
+            16,
+            16
+          ],
+          "note": "Fallback only / native size"
+        },
+        {
+          "key": "kenney-chair-reference",
+          "label": "Kenney chair tile",
+          "source": "kenney-indoors",
+          "file": "Spritesheet/roguelikeIndoor_transparent.png",
+          "crop": [
+            0,
+            34,
+            16,
+            16
+          ],
+          "note": "Fallback only / native size"
+        }
+      ]
+    }
+  ],
+  "theme_pairings": [
+    {
+      "room": "Kitchen",
+      "wall": "wall_mint",
+      "wall_row": 9,
+      "wall_name": "Mint wall",
+      "floor": "floor_grey",
+      "floor_row": 11,
+      "floor_name": "Grey stone"
+    },
+    {
+      "room": "Bedroom",
+      "wall": "wall_yellow",
+      "wall_row": 7,
+      "wall_name": "Sunny wall",
+      "floor": "floor_default",
+      "floor_row": 7,
+      "floor_name": "Cream tiles"
+    },
+    {
+      "room": "Bathroom",
+      "wall": "wall_mint",
+      "wall_row": 9,
+      "wall_name": "Mint wall",
+      "floor": "floor_teal",
+      "floor_row": 9,
+      "floor_name": "Teal tiles"
+    },
+    {
+      "room": "Study",
+      "wall": "wall_wood",
+      "wall_row": 11,
+      "wall_name": "Wood panel wall",
+      "floor": "floor_default",
+      "floor_row": 7,
+      "floor_name": "Cream tiles"
+    }
+  ],
+  "committed_asset_sha256": {
+    "frontend/public/assets/limezu/interiors.png": "01a890f9e34d8dc8d7e275489143b837569127d5f928419e6b6edc54b9b5ff33",
+    "frontend/public/assets/limezu/room_builder.png": "6a7cf46b2883503d1be61c603b81a6f3844c02da8c7c7782b29d46cc55c367d0"
+  },
+  "selection": {
+    "approved_on": "2026-11-03",
+    "total_selected": 113,
+    "scope": "13 baseline plus all 100 expanded candidates"
+  }
+}

@@ -1,35 +1,50 @@
-import Phaser from 'phaser';
-import { CATALOG, CATALOG_BY_KEY } from '../catalog';
+import type Phaser from 'phaser';
+import { CATALOG, CATALOG_BY_KEY, type CatalogEntry, type Rotation } from '../catalog';
+import { itemSheetKey } from '../itemSheets';
 import { TILE_SIZE } from '../config';
 import type { Item } from '../../data/items';
+import {
+  resolveItemPose,
+  resolveOwnedItemPose,
+  supportedRotations,
+  type ItemPose,
+} from '../itemPose';
 
-const SHEET = 'interiors';
-const frameName = (key: string) => `item_${key}`;
+export const itemFrameName = (key: string, rotation: Rotation = 0) =>
+  rotation === 0 ? `item_${key}` : `item_${key}@${rotation}`;
 
-/** Registers one frame per catalog sprite on the interiors sheet. */
-export function registerItemFrames(scene: Phaser.Scene) {
-  const tex = scene.textures.get(SHEET);
-  for (const c of CATALOG) {
-    if (c.sprite && !tex.has(frameName(c.key)))
-      tex.add(frameName(c.key), 0, c.sprite.x, c.sprite.y, c.sprite.w, c.sprite.h);
+/** Register frames on their own sheets; repeated registration keeps cached frames. */
+export function registerItemFrames(
+  scene: Phaser.Scene,
+  entries: readonly CatalogEntry[] = CATALOG,
+) {
+  for (const c of entries) {
+    if (!c.sprite) continue;
+    for (const rotation of c.placement ? supportedRotations(c) : ([0] as const)) {
+      const pose = c.placement
+        ? resolveItemPose(c, rotation)
+        : { sprite: c.sprite, spriteSheet: itemSheetKey(c) };
+      const tex = scene.textures.get(pose.spriteSheet);
+      const frame = itemFrameName(c.key, rotation);
+      const s = pose.sprite;
+      if (!tex.has(frame)) tex.add(frame, 0, s.x, s.y, s.w, s.h);
+    }
   }
 }
 
 /** Where a sprite goes: centred on its footprint horizontally, bottom-aligned to the footprint. */
-function spritePos(key: string, tx: number, ty: number) {
-  const def = CATALOG_BY_KEY[key];
-  const fp = def.footprint!;
-  const s = def.sprite!;
+function spritePos(pose: ItemPose, tx: number, ty: number) {
+  const fp = pose.footprint;
+  const s = pose.sprite;
   return { x: tx * TILE_SIZE + (fp.w * TILE_SIZE - s.w) / 2, y: (ty + fp.h) * TILE_SIZE };
 }
 
 // Depth: floor items sort by their bottom edge (so avatars walk behind/in front correctly);
 // rugs sit under everything on the floor; wall items sit on the wall, under avatars.
-function depthOf(key: string, ty: number) {
-  const def = CATALOG_BY_KEY[key];
+function depthOf(def: CatalogEntry, pose: ItemPose, ty: number) {
   if (def.placement === 'rug') return -500;
   if (def.placement === 'wall') return -900;
-  return (ty + def.footprint!.h) * TILE_SIZE;
+  return (ty + pose.footprint.h) * TILE_SIZE;
 }
 
 /** Draws placed items, the selection outline, and the placement ghost. */
@@ -39,7 +54,10 @@ export class FurnitureLayer {
   private ghost: Phaser.GameObjects.Image | null = null;
   private ghostBox: Phaser.GameObjects.Rectangle;
 
-  constructor(private scene: Phaser.Scene) {
+  constructor(
+    private scene: Phaser.Scene,
+    private readonly catalog: Readonly<Record<string, CatalogEntry>> = CATALOG_BY_KEY,
+  ) {
     this.outline = scene.add
       .rectangle(0, 0, 1, 1)
       .setOrigin(0)
@@ -52,7 +70,7 @@ export class FurnitureLayer {
   sync(items: Item[]) {
     const placed = items.filter(
       (i) =>
-        i.is_placed && i.tile_x != null && i.tile_y != null && CATALOG_BY_KEY[i.item_key]?.sprite,
+        i.is_placed && i.tile_x != null && i.tile_y != null && this.catalog[i.item_key]?.sprite,
     );
     const ids = new Set(placed.map((i) => i.id));
     for (const [id, img] of this.sprites) {
@@ -62,13 +80,21 @@ export class FurnitureLayer {
       }
     }
     for (const it of placed) {
+      const def = this.catalog[it.item_key];
+      const pose = resolveOwnedItemPose(def, it);
       let img = this.sprites.get(it.id);
       if (!img) {
-        img = this.scene.add.image(0, 0, SHEET, frameName(it.item_key)).setOrigin(0, 1);
+        img = this.scene.add
+          .image(0, 0, pose.spriteSheet, itemFrameName(it.item_key, pose.rotation))
+          .setOrigin(0, 1);
         this.sprites.set(it.id, img);
       }
-      const p = spritePos(it.item_key, it.tile_x!, it.tile_y!);
-      img.setPosition(p.x, p.y).setFlipX(it.flipped).setDepth(depthOf(it.item_key, it.tile_y!));
+      img.setTexture(pose.spriteSheet, itemFrameName(it.item_key, pose.rotation));
+      const p = spritePos(pose, it.tile_x!, it.tile_y!);
+      img
+        .setPosition(p.x, p.y)
+        .setFlipX(pose.flipped)
+        .setDepth(depthOf(def, pose, it.tile_y!));
       img.setData('item', it);
     }
   }
@@ -78,8 +104,8 @@ export class FurnitureLayer {
     let best: { id: string; score: number } | null = null;
     for (const [id, img] of this.sprites) {
       const it = img.getData('item') as Item;
-      const def = CATALOG_BY_KEY[it.item_key];
-      const fp = def.footprint!;
+      const def = this.catalog[it.item_key];
+      const fp = resolveOwnedItemPose(def, it).footprint;
       const inSprite =
         wx >= img.x && wx <= img.x + img.width && wy >= img.y - img.height && wy <= img.y;
       const inFoot =
@@ -100,32 +126,38 @@ export class FurnitureLayer {
       this.outline.setVisible(false);
       return;
     }
-    const fp = CATALOG_BY_KEY[item.item_key].footprint!;
+    const fp = resolveOwnedItemPose(this.catalog[item.item_key], item).footprint;
     this.outline
       .setPosition(item.tile_x * TILE_SIZE, item.tile_y * TILE_SIZE)
       .setSize(fp.w * TILE_SIZE, fp.h * TILE_SIZE)
       .setVisible(true);
   }
 
-  showGhost(key: string, x: number, y: number, ok: boolean, flipped = false) {
-    const def = CATALOG_BY_KEY[key];
+  showGhost(
+    key: string,
+    x: number,
+    y: number,
+    ok: boolean,
+    flipped = false,
+    rotation: Rotation = 0,
+  ) {
+    const def = this.catalog[key];
     if (!def?.sprite || !def.footprint) return;
+    const pose = resolveItemPose(def, rotation, flipped);
     if (!this.ghost)
       this.ghost = this.scene.add
-        .image(0, 0, SHEET, frameName(key))
+        .image(0, 0, pose.spriteSheet, itemFrameName(key, rotation))
         .setOrigin(0, 1)
         .setDepth(9000)
         .setAlpha(0.75);
-    if (this.ghost.getData('key') !== key) {
-      this.ghost.setFrame(frameName(key));
-      this.ghost.setData('key', key);
-    }
-    const p = spritePos(key, x, y);
+    this.ghost.setTexture(pose.spriteSheet, itemFrameName(key, rotation));
+    this.ghost.setData('key', key);
+    const p = spritePos(pose, x, y);
     const tint = ok ? 0x7fd6b2 : 0xff8fa3; // mint = valid, blush = invalid
     this.ghost.setPosition(p.x, p.y).setFlipX(flipped).setTint(tint).setVisible(true);
     this.ghostBox
       .setPosition(x * TILE_SIZE, y * TILE_SIZE)
-      .setSize(def.footprint.w * TILE_SIZE, def.footprint.h * TILE_SIZE)
+      .setSize(pose.footprint.w * TILE_SIZE, pose.footprint.h * TILE_SIZE)
       .setStrokeStyle(1, tint)
       .setFillStyle(tint, 0.25)
       .setVisible(true);

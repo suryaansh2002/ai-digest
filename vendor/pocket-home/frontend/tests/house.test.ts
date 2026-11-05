@@ -4,7 +4,7 @@ import { useSession } from '../src/data/session';
 import { useOnline } from '../src/lib/online';
 import { seedAreas } from './fixtures/areas';
 import { makeProfile, makeRoom } from './fixtures/room';
-import { apiError, jsonResponse, mockHttp } from './support/http';
+import { apiError, deferred, jsonResponse, mockHttp } from './support/http';
 import * as feedback from '../src/features/decorate/editStore';
 import { vi } from 'vitest';
 
@@ -36,6 +36,30 @@ describe('what counts as a house name', () => {
 });
 
 describe('renaming the house', () => {
+  it('does not downgrade the furniture contract from a delayed rename response', async () => {
+    useSession.setState({
+      room: { ...room, furniture_contract_version: 1, furniture_rotation_enabled: false },
+    });
+    const response = deferred<Response>();
+    mockHttp(() => response.promise);
+    const rename = renameHouse(room.id, 'New home');
+    useSession.setState({
+      room: { ...room, furniture_contract_version: 2, furniture_rotation_enabled: true },
+    });
+    response.resolve(
+      jsonResponse({
+        ...room,
+        name: 'New home',
+        furniture_contract_version: 1,
+        furniture_rotation_enabled: false,
+      }),
+    );
+    await rename;
+    expect(useSession.getState().room).toMatchObject({
+      furniture_contract_version: 2,
+      furniture_rotation_enabled: true,
+    });
+  });
   it('saves the trimmed name for the house and updates what is on screen', async () => {
     const calls = mockHttp(() => jsonResponse({ ...room, name: 'Home sweet home' }));
     expect(await renameHouse(room.id, '  Home sweet home  ')).toBeNull();

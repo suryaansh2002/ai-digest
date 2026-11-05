@@ -8,6 +8,13 @@ import { useOnline } from '../src/lib/online';
 import { makePost } from './fixtures/data';
 import { componentHome } from './support/components';
 import { jsonResponse, mockHttp } from './support/http';
+import * as savePhotoLib from '../src/lib/savePhoto';
+import * as feedback from '../src/features/decorate/editStore';
+
+vi.mock('../src/lib/savePhoto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/lib/savePhoto')>()),
+  savePhoto: vi.fn(),
+}));
 
 let home: ReturnType<typeof componentHome>;
 let signed: string[][];
@@ -310,5 +317,73 @@ describe('touch gestures', () => {
     expect(inner().style.transform).toContain('scale(2.5)');
     await user.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(inner().style.transform).toContain('scale(1)');
+  });
+});
+
+describe('saving the photo to the phone', () => {
+  const save = () => screen.getByRole('button', { name: 'Save photo' });
+  const saver = () => vi.mocked(savePhotoLib.savePhoto);
+  beforeEach(() => saver().mockReset());
+
+  it('saves the full-size photo on screen, named for the day and the person', async () => {
+    saver().mockResolvedValue('downloaded');
+    const user = userEvent.setup();
+    open('b');
+    await user.click(save());
+    await waitFor(() => expect(saver()).toHaveBeenCalledOnce());
+    const [url, name] = saver().mock.calls[0];
+    expect(url).toContain('g/b.jpg?token=test'); // the full photo, not the feed image
+    expect(name).toBe('pocket-home-2026-10-31-ben.jpg');
+    expect(feedback.toast).toHaveBeenCalledWith('Photo saved');
+  });
+
+  it('saves the photo you moved to, and your own photos too', async () => {
+    saver().mockResolvedValue('shared');
+    const user = userEvent.setup();
+    open('c');
+    await user.click(save());
+    await waitFor(() => expect(saver()).toHaveBeenCalledOnce());
+    expect(saver().mock.calls[0][0]).toContain('g/c.jpg');
+    expect(String(saver().mock.calls[0][1])).toMatch(/-ada\.jpg$/);
+  });
+
+  it('is quiet when the share sheet was used or closed, and says so when it failed', async () => {
+    const user = userEvent.setup();
+    open('b');
+    for (const outcome of ['shared', 'cancelled'] as const) {
+      saver().mockResolvedValueOnce(outcome);
+      await user.click(save());
+      await waitFor(() => expect(saver()).toHaveBeenCalled());
+    }
+    expect(feedback.toast).not.toHaveBeenCalled();
+    saver().mockResolvedValueOnce('failed');
+    await user.click(save());
+    await waitFor(() =>
+      expect(feedback.toast).toHaveBeenCalledWith(
+        "Couldn't save that photo. Try again in a moment.",
+      ),
+    );
+  });
+
+  it('cannot be tapped twice while saving', async () => {
+    let finish: (outcome: 'downloaded') => void = () => undefined;
+    saver().mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const user = userEvent.setup();
+    open('b');
+    await user.click(save());
+    await waitFor(() => expect(save()).toBeDisabled());
+    expect(save()).toHaveTextContent('Saving...');
+    await user.click(save());
+    expect(saver()).toHaveBeenCalledOnce();
+    await act(async () => finish('downloaded'));
+    expect(save()).toBeEnabled();
+  });
+
+  it('is disabled offline, with the usual hint', () => {
+    useOnline.setState({ online: false });
+    open('b');
+    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('title', "You're offline");
+    expect(saver()).not.toHaveBeenCalled();
   });
 });

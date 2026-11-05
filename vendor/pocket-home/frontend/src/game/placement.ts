@@ -1,17 +1,19 @@
 import { ROOM_COLS, ROOM_ROWS, WALL_ROWS } from './config';
 import { CATALOG_BY_KEY } from './catalog';
 import { buildWalkGrid, isWalkable, type Tile } from './grid';
+import { itemRotation, resolveItemPose } from './itemPose';
+import type { Rotation } from './catalog';
 
-export type PlacedItem = { id: string; key: string; x: number; y: number };
-export type Candidate = { id?: string; key: string; x: number; y: number };
+export type PlacedItem = { id: string; key: string; x: number; y: number; rotation?: Rotation };
+export type Candidate = { id?: string; key: string; x: number; y: number; rotation?: Rotation };
 export type Verdict = { ok: true } | { ok: false; reason: string };
 
 const rectsOverlap = (a: Tile & { w: number; h: number }, b: Tile & { w: number; h: number }) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-function rectOf(p: { key: string; x: number; y: number }) {
+function rectOf(p: { key: string; x: number; y: number; rotation?: Rotation }) {
   const def = CATALOG_BY_KEY[p.key];
-  const fp = def?.footprint ?? { w: 1, h: 1 };
+  const fp = resolveItemPose(def, itemRotation(p)).footprint;
   return { x: p.x, y: p.y, w: fp.w, h: fp.h };
 }
 
@@ -73,7 +75,14 @@ export function validatePlacement(
 ): Verdict {
   const def = CATALOG_BY_KEY[cand.key];
   if (!def?.placement || !def.footprint) return { ok: false, reason: "This item can't be placed." };
-  const rect = rectOf(cand);
+  if (!Number.isInteger(cand.x) || !Number.isInteger(cand.y))
+    return { ok: false, reason: 'Choose a whole tile.' };
+  let rect: ReturnType<typeof rectOf>;
+  try {
+    rect = rectOf(cand);
+  } catch {
+    return { ok: false, reason: 'This furniture direction is unavailable.' };
+  }
   const minY = def.placement === 'wall' ? 0 : WALL_ROWS;
   const maxY = def.placement === 'wall' ? WALL_ROWS : ROOM_ROWS;
   if (rect.x < 0 || rect.x + rect.w > ROOM_COLS || rect.y < minY || rect.y + rect.h > maxY) {
@@ -101,7 +110,10 @@ export function validatePlacement(
       ROOM_COLS,
       ROOM_ROWS,
       WALL_ROWS,
-      blockedTiles([...others, { id: 'cand', key: cand.key, x: cand.x, y: cand.y }]),
+      blockedTiles([
+        ...others,
+        { id: 'cand', key: cand.key, x: cand.x, y: cand.y, rotation: cand.rotation },
+      ]),
     );
     if (!floorIsConnected(grid)) return { ok: false, reason: 'That would block the way.' };
   }

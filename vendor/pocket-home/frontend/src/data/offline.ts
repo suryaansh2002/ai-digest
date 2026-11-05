@@ -5,6 +5,7 @@ import { useQuests, type QuestPost, type Reaction } from './quests';
 import { useSession } from './session';
 import { clearAreas, useAreas, validAreaContext } from './areas';
 import type { Area, AreaTemplate, HouseRule, HouseType, Profile, Room } from './types';
+import { furnitureContract, validItemPose } from './furnitureContract';
 
 type SharedSnapshot = {
   savedAt: number;
@@ -21,7 +22,7 @@ export type LegacySnapshot = SharedSnapshot & {
   items: Omit<Item, 'area_id'>[];
 };
 export type Snapshot = SharedSnapshot & {
-  v: 2;
+  v: 3;
   room: Room;
   items: Item[];
   areaContext: {
@@ -33,7 +34,8 @@ export type Snapshot = SharedSnapshot & {
     complete: boolean;
   };
 };
-export type SavedSnapshot = Snapshot | LegacySnapshot;
+export type AreaSnapshot = Omit<Snapshot, 'v'> & { v: 2 };
+export type SavedSnapshot = Snapshot | AreaSnapshot | LegacySnapshot;
 const KEY = 'pocket-home.snapshot';
 let writes = Promise.resolve();
 let generation = 0;
@@ -57,13 +59,26 @@ export function buildSnapshot(): Snapshot | null {
     !useQuests.getState().loaded
   )
     return null;
+  const modern = furnitureContract(s.room) === 'modern';
+  if (
+    furnitureContract(s.room) === 'invalid' ||
+    useItems.getState().error ||
+    Object.keys(useItems.getState().pending).length ||
+    Object.keys(useItems.getState().unconfirmed).length ||
+    useItems.getState().items.some((item) => !validItemPose(item, modern))
+  )
+    return null;
   return {
-    v: 2,
+    v: 3,
     savedAt: Date.now(),
     profile: s.profile,
     room: s.room,
     members: s.members,
-    items: useItems.getState().items,
+    items: useItems.getState().items.map((item) => ({
+      ...item,
+      rotation: item.rotation ?? 0,
+      placement_version: item.placement_version ?? 0,
+    })),
     pets: usePets.getState().pets,
     eggs: usePets.getState().eggs,
     posts: useQuests.getState().posts,
@@ -100,7 +115,7 @@ function isSaved(value: unknown): value is SavedSnapshot {
   if (!value || typeof value !== 'object') return false;
   const s = value as SavedSnapshot;
   if (
-    (s.v !== 1 && s.v !== 2) ||
+    (s.v !== 1 && s.v !== 2 && s.v !== 3) ||
     !s.profile?.id ||
     !s.room?.id ||
     !Array.isArray(s.members) ||
@@ -112,6 +127,14 @@ function isSaved(value: unknown): value is SavedSnapshot {
   )
     return false;
   if ([...s.items, ...s.pets, ...s.eggs, ...s.posts].some((row) => row.room_id !== s.room.id))
+    return false;
+  if (
+    furnitureContract(s.room as Room) === 'invalid' ||
+    s.items.some(
+      (item) =>
+        !validItemPose(item as Item, s.v === 3 || furnitureContract(s.room as Room) === 'modern'),
+    )
+  )
     return false;
   if (s.v === 1) return true;
   const a = s.areaContext;
@@ -145,8 +168,9 @@ export async function loadSnapshot(): Promise<SavedSnapshot | null> {
 
 /** A v1 copy has no area UUIDs. Its legacy view is explicitly read-only. */
 export function hydrate(snap: SavedSnapshot) {
+  if (!isSaved(snap)) throw new Error('Invalid saved furniture. Reconnect to load this house.');
   clearAreas();
-  if (snap.v === 2) {
+  if (snap.v !== 1) {
     const a = snap.areaContext;
     const livingAreaId = a.areas.find(
       (area) => area.template_key === 'living_room' && area.starter_slot === 1,
@@ -173,7 +197,7 @@ export function hydrate(snap: SavedSnapshot) {
     });
   }
   const room: Room =
-    snap.v === 2
+    snap.v !== 1
       ? snap.room
       : {
           ...snap.room,
@@ -181,9 +205,20 @@ export function hydrate(snap: SavedSnapshot) {
           house_type_version: 0,
           area_expansion_enabled: false,
         };
-  const items: Item[] =
-    snap.v === 2 ? snap.items : snap.items.map((item) => ({ ...item, area_id: null }));
-  useItems.setState({ items, loaded: true });
+  const items: Item[] = snap.items.map((item) => ({
+    ...item,
+    area_id: snap.v === 1 ? null : (item as Item).area_id,
+    rotation: item.rotation ?? 0,
+    placement_version: item.placement_version ?? 0,
+  }));
+  useItems.setState({
+    items,
+    loaded: true,
+    pending: {},
+    unconfirmed: {},
+    error: null,
+    saveError: null,
+  });
   usePets.setState({ pets: snap.pets, eggs: snap.eggs, loaded: true });
   useQuests.setState({ posts: snap.posts, reactions: snap.reactions, loaded: true });
   useSession.setState({

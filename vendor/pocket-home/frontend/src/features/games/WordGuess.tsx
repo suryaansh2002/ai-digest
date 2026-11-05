@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { startRound, useGames, wordGuess, wordState, type WordProgress } from '../../data/games';
-import { MAX_GUESSES, WORD_LENGTH, describeScore, isLetter, keyStates, loadValidWords, type Mark } from '../../game/wordGuess';
-import { playSound } from '../../lib/sound';
+import {
+  MAX_GUESSES,
+  WORD_LENGTH,
+  describeScore,
+  isLetter,
+  keyStates,
+  loadValidWords,
+  type Mark,
+} from '../../game/wordGuess';
+import { beginInteraction } from '../../lib/interaction';
+import { playInteractionSound } from '../../lib/sound';
 import { toast } from '../decorate/editStore';
 import type { TurnPlayProps } from './registry';
 
@@ -12,7 +21,11 @@ const TILE: Record<Mark, string> = {
   y: 'bg-butter text-ink border-2 border-dashed border-ink',
   x: 'bg-dusk text-mist border-2 border-mist/40',
 };
-const NAME: Record<Mark, string> = { g: 'correct', y: 'in the word, elsewhere', x: 'not in the word' };
+const NAME: Record<Mark, string> = {
+  g: 'correct',
+  y: 'in the word, elsewhere',
+  x: 'not in the word',
+};
 
 /** Word guess: one shared secret word, six guesses each, fewer guesses wins. The server scores every guess. */
 export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound }: TurnPlayProps) {
@@ -49,14 +62,19 @@ export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound
 
   const submit = useCallback(async () => {
     if (!progress || progress.over || busy) return;
-    if (typed.length < WORD_LENGTH) return setMessage('Not enough letters.');
-    if (checkWord.current && !checkWord.current(typed)) return setMessage("That's not in the word list.");
+    if (typed.length < WORD_LENGTH || (checkWord.current && !checkWord.current(typed))) {
+      playInteractionSound('action.reject');
+      return setMessage(
+        typed.length < WORD_LENGTH ? 'Not enough letters.' : "That's not in the word list.",
+      );
+    }
     setBusy(true);
     setMessage(null);
+    const sound = beginInteraction();
     const result = await wordGuess(session, typed);
     setBusy(false);
     if ('error' in result) {
-      playSound('error');
+      sound('action.reject');
       return setMessage(result.error);
     }
     setTyped('');
@@ -67,8 +85,20 @@ export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound
       score: result.score,
       answer: result.answer,
     }));
-    playSound(result.over ? (result.solved ? 'coin' : 'pop') : 'pop');
-  }, [progress, busy, typed, session]);
+    sound(
+      result.awarded > 0
+        ? 'game.reward'
+        : !result.over
+          ? 'game.move'
+          : result.round_finished
+            ? !result.winner
+              ? 'game.draw'
+              : result.winner === me
+                ? 'game.win'
+                : 'game.loss'
+            : 'game.complete',
+    );
+  }, [progress, busy, typed, session, me]);
 
   const press = useCallback(
     (key: string) => {
@@ -119,7 +149,8 @@ export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound
   if (!progress) return <p className="text-center font-pixel">Loading...</p>;
 
   const states = keyStates(guesses);
-  const partnerScore = scores.find((s) => s.session_id === session.id && s.user_id !== me)?.score ?? null;
+  const partnerScore =
+    scores.find((s) => s.session_id === session.id && s.user_id !== me)?.score ?? null;
   const partnerSummary = describeScore(partnerScore);
   const finished = session.status !== 'active';
 
@@ -139,9 +170,15 @@ export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound
                   <span
                     key={col}
                     role="gridcell"
-                    aria-label={letter ? `${letter.toUpperCase()}${mark ? `, ${NAME[mark]}` : ''}` : 'empty'}
+                    aria-label={
+                      letter ? `${letter.toUpperCase()}${mark ? `, ${NAME[mark]}` : ''}` : 'empty'
+                    }
                     className={`flex aspect-square items-center justify-center font-pixel text-2xl uppercase ${
-                      mark ? TILE[mark] : letter ? 'border-2 border-ink bg-white text-ink' : 'border-2 border-mist/40 bg-dusk'
+                      mark
+                        ? TILE[mark]
+                        : letter
+                          ? 'border-2 border-ink bg-white text-ink'
+                          : 'border-2 border-mist/40 bg-dusk'
                     }`}
                   >
                     {letter}
@@ -153,27 +190,45 @@ export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound
         })}
       </div>
 
-      <p className="min-h-5 text-center text-sm" role="status" aria-live="polite" data-testid="word-message">
+      <p
+        className="min-h-5 text-center text-sm"
+        role="status"
+        aria-live="polite"
+        data-testid="word-message"
+      >
         {message}
       </p>
 
       {over ? (
         <div className="pixel-panel space-y-2 p-3 text-center text-sm" data-testid="word-result">
-          <p className="font-pixel text-lg">{progress.solved ? `You got it in ${progress.score}!` : 'Out of guesses.'}</p>
+          <p className="font-pixel text-lg">
+            {progress.solved ? `You got it in ${progress.score}!` : 'Out of guesses.'}
+          </p>
           <p>
             The word was <strong className="font-pixel uppercase">{progress.answer}</strong>.
           </p>
           {partnerSummary ? (
             <p>
               {partnerName} {partnerSummary}.{' '}
-              {finished ? (session.winner === me ? 'You win the round!' : session.winner ? `${partnerName} wins the round.` : "It's a tie.") : ''}
+              {finished
+                ? session.winner === me
+                  ? 'You win the round!'
+                  : session.winner
+                    ? `${partnerName} wins the round.`
+                    : "It's a tie."
+                : ''}
             </p>
           ) : (
             <p>Waiting for {partnerName} to play.</p>
           )}
           <div className="flex flex-wrap justify-center gap-2">
             {finished && (
-              <button type="button" className="pixel-btn" disabled={busy} onClick={() => void again()}>
+              <button
+                type="button"
+                className="pixel-btn"
+                disabled={busy}
+                onClick={() => void again()}
+              >
                 New word
               </button>
             )}
@@ -187,7 +242,13 @@ export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound
           {ROWS.map((letters, r) => (
             <div key={letters} className="flex justify-center gap-1">
               {r === 2 && (
-                <button type="button" className="pixel-btn min-w-14 px-1 text-xs" disabled={busy} onClick={() => press('Enter')} aria-label="Enter">
+                <button
+                  type="button"
+                  className="pixel-btn min-w-14 px-1 text-xs"
+                  disabled={busy}
+                  onClick={() => press('Enter')}
+                  aria-label="Enter"
+                >
                   Enter
                 </button>
               )}
@@ -207,7 +268,13 @@ export function WordGuess({ session: opened, me, partnerName, onExit, onNewRound
                 );
               })}
               {r === 2 && (
-                <button type="button" className="pixel-btn min-w-14 px-1 text-xs" disabled={busy} onClick={() => press('Backspace')} aria-label="Delete">
+                <button
+                  type="button"
+                  className="pixel-btn min-w-14 px-1 text-xs"
+                  disabled={busy}
+                  onClick={() => press('Backspace')}
+                  aria-label="Delete"
+                >
                   Del
                 </button>
               )}

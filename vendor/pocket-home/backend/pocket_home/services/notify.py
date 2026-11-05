@@ -149,9 +149,23 @@ def claim_reminder_day(admin: Admin, room_id: str, today: str) -> bool:
     return bool(changed)
 
 
+def is_reminder_hour(tz: str, hour: int, now: datetime | None = None) -> bool:
+    """True during the given local hour (for example 23:00 to 23:59) in a house's own time zone."""
+    return (now or datetime.now(ZoneInfo("UTC"))).astimezone(ZoneInfo(tz)).hour == hour
+
+
 def run_daily_reminder(settings: Settings, admin: Admin, now: datetime | None = None) -> dict:
+    """Reminds everyone who has not posted today, once per house per local day.
+
+    The scheduler calls this every few minutes. A house is only acted on during its own reminder hour
+    (default 23:00 to 23:59 local time), so several attempts fall inside that hour: if one call fails
+    before the claim (a cold start, a timeout), a later one still sends it, and the claim below keeps it
+    to a single reminder.
+    """
     sent = rooms_done = 0
     for room in admin.get("rooms", select="id,timezone,last_reminder_date"):
+        if not is_reminder_hour(room["timezone"], settings.reminder_hour, now):
+            continue
         today = local_date(room["timezone"], now)
         if room["last_reminder_date"] == today:
             continue
@@ -162,7 +176,7 @@ def run_daily_reminder(settings: Settings, admin: Admin, now: datetime | None = 
         todo = who_needs_reminder(members, {p["user_id"] for p in posts})
         payload = {
             "title": "Today's quest is waiting",
-            "body": "Take a photo and keep your streak going.",
+            "body": "Take a photo before the day ends and keep your streak going.",
             "url": "/?tab=quests",
             "tag": "daily-reminder",
         }

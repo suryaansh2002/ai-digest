@@ -72,9 +72,13 @@ test('room purchases, rename, local presence and furniture stay in their own roo
       .from('items')
       .update({ flipped: !item.flipped })
       .eq('id', item.id);
-    return error?.message;
+    return { code: error?.code, message: error?.message };
   });
-  expect(legacyError).toBe('area_client_update_required');
+  // Managed pose/version grants reject direct PATCH before the older area trigger.
+  expect(legacyError).toEqual({ code: '42501', message: 'permission denied for table items' });
+  expect((await home.state()).items.find((item) => item.item_key === 'stool')?.flipped).toBe(
+    state.items.find((item) => item.item_key === 'stool')?.flipped,
+  );
   expect(await b.evaluate(() => window.__roomScene?.debugState()?.visibleItemIds.length)).toBe(4);
   await a.getByRole('button', { name: 'Rooms', exact: true }).click();
   await expect(a.getByRole('button', { name: 'Done', exact: true })).toBeVisible();

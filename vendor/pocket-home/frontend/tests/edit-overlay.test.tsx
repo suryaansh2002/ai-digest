@@ -92,7 +92,7 @@ describe('room edit controls', () => {
     await user.click(screen.getByRole('button', { name: 'Place item' }));
     expect(useItems.getState().items).toEqual([item]);
     expect(useEdit.getState().placingId).toBe(item.id);
-    expect(toast).toHaveBeenCalledWith("Couldn't place that. Try again.");
+    expect(toast).toHaveBeenCalledWith('Something went wrong. Please try again.');
   });
 
   it('flips a selected item and rolls back a refused store action', async () => {
@@ -106,7 +106,7 @@ describe('room edit controls', () => {
     mockHttp(() => apiError());
     await user.click(screen.getByRole('button', { name: 'Store' }));
     expect(useItems.getState().items[0].is_placed).toBe(true);
-    expect(toast).toHaveBeenCalledWith("Couldn't store that. Try again.");
+    expect(toast).toHaveBeenCalledWith('Something went wrong. Please try again.');
   });
 
   it('cancels placement and resets all edit selections when done', async () => {

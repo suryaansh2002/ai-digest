@@ -1,0 +1,149 @@
+{
+  "date": "2026-11-03",
+  "branch": "feature/2-room-art",
+  "note": "20 distinct app checks passed across the regression run (18 existing checks) and targeted rerun (two corrected production-offline checks). Initial harness failures and corrections are recorded in ISSUE_2_PHASE_4_ACCEPTANCE.md. This is local evidence, not a hosted CI result.",
+  "app_checks": [
+    {
+      "project": "chromium",
+      "title": "room purchases, rename, local presence and furniture stay in their own rooms",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "a lost purchase response is reconciled after reload without another debit",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "a larger house loads every page and restores this device room selection",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "room purchases, rename, local presence and furniture stay in their own rooms",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "a lost purchase response is reconciled after reload without another debit",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "a larger house loads every page and restores this device room selection",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "purchases, placement constraints, decorating and themes sync to the partner",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "purchases, placement constraints, decorating and themes sync to the partner",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "production service worker opens a saved room offline and recovers after reconnecting",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "signing out removes the saved room before an offline reload",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "v2 saves the complete house and reopens the selected room read only offline",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "a production update prompts before reloading into the new service-worker build",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "production service worker opens a saved room offline and recovers after reconnecting",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "signing out removes the saved room before an offline reload",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "v2 saves the complete house and reopens the selected room read only offline",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "a production update prompts before reloading into the new service-worker build",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "new artwork can be bought, placed in the kitchen and loaded by both partners",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "new artwork can be bought, placed in the kitchen and loaded by both partners",
+      "run": "regression",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "new floor, wall and rug artwork survives a production offline reload without writes",
+      "run": "targeted-production-offline",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "new floor, wall and rug artwork survives a production offline reload without writes",
+      "run": "targeted-production-offline",
+      "status": "passed"
+    }
+  ],
+  "renderer_checks": [
+    {
+      "project": "chromium",
+      "title": "all selected pictures, four furnished layouts and phone-width rendering",
+      "status": "passed"
+    },
+    {
+      "project": "chromium",
+      "title": "old/new icons, placed furniture and cross-sheet placement previews render",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "all selected pictures, four furnished layouts and phone-width rendering",
+      "status": "passed"
+    },
+    {
+      "project": "webkit",
+      "title": "old/new icons, placed furniture and cross-sheet placement previews render",
+      "status": "passed"
+    }
+  ]
+}

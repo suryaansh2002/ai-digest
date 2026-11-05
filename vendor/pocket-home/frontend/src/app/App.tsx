@@ -1,5 +1,7 @@
 import { OPEN_TAB_EVENT } from '../lib/navigation';
-import { useEffect, useState } from 'react';
+import { useAudioLifecycle } from './useAudioLifecycle';
+import { useEffect, useRef, useState } from 'react';
+import { playInteractionSound } from '../lib/sound';
 import { useOnline } from '../lib/online';
 import { AuthScreen } from '../features/auth/AuthScreen';
 import { PairingScreen } from '../features/pairing/PairingScreen';
@@ -38,6 +40,14 @@ const tabFromUrl = () => asTab(new URLSearchParams(window.location.search).get('
 export function App() {
   const [tab, setTab] = useState<TabId>(() => tabFromUrl() ?? 'room');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useAudioLifecycle(settingsOpen ? 'settings' : tab);
+  const requestedTab = useRef<TabId | null>(null);
+  useEffect(() => {
+    if (requestedTab.current === tab) {
+      requestedTab.current = null;
+      playInteractionSound('panel.change');
+    }
+  }, [tab]);
   const online = useOnline((s) => s.online);
   const fromSnapshot = useSession((s) => s.fromSnapshot);
   const { status, room, authMessage } = useSession();
@@ -156,7 +166,10 @@ export function App() {
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              if (t.id !== tab) requestedTab.current = t.id;
+              setTab(t.id);
+            }}
             aria-current={tab === t.id ? 'page' : undefined}
             className={`flex flex-1 flex-col items-center justify-center py-2 font-pixel text-xs lg:flex-none ${
               tab === t.id ? 'text-butter' : 'text-mist'

@@ -1,0 +1,1425 @@
+{
+  "schema_version": 1,
+  "pillow_version": "13.0.0",
+  "atlas_width": 512,
+  "padding": 2,
+  "sources": {
+    "antea-office": {
+      "archive": "antea-office.zip",
+      "sha256": "22f8f711a888c984a678a334c0883dadcce44a600fd69781d49caeace71b3e34",
+      "url": "https://stcrbcn.itch.io/furniture-office-set"
+    },
+    "biruk-bathroom": {
+      "archive": "biruk-bathroom-demo.zip",
+      "sha256": "1789e08041f9c9a21021e57f2578f32081ea91eb2e7b6ba7d3ef6af370cfe1c3",
+      "url": "https://biruk-okami.itch.io/pixel-bathroom-pack-free-demo"
+    },
+    "bitglow-bathroom": {
+      "archive": "bitglow-bathroom.zip",
+      "sha256": "1c9715deb5a80904fe6f198a39611981c8b2fe2d022f5c88a3ddec7f0fae4ab6",
+      "url": "https://bitglow.itch.io/pixelinterior-bathroom"
+    },
+    "bitglow-bedroom": {
+      "archive": "bitglow-bedroom.zip",
+      "sha256": "1fec7ce24a7256542aba0ec65a5182a7bb8c8101639fd63d5a949f4b317592d6",
+      "url": "https://bitglow.itch.io/pixelinterior-bedroom"
+    },
+    "bitglow-kitchen": {
+      "archive": "bitglow-kitchen.zip",
+      "sha256": "d3ac2b7183b21b04d75dc358fdb7d9c2ab09f728f94bbc08214c9c23e1695f42",
+      "url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen"
+    },
+    "existing": {
+      "location": "repository",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "sha256": "01a890f9e34d8dc8d7e275489143b837569127d5f928419e6b6edc54b9b5ff33",
+      "url": "https://limezu.itch.io/moderninteriors"
+    },
+    "frozentaurus": {
+      "file": "frozentaurus.png",
+      "sha256": "0ba09e7bffc66b07becb3eadee950fd9cee4599a2f0890a52308afc253764207",
+      "url": "https://luizatorello.itch.io/frozentauruss-furniture-pack"
+    }
+  },
+  "credits": [
+    {
+      "author": "LimeZu",
+      "source_url": "https://limezu.itch.io/moderninteriors",
+      "license_url": null,
+      "notice_file": "docs/issue-2/licenses/limezu-free.txt",
+      "notice_sha256": "1dc458179fcb7c3cb2ea08dbce70bf25e01cc452034f48ccf0bfaed35dc8dad2",
+      "title": "Modern Interiors Free v2.2",
+      "permission_summary": "Non-commercial projects and edits only; no commercial use or resale of edited sprites.",
+      "changes": "Native sprite crops and atlas layout."
+    },
+    {
+      "author": "Bitglow",
+      "source_url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "license_url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "notice_file": "docs/issue-2/licenses/bitglow.txt",
+      "notice_sha256": "e6fdcb0695c966a25d3c528727b01501078352b8c59bf7ac8c08ad29f04ed626",
+      "title": "Pixel Interior free kitchen, bathroom and bedroom packs",
+      "permission_summary": "Personal/commercial project use and modifications permitted. No standalone redistribution/resale, asset-pack reuse or sharing outside the project team. Credit appreciated.",
+      "changes": "Native sprite crops and atlas layout.",
+      "additional_sources": [
+        "https://bitglow.itch.io/pixelinterior-bedroom",
+        "https://bitglow.itch.io/pixelinterior-bathroom"
+      ]
+    },
+    {
+      "author": "Biruk Okami",
+      "source_url": "https://biruk-okami.itch.io/pixel-bathroom-pack-free-demo",
+      "license_url": null,
+      "notice_file": "docs/issue-2/licenses/biruk-bathroom.md",
+      "notice_sha256": "8328620d932f93c43d38079376e6a6f793a209d1f86d47c9a22ae05ab431d891",
+      "title": "Pixel Bathroom Pack - FREE Demo",
+      "permission_summary": "Personal/commercial project use permitted. Do not resell or redistribute the assets themselves. A source link is appreciated.",
+      "changes": "Native sprite crops and atlas layout."
+    },
+    {
+      "author": "Antea",
+      "source_url": "https://stcrbcn.itch.io/furniture-office-set",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "notice_file": "docs/issue-2/licenses/antea-office.md",
+      "notice_sha256": "82f3fdebd8308dd27d3781e5e5b510fdb204385a8bf880b4b385ef9363b54e7c",
+      "title": "Free Furniture Office Equipment Set Pixel Art",
+      "permission_summary": "CC BY 4.0. Credit the creator, link the source and licence, indicate changes and preserve the CC BY rights in this material.",
+      "changes": "Native sprite crops and atlas layout. Selected appliances combined with Bitglow counter artwork."
+    },
+    {
+      "author": "FrozenTaurus / LuizaTorello",
+      "source_url": "https://luizatorello.itch.io/frozentauruss-furniture-pack",
+      "license_url": null,
+      "notice_file": "docs/issue-2/licenses/frozentaurus.md",
+      "notice_sha256": "d34c08bd16f6fbf7805c95c13b94c146e487d0b87eebad9e30f699dceb817551",
+      "title": "FrozenTaurus's Furniture Pack",
+      "permission_summary": "Creator grants free use with credit to FrozenTaurus.",
+      "changes": "Native sprite crops and atlas layout. Selected appliances combined with Bitglow counter artwork."
+    }
+  ],
+  "items": [
+    {
+      "key": "armchair_cozy_cream",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        240,
+        32,
+        32,
+        32
+      ]
+    },
+    {
+      "key": "armchair_cozy_grey",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        240,
+        96,
+        32,
+        32
+      ]
+    },
+    {
+      "key": "art_daisies",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        112,
+        64,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "art_study_blue",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        132,
+        19,
+        40,
+        26
+      ]
+    },
+    {
+      "key": "art_study_landscape",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        112,
+        96,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "basin_pedestal",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        54,
+        115,
+        20,
+        29
+      ]
+    },
+    {
+      "key": "bath_clawfoot_olive",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        20,
+        13,
+        42,
+        35
+      ]
+    },
+    {
+      "key": "bathroom_basin",
+      "source": "bitglow-bathroom",
+      "file": "fixtures_BA.png",
+      "crop": [
+        105,
+        13,
+        32,
+        21
+      ]
+    },
+    {
+      "key": "bathroom_bath",
+      "source": "bitglow-bathroom",
+      "file": "fixtures_BA.png",
+      "crop": [
+        15,
+        16,
+        65,
+        32
+      ]
+    },
+    {
+      "key": "bathroom_cabinet",
+      "source": "bitglow-bathroom",
+      "file": "cabinets_BA.png",
+      "crop": [
+        96,
+        16,
+        16,
+        48
+      ]
+    },
+    {
+      "key": "bathroom_cabinet_tall_oak",
+      "source": "bitglow-bathroom",
+      "file": "cabinets_BA.png",
+      "crop": [
+        128,
+        16,
+        16,
+        48
+      ]
+    },
+    {
+      "key": "bathroom_cabinet_tall_taupe",
+      "source": "bitglow-bathroom",
+      "file": "cabinets_BA.png",
+      "crop": [
+        64,
+        16,
+        16,
+        48
+      ]
+    },
+    {
+      "key": "bathroom_cabinet_wide_cream",
+      "source": "bitglow-bathroom",
+      "file": "cabinets_BA.png",
+      "crop": [
+        16,
+        76,
+        32,
+        20
+      ]
+    },
+    {
+      "key": "bathroom_cabinet_wide_oak",
+      "source": "bitglow-bathroom",
+      "file": "cabinets_BA.png",
+      "crop": [
+        16,
+        44,
+        32,
+        20
+      ]
+    },
+    {
+      "key": "bathroom_cabinet_wide_taupe",
+      "source": "bitglow-bathroom",
+      "file": "cabinets_BA.png",
+      "crop": [
+        16,
+        12,
+        32,
+        20
+      ]
+    },
+    {
+      "key": "bathroom_curtain_blue",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        118,
+        112,
+        42,
+        44
+      ]
+    },
+    {
+      "key": "bathroom_curtain_pink",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        70,
+        112,
+        42,
+        44
+      ]
+    },
+    {
+      "key": "bathroom_linen_locker",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        128,
+        8,
+        16,
+        40
+      ]
+    },
+    {
+      "key": "bathroom_mat",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        16,
+        66,
+        64,
+        28
+      ]
+    },
+    {
+      "key": "bathroom_mat_contour_mint",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        64,
+        23,
+        32,
+        21
+      ]
+    },
+    {
+      "key": "bathroom_mat_large_blue",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        112,
+        66,
+        64,
+        28
+      ]
+    },
+    {
+      "key": "bathroom_mat_large_sage",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        208,
+        66,
+        64,
+        28
+      ]
+    },
+    {
+      "key": "bathroom_mat_small_blue",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        112,
+        32,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "bathroom_mat_small_mint",
+      "source": "bitglow-bathroom",
+      "file": "textiles_BA.png",
+      "crop": [
+        16,
+        32,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "bathroom_toilet",
+      "source": "bitglow-bathroom",
+      "file": "fixtures_BA.png",
+      "crop": [
+        165,
+        16,
+        22,
+        44
+      ]
+    },
+    {
+      "key": "bathroom_towel_rail",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        128,
+        145,
+        16,
+        15
+      ]
+    },
+    {
+      "key": "bed_double_blue",
+      "source": "bitglow-bedroom",
+      "file": "beds_BR.png",
+      "crop": [
+        64,
+        184,
+        48,
+        56
+      ]
+    },
+    {
+      "key": "bed_double_olive",
+      "source": "bitglow-bedroom",
+      "file": "beds_BR.png",
+      "crop": [
+        64,
+        104,
+        48,
+        56
+      ]
+    },
+    {
+      "key": "bed_single_grey",
+      "source": "bitglow-bedroom",
+      "file": "beds_BR.png",
+      "crop": [
+        128,
+        25,
+        32,
+        55
+      ]
+    },
+    {
+      "key": "bedroom_bench_cream",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        24,
+        280,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "bedroom_fairy_lights",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        96,
+        80,
+        48,
+        23
+      ]
+    },
+    {
+      "key": "bedroom_nightstand",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        160,
+        212,
+        16,
+        24
+      ]
+    },
+    {
+      "key": "bedroom_twin_sconce",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        145,
+        55,
+        14,
+        17
+      ]
+    },
+    {
+      "key": "bedroom_vase_blue",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        66,
+        121,
+        13,
+        19
+      ]
+    },
+    {
+      "key": "bedroom_window_grey",
+      "source": "bitglow-kitchen",
+      "file": "doorswindowsstairs_LRK.png",
+      "crop": [
+        208,
+        177,
+        48,
+        30
+      ]
+    },
+    {
+      "key": "bookshelf_oak_low",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "crop": [
+        336,
+        30,
+        48,
+        34
+      ]
+    },
+    {
+      "key": "bookshelf_oak_narrow",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "crop": [
+        464,
+        30,
+        16,
+        34
+      ]
+    },
+    {
+      "key": "bookshelf_oak_wide",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "crop": [
+        16,
+        16,
+        48,
+        48
+      ]
+    },
+    {
+      "key": "cabinet_display_cream",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "crop": [
+        336,
+        286,
+        48,
+        34
+      ]
+    },
+    {
+      "key": "clock_study_wall",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        99,
+        30,
+        10,
+        10
+      ]
+    },
+    {
+      "key": "coffee_table_cream",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        568,
+        214,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "counter_blender",
+      "layers": [
+        {
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            16,
+            80,
+            32,
+            42
+          ],
+          "at": [
+            0,
+            8
+          ]
+        },
+        {
+          "source": "frozentaurus",
+          "file": "frozentaurus.png",
+          "crop": [
+            128,
+            64,
+            16,
+            16
+          ],
+          "at": [
+            8,
+            0
+          ]
+        }
+      ],
+      "canvas": [
+        32,
+        50
+      ]
+    },
+    {
+      "key": "counter_coffee",
+      "layers": [
+        {
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            16,
+            80,
+            32,
+            42
+          ],
+          "at": [
+            0,
+            8
+          ]
+        },
+        {
+          "source": "antea-office",
+          "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Coffee-Machine.png",
+          "crop": [
+            2,
+            1,
+            12,
+            14
+          ],
+          "at": [
+            10,
+            2
+          ]
+        }
+      ],
+      "canvas": [
+        32,
+        50
+      ]
+    },
+    {
+      "key": "counter_microwave",
+      "layers": [
+        {
+          "source": "bitglow-kitchen",
+          "file": "kitchen_LRK.png",
+          "crop": [
+            16,
+            80,
+            32,
+            42
+          ],
+          "at": [
+            0,
+            8
+          ]
+        },
+        {
+          "source": "frozentaurus",
+          "file": "frozentaurus.png",
+          "crop": [
+            96,
+            80,
+            16,
+            16
+          ],
+          "at": [
+            8,
+            0
+          ]
+        }
+      ],
+      "canvas": [
+        32,
+        50
+      ]
+    },
+    {
+      "key": "desk_writing_cream",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "crop": [
+        624,
+        288,
+        48,
+        25
+      ]
+    },
+    {
+      "key": "desk_writing_oak",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "crop": [
+        624,
+        32,
+        48,
+        25
+      ]
+    },
+    {
+      "key": "dining_bench_oak",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        568,
+        182,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "dining_chair_cream",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        64,
+        208,
+        16,
+        32
+      ]
+    },
+    {
+      "key": "dining_chair_oak",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        128,
+        144,
+        16,
+        32
+      ]
+    },
+    {
+      "key": "dining_table_oak",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        16,
+        160,
+        48,
+        32
+      ]
+    },
+    {
+      "key": "dining_table_round",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        16,
+        208,
+        32,
+        32
+      ]
+    },
+    {
+      "key": "dining_table_rustic",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        288,
+        160,
+        48,
+        32
+      ]
+    },
+    {
+      "key": "dresser_cream_wide",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        208,
+        264,
+        48,
+        40
+      ]
+    },
+    {
+      "key": "dresser_oak_three",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        208,
+        24,
+        48,
+        40
+      ]
+    },
+    {
+      "key": "dressing_table_cream",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        112,
+        304,
+        32,
+        44
+      ]
+    },
+    {
+      "key": "dressing_table_oak",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        16,
+        304,
+        32,
+        44
+      ]
+    },
+    {
+      "key": "kitchen_cookbook_hutch",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "crop": [
+        208,
+        19,
+        48,
+        45
+      ]
+    },
+    {
+      "key": "kitchen_counter",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        16,
+        80,
+        32,
+        42
+      ]
+    },
+    {
+      "key": "kitchen_counter_olive",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        16,
+        208,
+        32,
+        42
+      ]
+    },
+    {
+      "key": "kitchen_counter_wide",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        192,
+        41,
+        64,
+        23
+      ]
+    },
+    {
+      "key": "kitchen_cupboard",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        192,
+        16,
+        32,
+        16
+      ]
+    },
+    {
+      "key": "kitchen_cupboard_cream",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        192,
+        41,
+        32,
+        23
+      ]
+    },
+    {
+      "key": "kitchen_cupboard_olive",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        192,
+        137,
+        32,
+        23
+      ]
+    },
+    {
+      "key": "kitchen_fridge",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        356,
+        24,
+        24,
+        56
+      ]
+    },
+    {
+      "key": "kitchen_fridge_charcoal",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        352,
+        179,
+        32,
+        61
+      ]
+    },
+    {
+      "key": "kitchen_sink",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        48,
+        80,
+        32,
+        42
+      ]
+    },
+    {
+      "key": "kitchen_sink_olive",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        48,
+        208,
+        32,
+        42
+      ]
+    },
+    {
+      "key": "kitchen_steel_drawers",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Wide-Filing-Cabinet.png",
+      "crop": [
+        7,
+        7,
+        18,
+        25
+      ]
+    },
+    {
+      "key": "kitchen_stove",
+      "source": "bitglow-kitchen",
+      "file": "kitchen_LRK.png",
+      "crop": [
+        192,
+        80,
+        32,
+        42
+      ]
+    },
+    {
+      "key": "kitchen_tripod_lamp",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        16,
+        16,
+        16,
+        46
+      ]
+    },
+    {
+      "key": "kitchen_window_wide",
+      "source": "bitglow-kitchen",
+      "file": "doorswindowsstairs_LRK.png",
+      "crop": [
+        208,
+        17,
+        48,
+        30
+      ]
+    },
+    {
+      "key": "lamp_study_compact",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        120,
+        22,
+        16,
+        25
+      ]
+    },
+    {
+      "key": "lamp_study_tall",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        48,
+        15,
+        16,
+        47
+      ]
+    },
+    {
+      "key": "lamp_wide_shade",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        80,
+        16,
+        16,
+        46
+      ]
+    },
+    {
+      "key": "mirror_bathroom_oval",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        176,
+        96,
+        16,
+        23
+      ]
+    },
+    {
+      "key": "mirror_oval_gold",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        144,
+        80,
+        16,
+        32
+      ]
+    },
+    {
+      "key": "mirror_oval_silver",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        160,
+        80,
+        16,
+        32
+      ]
+    },
+    {
+      "key": "mirror_square",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Mirror.png",
+      "crop": [
+        2,
+        2,
+        12,
+        12
+      ]
+    },
+    {
+      "key": "mirror_study_tall",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        160,
+        64,
+        16,
+        46
+      ]
+    },
+    {
+      "key": "nightstand_oak",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        160,
+        20,
+        16,
+        20
+      ]
+    },
+    {
+      "key": "nightstand_taupe",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        160,
+        116,
+        16,
+        20
+      ]
+    },
+    {
+      "key": "plant_fern",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        48,
+        80,
+        16,
+        31
+      ]
+    },
+    {
+      "key": "plant_monstera",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        16,
+        81,
+        15,
+        30
+      ]
+    },
+    {
+      "key": "plant_study_round",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        80,
+        80,
+        16,
+        31
+      ]
+    },
+    {
+      "key": "rug_bedroom_round",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        17,
+        128,
+        62,
+        48
+      ]
+    },
+    {
+      "key": "rug_midnight_woven",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        94,
+        128,
+        68,
+        48
+      ]
+    },
+    {
+      "key": "rug_pattern_red",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        16,
+        336,
+        64,
+        32
+      ]
+    },
+    {
+      "key": "rug_round_grey",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        416,
+        320,
+        48,
+        32
+      ]
+    },
+    {
+      "key": "rug_striped_cream",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        96,
+        256,
+        32,
+        64
+      ]
+    },
+    {
+      "key": "sconce_reading_single",
+      "source": "bitglow-bedroom",
+      "file": "decorations_BR.png",
+      "crop": [
+        131,
+        57,
+        10,
+        15
+      ]
+    },
+    {
+      "key": "shower_enclosed",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        82,
+        0,
+        28,
+        48
+      ]
+    },
+    {
+      "key": "sofa_cozy_grey",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        16,
+        96,
+        48,
+        32
+      ]
+    },
+    {
+      "key": "sofa_cozy_rose",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        16,
+        32,
+        48,
+        32
+      ]
+    },
+    {
+      "key": "sofa_reading_blue",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Small-Sofa.png",
+      "crop": [
+        7,
+        5,
+        18,
+        23
+      ]
+    },
+    {
+      "key": "stool_round_oak",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "crop": [
+        488,
+        185,
+        16,
+        16
+      ]
+    },
+    {
+      "key": "study_book_shelf",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Wall-Shelf.png",
+      "crop": [
+        1,
+        3,
+        14,
+        10
+      ]
+    },
+    {
+      "key": "study_chair",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        16,
+        616,
+        16,
+        16
+      ],
+      "existing_sheet": "interiors"
+    },
+    {
+      "key": "study_computer_desk",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Desk.png",
+      "crop": [
+        0,
+        1,
+        32,
+        28
+      ]
+    },
+    {
+      "key": "study_desk",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        32,
+        576,
+        16,
+        24
+      ],
+      "existing_sheet": "interiors"
+    },
+    {
+      "key": "study_executive_desk",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Boss-Desk.png",
+      "crop": [
+        0,
+        11,
+        32,
+        21
+      ]
+    },
+    {
+      "key": "study_filing_cabinet",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Filing-Cabinet-Tall.png",
+      "crop": [
+        11,
+        8,
+        10,
+        24
+      ]
+    },
+    {
+      "key": "study_notice_board",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Board.png",
+      "crop": [
+        0,
+        3,
+        15,
+        11
+      ]
+    },
+    {
+      "key": "study_printer_cabinet",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Printer-Furniture.png",
+      "crop": [
+        3,
+        3,
+        25,
+        29
+      ]
+    },
+    {
+      "key": "study_rolling_chair",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Boss-Chair.png",
+      "crop": [
+        8,
+        6,
+        16,
+        26
+      ]
+    },
+    {
+      "key": "study_wall_notes",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Wall-Note.png",
+      "crop": [
+        2,
+        1,
+        13,
+        14
+      ]
+    },
+    {
+      "key": "table_round_steel",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Big-Round-Table.png",
+      "crop": [
+        2,
+        9,
+        28,
+        23
+      ]
+    },
+    {
+      "key": "toilet_vintage",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        17,
+        113,
+        14,
+        31
+      ]
+    },
+    {
+      "key": "vanity_sink_oak",
+      "source": "biruk-bathroom",
+      "file": "Bathroom_Demo.png",
+      "crop": [
+        130,
+        70,
+        28,
+        26
+      ]
+    },
+    {
+      "key": "vanity_stool",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        74,
+        274,
+        12,
+        10
+      ]
+    },
+    {
+      "key": "vase_rose",
+      "source": "bitglow-kitchen",
+      "file": "decorations_LRK.png",
+      "crop": [
+        48,
+        124,
+        16,
+        16
+      ]
+    },
+    {
+      "key": "wardrobe_cream",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        16,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "key": "wardrobe_oak",
+      "source": "bitglow-bedroom",
+      "file": "wardrobes_BR.png",
+      "crop": [
+        16,
+        32,
+        48,
+        64
+      ]
+    },
+    {
+      "key": "water_cooler",
+      "source": "antea-office",
+      "file": "Office-Furniture-Pixel-Art/Office-Furniture-Pixel-Art/Water-Dispenser.png",
+      "crop": [
+        10,
+        2,
+        12,
+        29
+      ]
+    }
+  ]
+}

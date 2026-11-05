@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { NUDGE_GROUPS, NUDGES, recentNudges, sendNudge, type NudgeKind } from '../../data/nudge';
 import { useOnline } from '../../lib/online';
-import { playSound } from '../../lib/sound';
+import { beginInteraction } from '../../lib/interaction';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { toast } from '../decorate/editStore';
 import { NudgeIcon } from './NudgeIcon';
@@ -24,9 +24,10 @@ export function NudgeSheet({
   async function send(kind: NudgeKind) {
     if (sending || !useOnline.getState().online) return;
     setSending(true);
+    const sound = beginInteraction();
     const ok = await sendNudge(kind);
     setSending(false);
-    playSound(ok ? 'pop' : 'error');
+    sound(ok ? 'nudge.send' : 'action.reject');
     if (ok) {
       onClose();
       toast(`Sent to ${partnerName ?? 'your partner'}`);

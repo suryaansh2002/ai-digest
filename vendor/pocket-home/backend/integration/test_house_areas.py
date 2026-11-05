@@ -370,30 +370,46 @@ def test_legacy_write_gate_and_area_ownership_preserve_house_inventory(
         home.owner, "buy_item", {"p_room": home.room["id"], "p_item_key": "stool"}
     ).json()
     item = bought["id"]
-    legacy = home.stack.request(
-        "PATCH",
-        f"/rest/v1/items?id=eq.{item}",
-        actor=home.owner,
-        json={"is_placed": True, "tile_x": 2, "tile_y": 4},
-        headers={"Prefer": "return=representation"},
+    # The current client already uses this RPC. Pre-RPC direct PATCH is now
+    # deliberately revoked, including while the rotation feature is disabled.
+    legacy = home.rpc(
+        home.owner,
+        "set_item_placement",
+        {
+            "p_room": home.room["id"],
+            "p_item": item,
+            "p_area": living["id"],
+            "p_is_placed": True,
+            "p_tile_x": 2,
+            "p_tile_y": 4,
+            "p_flipped": False,
+        },
     )
     assert legacy.status_code == 200
-    assert legacy.json()[0]["area_id"] == living["id"]
+    row = legacy.json()
+    assert row["area_id"] == living["id"]
     for patch in (
         {"tile_x": 3, "tile_y": 5},
         {"flipped": True},
         {"is_placed": False, "tile_x": None, "tile_y": None},
         {"is_placed": True, "tile_x": 2, "tile_y": 4},
     ):
-        response = home.stack.request(
-            "PATCH",
-            f"/rest/v1/items?id=eq.{item}",
-            actor=home.partner,
-            json=patch,
-            headers={"Prefer": "return=representation"},
+        target = row | patch
+        response = home.rpc(
+            home.partner,
+            "set_item_placement",
+            {
+                "p_room": home.room["id"],
+                "p_item": item,
+                "p_area": living["id"] if target["is_placed"] else None,
+                "p_is_placed": target["is_placed"],
+                "p_tile_x": target["tile_x"],
+                "p_tile_y": target["tile_y"],
+                "p_flipped": target["flipped"],
+            },
         )
         assert response.status_code == 200, response.text
-        row = response.json()[0]
+        row = response.json()
         assert row["id"] == item
         assert row["area_id"] == (living["id"] if row["is_placed"] else None)
         assert all(row[key] == value for key, value in patch.items())
@@ -403,16 +419,13 @@ def test_legacy_write_gate_and_area_ownership_preserve_house_inventory(
         actor=home.owner,
         json={"area_id": None},
     )
-    assert cleared.status_code == 400
+    assert cleared.status_code == 403
     enable_expansion(home)
     bedroom = next(a for a in read_areas(home) if a["template_key"] == "bedroom")
     direct = home.stack.request(
         "PATCH", f"/rest/v1/items?id=eq.{item}", actor=home.owner, json={"tile_x": 5}
     )
-    assert (
-        direct.status_code == 400
-        and direct.json()["message"] == "area_client_update_required"
-    )
+    assert direct.status_code == 403
     moved = place(home, item, bedroom["id"])
     assert moved.status_code == 200 and moved.json()["area_id"] == bedroom["id"]
     other = home_factory()
@@ -627,8 +640,7 @@ def test_stored_items_cannot_acquire_an_area_through_direct_patch(home, home_fac
             actor=home.owner,
             json={"area_id": area},
         )
-        assert response.status_code == 400
-        assert response.json()["message"] == "stored_item_has_area"
+        assert response.status_code == 403
     current = home.stack.request(
         "GET", f"/rest/v1/items?id=eq.{item['id']}", actor=home.owner
     ).json()[0]

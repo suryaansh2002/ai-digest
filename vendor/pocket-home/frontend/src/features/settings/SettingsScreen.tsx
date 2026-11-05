@@ -4,8 +4,8 @@ import { supabase } from '../../data/supabase';
 import { useSession } from '../../data/session';
 import { CHARACTERS, characterKeys } from '../../game/characters';
 import { OFFLINE_HINT } from '../../lib/online';
-import { setMotion, setSound, useSettings, type MotionPref } from '../../lib/settings';
-import { playSound } from '../../lib/sound';
+import { setMotion, useSettings, type MotionPref } from '../../lib/settings';
+import { SoundSettings } from './SoundSettings';
 import { isStandalone } from '../../lib/standalone';
 import { CharacterIcon } from '../../ui/CharacterIcon';
 import { StatusPanel } from '../status/StatusPanel';
@@ -19,7 +19,7 @@ const inputClass = 'w-full border-2 border-ink bg-white p-2 text-ink';
 export function SettingsScreen({ onClose }: { onClose: () => void }) {
   const { profile, room, members, refresh, signOut } = useSession();
   const online = useHouseWritable();
-  const { sound, motion } = useSettings();
+  const { motion } = useSettings();
   const [guide, setGuide] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -158,19 +158,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
         <section className="pixel-panel space-y-3 p-4" aria-label="Sound and motion">
           <h2 className="font-pixel text-lg">Sound and motion</h2>
-          <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-            <span>Sound effects</span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={sound}
-              onChange={(e) => {
-                setSound(e.target.checked);
-                if (e.target.checked) setTimeout(() => playSound('pop'), 50);
-              }}
-              className="h-6 w-6 accent-berry-strong"
-            />
-          </label>
+          <SoundSettings />
           <label className="block text-sm">
             Animations
             <select
@@ -217,6 +205,41 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           <p>
             Art: LimeZu, Modern Interiors (limezu.itch.io). Animals: inkBubi, Forest Animal Pack
             (CC0); the dog is original art. Fonts: Pixelify Sans and Inter (OFL).
+          </p>
+          <p>
+            Room furniture:{' '}
+            <a href="https://bitglow.itch.io/" target="_blank" rel="noreferrer">
+              Bitglow
+            </a>
+            ,{' '}
+            <a
+              href="https://biruk-okami.itch.io/pixel-bathroom-pack-free-demo"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Biruk Okami
+            </a>
+            ,{' '}
+            <a href="https://stcrbcn.itch.io/furniture-office-set" target="_blank" rel="noreferrer">
+              Antea
+            </a>{' '}
+            (
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+              CC BY 4.0
+            </a>
+            ), and{' '}
+            <a
+              href="https://luizatorello.itch.io/frozentauruss-furniture-pack"
+              target="_blank"
+              rel="noreferrer"
+            >
+              FrozenTaurus / LuizaTorello
+            </a>
+            . Adapted for Pocket Home.{' '}
+            <a href="/assets/rooms/NOTICE.txt" target="_blank" rel="noreferrer">
+              Sources, changes and permissions
+            </a>
+            .
           </p>
         </section>
 

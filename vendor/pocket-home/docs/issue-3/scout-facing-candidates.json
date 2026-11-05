@@ -1,0 +1,423 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-04",
+  "status": "scouting-candidates-not-adopted",
+  "sources": {
+    "bitglow-kitchen": {
+      "archive": "bitglow-kitchen.zip",
+      "sha256": "d3ac2b7183b21b04d75dc358fdb7d9c2ab09f728f94bbc08214c9c23e1695f42",
+      "url": "https://bitglow.itch.io/pixelinterior-livingroomkitchen",
+      "permission_record": "docs/issue-2/licenses/bitglow.txt"
+    },
+    "existing": {
+      "location": "repository",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "sha256": "01a890f9e34d8dc8d7e275489143b837569127d5f928419e6b6edc54b9b5ff33",
+      "url": "https://limezu.itch.io/moderninteriors",
+      "permission_record": "docs/issue-2/licenses/limezu-free.txt"
+    }
+  },
+  "items": [
+    {
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "base_footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            128,
+            144,
+            16,
+            32
+          ]
+        },
+        {
+          "rotation": 90,
+          "crop": [
+            224,
+            144,
+            16,
+            32
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            176,
+            144,
+            16,
+            32
+          ]
+        },
+        {
+          "rotation": 270,
+          "crop": [
+            256,
+            144,
+            16,
+            32
+          ]
+        }
+      ],
+      "note": "",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "base_footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            64,
+            208,
+            16,
+            32
+          ]
+        },
+        {
+          "rotation": 90,
+          "crop": [
+            160,
+            208,
+            16,
+            32
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            112,
+            208,
+            16,
+            32
+          ]
+        },
+        {
+          "rotation": 270,
+          "crop": [
+            192,
+            208,
+            16,
+            32
+          ]
+        }
+      ],
+      "note": "",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "dining_table_oak",
+      "name": "Oak dining table",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            16,
+            160,
+            48,
+            32
+          ]
+        },
+        {
+          "rotation": 90,
+          "crop": [
+            80,
+            144,
+            32,
+            48
+          ]
+        }
+      ],
+      "note": "Two native orientations; symmetric table, no separate rear drawing claimed.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "dining_table_rustic",
+      "name": "Rustic dining table",
+      "source": "bitglow-kitchen",
+      "file": "livingroom_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            288,
+            160,
+            48,
+            32
+          ]
+        },
+        {
+          "rotation": 90,
+          "crop": [
+            352,
+            144,
+            32,
+            48
+          ]
+        }
+      ],
+      "note": "Two native orientations; symmetric table, no separate rear drawing claimed.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "bookshelf_oak_wide",
+      "name": "Wide oak bookshelf",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            16,
+            16,
+            48,
+            48
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            144,
+            80,
+            48,
+            48
+          ]
+        }
+      ],
+      "note": "Front/rear candidate only. Narrow source side elevations are not adopted as quarter-turn footprints.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "bookshelf_oak_low",
+      "name": "Low oak bookshelf",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            336,
+            30,
+            48,
+            34
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            400,
+            96,
+            48,
+            32
+          ]
+        }
+      ],
+      "note": "Front/rear candidate only. Narrow source side elevations are not adopted as quarter-turn footprints.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "bookshelf_oak_narrow",
+      "name": "Narrow oak bookshelf",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "base_footprint": {
+        "w": 1,
+        "h": 1
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            464,
+            30,
+            16,
+            34
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            496,
+            30,
+            16,
+            34
+          ]
+        }
+      ],
+      "note": "Front/rear candidate only. Narrow source side elevations are not adopted as quarter-turn footprints.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "cabinet_display_cream",
+      "name": "Cream display cabinet",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 1
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            336,
+            286,
+            48,
+            34
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            400,
+            352,
+            48,
+            32
+          ]
+        }
+      ],
+      "note": "Front/rear candidate only. Narrow source side elevations are not adopted as quarter-turn footprints.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "kitchen_cookbook_hutch",
+      "name": "Cookbook hutch",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            208,
+            19,
+            48,
+            45
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            272,
+            80,
+            48,
+            48
+          ]
+        }
+      ],
+      "note": "Front/rear candidate only. Narrow source side elevations are not adopted as quarter-turn footprints.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "desk_writing_oak",
+      "name": "Oak writing desk",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            624,
+            32,
+            48,
+            25
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            592,
+            96,
+            48,
+            32
+          ]
+        }
+      ],
+      "note": "Front/rear candidate; retain existing footprint. Drawer open/closed drawings are not rotation.",
+      "status": "native-candidates-not-registered"
+    },
+    {
+      "key": "desk_writing_cream",
+      "name": "Cream writing desk",
+      "source": "bitglow-kitchen",
+      "file": "cabinets_LRK.png",
+      "base_footprint": {
+        "w": 3,
+        "h": 2
+      },
+      "views": [
+        {
+          "rotation": 0,
+          "crop": [
+            624,
+            288,
+            48,
+            25
+          ]
+        },
+        {
+          "rotation": 180,
+          "crop": [
+            592,
+            352,
+            48,
+            32
+          ]
+        }
+      ],
+      "note": "Front/rear candidate; retain existing footprint. Drawer open/closed drawings are not rotation.",
+      "status": "native-candidates-not-registered"
+    }
+  ],
+  "flip": "Existing horizontal mirroring needs no extra art. These are additional native direction candidates, not new shop entries.",
+  "unverified": [
+    {
+      "key": "sofa_basic",
+      "source": "existing",
+      "reason": "Side artwork contains modular/repeated seat sections; a complete matching facing for the current three-tile sofa has not been established. Do not register these source strips as finished native facings."
+    },
+    {
+      "key": "sofa_cream",
+      "source": "existing",
+      "reason": "Side artwork contains modular/repeated seat sections; a complete matching facing for the current three-tile sofa has not been established. Do not register these source strips as finished native facings."
+    }
+  ]
+}

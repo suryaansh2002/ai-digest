@@ -2,6 +2,41 @@
 
 Private pixel room PWA for two people. Full spec: PROJECT_SPEC.md (follow its Section 0 working agreement).
 
+**Active bugfix #60:** `bugfix/60-pet-play-movement`, created from main `cedf647`.
+The user authorized fixing the confirmed Play/throw input leak and related defects
+on 2026-11-05. [Findings/tracker](docs/ISSUE_60_PET_PLAY_MOVEMENT.md) distinguishes
+the reproduced cross-room throw from the original persistent physical iPhone
+freeze, which remains unconfirmed. Local input is scoped by view epoch; preserve
+hidden living-room pet simulation and valid partner events. Original pixel ball,
+bounded transient hearts and mobile-touch regressions are part of this fix.
+The user approved one temporary disposable Supabase stack (up to six containers)
+and owned API/app servers with Chromium/WebKit sequentially, unit workers capped
+at two; stop all owned services afterward, no interactive preview. No PR/push or
+hosted activation is authorized by the bugfix request. The standing local full
+gate requirement below still applies before any later PR.
+Previous bugfix checkpoint `471153f`: 878 frontend tests and all 26 targeted browser journeys
+(13 per engine) pass, along with lint/typecheck/format/build. All owned services
+and Docker Desktop are stopped; ask before future heavy services. Physical
+iPhone acceptance is unperformed; do not claim the persistent freeze resolved.
+
+**Animation follow-up (approved 2026-11-05):** Same #60 branch; six small effects
+are tracked in [animation polish](docs/ISSUE_60_ANIMATION_POLISH.md). Larger
+return/carry behaviour, species-specific frames and character pat/throw poses
+are separately scoped in issue #61. Reuse existing artwork, keep input cleanup
+immediate, and only celebrate confirmed feeding within its current details
+sheet lifetime. The user approved temporary disposable Supabase/API/app services
+and sequential Chromium/WebKit verification for this follow-up, unit workers
+capped at two; stop everything afterward and leave the interactive preview off.
+Animation acceptance: 886 frontend tests / 92 files and 30 browser checks
+(15 per engine) pass, with lint/typecheck/format/build. All owned services and
+Docker Desktop are stopped. See the polish tracker for screenshots and limits.
+
+**Previous issue #3 (merged; historical Phase 6 handoff):** Same `feature/3-furniture-rotation` branch. Phase 5 `0262334` is pushed; main `8890368` merged as `8a0f565`. [Phase 6 acceptance](docs/ISSUE_3_PHASE_6_ACCEPTANCE.md) documents the portable full local gate and committed-save/lost-ack regression. Run `scripts/pre-pr.sh` (PowerShell: `backend\.venv\Scripts\python.exe scripts/pre_pr.py`) on a clean committed tree, with permission for temporary services. Fresh and upgrade stacks and browser engines are sequential; unit workers capped at two. Keep audio/generated checks and the explicit Windows WebKit PCM limitation. Exact SHA/counts/results belong in the ignored gate receipt and PR description. Physical phone/listening gaps are unperformed; use draft review status until accepted. One branch/PR, no hosted activation, workflow changes or interactive preview. User approved temporary Phase 6 verification; stop every owned service afterward.
+
+**Previous issue #2 (merged):** [PR #49](https://github.com/suryaansh2002/pocket-home/pull/49) is merged into this branch's main baseline (merge `480c822`). Its 113 additions, prepared atlas/two original-sheet references, credits, final economy-aligned prices and tests are now existing behaviour. Preserve item IDs, prices, starters and house rules during #3. [Art plan](docs/ISSUE_2_ROOM_ART_PLAN.md), [Phase 4 evidence](docs/ISSUE_2_PHASE_4_ACCEPTANCE.md) and [handoff](docs/ISSUE_2_PR_HANDOFF.md) retain their historical results. A merge does not establish unrecorded hosted enablement or physical-device outcomes. Source recipes remain under `frontend/art/`; ignored raw packs stay in `art/raw/`.
+
+**NO hosted CI (standing rule, set by the user on 2026-11-04):** GitHub Actions is switched off for this repo because the free minutes ran out and overage costs money. Never re-enable it, add or edit workflows, or rely on "CI will check it". Never add anything that spends money (paid Actions, runners, hosted services) without asking first. Before opening any PR, run `scripts/pre-pr.sh` (all suites, needs Docker; `--fast` is not enough) and see it pass on the exact commit, then say so in the PR description. Run the Docker suites one at a time and stop every service afterwards. Do not wait on or mention CI checks; do not merge on a "CI green" basis.
+
 **Stack:** Vite + React + TS (strict), Tailwind v4, Phaser 3 (pinned to v3 per spec), Zustand, Supabase, vite-plugin-pwa; FastAPI package in `backend/pocket_home` (env vars prefixed `POCKET_`; co-hosted at `/pocket` inside the user's `ai-digest` Render service via git subtree, see README Deployment).
 **Layout:** `frontend/` (React app: `src/app`, `src/ui`, `src/features/*`, `src/game` Phaser, `src/data`, `src/lib`), `backend/` (`app` FastAPI, `supabase/` migrations + SQL tests), `docs/`, `art/raw/` (git-ignored).
 **Commands:** in `frontend/`: `npm run dev | lint | typecheck | test | build | test:db`; in `backend/`: `.venv/bin/uvicorn pocket_home.main:app --reload`, `.venv/bin/pytest`, `.venv/bin/ruff check .`. Secrets: `frontend/.env.local`, `backend/.env`, `.env.admin` (Supabase access token, repo root); all git-ignored.

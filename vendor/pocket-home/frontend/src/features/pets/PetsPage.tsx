@@ -6,7 +6,7 @@ import { useItems } from '../../data/items';
 import { hatchEgg, usePets } from '../../data/pets';
 import { useNow } from '../../lib/useNow';
 import { useOnline } from '../../lib/online';
-import { playSound } from '../../lib/sound';
+import { beginInteraction } from '../../lib/interaction';
 import { toast } from '../decorate/editStore';
 import { FullnessBar, PetIcon, RarityBadge } from './PetBits';
 import { openPet, usePetUi } from './petUi';
@@ -37,13 +37,14 @@ export function PetsPage() {
     if (!useOnline.getState().online || pendingHatches.current.has(id)) return;
     pendingHatches.current.add(id);
     setHatching(new Set(pendingHatches.current));
+    const sound = beginInteraction();
     try {
       const r = await hatchEgg(id);
       if ('error' in r) {
-        playSound('error');
+        sound('action.reject');
         toast(r.error);
       } else {
-        playSound('hatch');
+        sound('pet.hatch');
         usePetUi.setState({ hatched: r.pet.id });
       }
     } finally {

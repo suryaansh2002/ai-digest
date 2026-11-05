@@ -1,7 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { bus } from '../game/bus';
 import type { MovePacket } from '../game/movement';
-import type { PetsPacket } from '../game/petsNet';
+import { acceptPetFx, type PetFx, type PetsPacket } from '../game/petsNet';
 import { applyItemChange, fetchItems, type Item } from './items';
 import { fetchPets, onEggChange, onPetChange, usePets, type Egg, type Pet } from './pets';
 import {
@@ -21,6 +21,7 @@ import {
 } from './quests';
 import { useLive, type PresenceMeta } from './live';
 import { refreshRoom, useSession } from './session';
+import { acceptFurnitureRoom } from './furnitureContract';
 import { supabase } from './supabase';
 import type { Room } from './types';
 import { loadAreas, useAreas } from './areas';
@@ -57,7 +58,13 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
       do {
         areaSyncAgain = false;
         const room = useSession.getState().room;
-        if (scope() && room && (await loadAreas(room, me.user_id)) && scope()) {
+        if (
+          scope() &&
+          navigator.onLine !== false &&
+          room &&
+          (await loadAreas(room, me.user_id)) &&
+          scope()
+        ) {
           await reconcileAreaPurchase();
         }
       } while (areaSyncAgain && scope());
@@ -143,6 +150,20 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
         )
           bus.emit('remotePets', packet);
       })
+      .on('broadcast', { event: 'pet-fx' }, ({ payload }) => {
+        if (!current()) return;
+        const fx = payload as PetFx | null;
+        const legacy = !useSession.getState().room?.area_expansion_enabled;
+        if (
+          acceptPetFx(
+            fx,
+            useLive.getState().partner?.user_id,
+            useAreas.getState().livingAreaId,
+            legacy,
+          )
+        )
+          bus.emit('remotePetFx', fx);
+      })
       .on('broadcast', { event: 'move' }, ({ payload }) => {
         if (current()) bus.emit('remoteMove', payload as MovePacket);
       })
@@ -159,6 +180,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
         (change) => {
           if (!current()) return;
           const previous = useSession.getState().room;
+          if (!acceptFurnitureRoom(change.new as Room, previous)) return;
           useSession.setState({ room: change.new as Room });
           const next = change.new as Room;
           if (
@@ -276,6 +298,10 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
     if (scope() && channel?.state === 'joined')
       void channel.send({ type: 'broadcast', event: 'pets', payload: packet });
   });
+  const offPetFx = bus.on('localPetFx', (fx) => {
+    if (scope() && channel?.state === 'joined')
+      void channel.send({ type: 'broadcast', event: 'pet-fx', payload: fx });
+  });
   const offArea = useAreas.subscribe((state, previous) => {
     if (
       scope() &&
@@ -298,6 +324,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
     stopped = true;
     offMove();
     offPets();
+    offPetFx();
     offArea();
     document.removeEventListener('visibilitychange', onVisible);
     teardown();
