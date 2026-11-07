@@ -11,7 +11,7 @@ const COPY: Record<Exclude<PushState, 'off' | 'on'>, string> = {
     'Notifications are blocked for this app. Allow them in your device settings, then reopen this page.',
 };
 
-export function NotificationsSection() {
+export function NotificationsSection({ onHistory }: { onHistory?: () => void }) {
   const online = useOnline((s) => s.online);
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,6 +61,11 @@ export function NotificationsSection() {
             Status: {state === 'on' ? 'on for this device' : 'off'}. iPhone delivery is best-effort.
           </p>
         </>
+      )}
+      {onHistory && (
+        <button className="pixel-btn w-full" onClick={onHistory}>
+          Notification history
+        </button>
       )}
       {msg && (
         <p role="alert" className="text-berry-strong">

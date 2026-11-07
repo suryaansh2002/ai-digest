@@ -1,23 +1,33 @@
 import type { Page } from '@playwright/test';
 import { adoptPet, expect, petsOf, test, tileScreen, type Home } from './helpers';
 
-/** Starts a sampler on a page so a short-lived effect (a hop, a ball) cannot be missed between polls. */
+/** Observe displayed frames: browser timers can miss a short-lived effect on a busy phone. */
 async function watchPet(page: Page) {
   await page.evaluate(() => {
     const w = window as unknown as {
-      __seen: { joy: boolean; ball: boolean; play: boolean; sparkle: boolean };
-      __watch?: number;
+      __seen: { joy: boolean; ball: boolean; play: boolean; sparkle: boolean; carry: boolean };
+      __watch?: () => void;
     };
-    w.__seen = { joy: false, ball: false, play: false, sparkle: false };
-    window.clearInterval(w.__watch);
-    w.__watch = window.setInterval(() => {
-      const pet = window.__roomScene?.debugState()?.pets[0];
+    const scene = window.__roomScene;
+    if (!scene) throw new Error('The pet scene is not ready');
+    w.__watch?.();
+    w.__seen = { joy: false, ball: false, play: false, sparkle: false, carry: false };
+    const sample = () => {
+      const pet = scene.debugState()?.pets[0];
       if (!pet) return;
       if (pet.joy > 0) w.__seen.joy = true;
       if (pet.ball) w.__seen.ball = true;
       if (pet.catchSparkle) w.__seen.sparkle = true;
+      if (pet.carrying && pet.carryVisual) w.__seen.carry = true;
       if (pet.pose.endsWith('play')) w.__seen.play = true;
-    }, 25);
+    };
+    const stop = () => {
+      scene.events.off('postupdate', sample);
+      scene.events.off('shutdown', stop);
+    };
+    scene.events.on('postupdate', sample);
+    scene.events.once('shutdown', stop);
+    w.__watch = stop;
   });
 }
 const seen = (page: Page) =>
@@ -25,7 +35,7 @@ const seen = (page: Page) =>
     () =>
       (
         window as unknown as {
-          __seen: { joy: boolean; ball: boolean; play: boolean; sparkle: boolean };
+          __seen: { joy: boolean; ball: boolean; play: boolean; sparkle: boolean; carry: boolean };
         }
       ).__seen,
   );
@@ -106,7 +116,8 @@ test('throwing a ball sends the pet after it on both phones, and it is caught', 
   await a.getByRole('button', { name: /^Play with/ }).click();
   await expect(a.getByText('Tap the floor to throw the ball')).toBeVisible();
 
-  // Pick a free floor tile a few tiles from the pet and tap it.
+  // Walkable floor can sit behind the pet bar. Choose a point whose native hit
+  // target is the canvas, so this input throws rather than clicking Cancel.
   const target = await a.evaluate(() => {
     const state = window.__roomScene!.debugState()!;
     const pet = state.pets[0];
@@ -119,15 +130,25 @@ test('throwing a ball sends the pet after it on both phones, and it is caught', 
         [0, -r],
         [r, r],
         [-r, -r],
-      ])
-        if (state.walkable({ x: here.x + dx, y: here.y + dy }))
-          return { x: here.x + dx, y: here.y + dy };
+      ]) {
+        const tile = { x: here.x + dx, y: here.y + dy };
+        if (!state.walkable(tile)) continue;
+        const point = state.tileToScreen(tile);
+        if (document.elementFromPoint(point.x, point.y) instanceof HTMLCanvasElement) return tile;
+      }
     return null;
   });
-  expect(target, 'a free floor tile near the pet').not.toBeNull();
+  expect(target, 'an uncovered floor tile near the pet').not.toBeNull();
   await watchPet(a);
   await watchPet(b);
   const at = await tileScreen(a, target!);
+  expect(
+    await a.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y) instanceof HTMLCanvasElement,
+      at,
+    ),
+    'The throw must hit the canvas rather than an overlaid control',
+  ).toBe(true);
   await a.mouse.click(at.x, at.y);
 
   // The throw is a one-off: the bar goes back to its normal text, and the ball shows on both phones.
@@ -144,6 +165,29 @@ test('throwing a ball sends the pet after it on both phones, and it is caught', 
       .toBe(false);
     await expect.poll(async () => (await seen(page)).joy).toBe(true);
     await expect.poll(async () => (await seen(page)).sparkle).toBe(true);
+  }
+
+  // The pet then carries the ball back to the thrower and puts it down: seen on both phones, and nothing is left.
+  for (const page of [a, b]) {
+    try {
+      await expect.poll(async () => (await seen(page)).carry, { timeout: 15_000 }).toBe(true);
+    } catch (error) {
+      // Say why, so an intermittent failure is diagnosable from the report alone.
+      const pet = await page.evaluate(() => window.__roomScene?.debugState()?.pets[0]);
+      throw new Error(`The pet never showed a carried ball: ${JSON.stringify(pet)}\n${error}`, {
+        cause: error,
+      });
+    }
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const pet = window.__roomScene?.debugState()?.pets[0];
+            return !!pet && !pet.carrying && pet.carryVisual === null;
+          }),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
   }
 });
 

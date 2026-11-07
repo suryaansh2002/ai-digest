@@ -127,6 +127,28 @@ describe('nudge sheet', () => {
     await act(async () => pending.resolve(jsonResponse({ sent: 1 })));
   });
 
+  it('shows which nudge is sending and who it is going to, then clears it on failure', async () => {
+    const user = userEvent.setup();
+    const pending = deferred<Response>();
+    mockHttp(() => pending.promise);
+    open();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await user.click(screen.getByRole('button', { name: 'Miss you' }));
+    const sending = screen.getByRole('button', { name: 'Sending…' });
+    expect(sending).toBeDisabled();
+    expect(sending).toHaveAttribute('aria-busy', 'true');
+    expect(sending).toHaveClass('is-sending');
+    expect(screen.queryByRole('button', { name: 'Miss you' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Sending to Ben…');
+    expect(screen.getByRole('button', { name: 'Hug' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Hug' })).not.toHaveAttribute('aria-busy');
+    await act(async () => pending.resolve(apiError('down', 502)));
+    expect(screen.getByRole('button', { name: 'Miss you' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Sending…' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('cannot send while offline', () => {
     useOnline.setState({ online: false });
     open();

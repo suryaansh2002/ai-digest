@@ -22,6 +22,7 @@ from .safety import (
     validate_project_id,
     validate_status,
 )
+from .startup import retry_port_conflicts
 
 BACKEND = Path(__file__).resolve().parents[1]
 CLI = BACKEND.parent / "frontend/node_modules/supabase/dist/supabase.js"
@@ -164,6 +165,14 @@ class LocalStack:
 
 @contextmanager
 def disposable_stack(*, realtime: bool = False, migration_through: str | None = None):
+    with retry_port_conflicts(
+        lambda: _owned_stack(realtime=realtime, migration_through=migration_through)
+    ) as local:
+        yield local
+
+
+@contextmanager
+def _owned_stack(*, realtime: bool, migration_through: str | None):
     migrations = migration_files(
         BACKEND / "supabase/migrations", through=migration_through
     )

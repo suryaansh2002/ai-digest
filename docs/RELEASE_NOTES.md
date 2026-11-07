@@ -1,8 +1,119 @@
 # Release notes
 
+## 7 November 2026
+
+Pets now bring the ball back, each kind of pet shows delight in its own way, you can look back at every nudge and notification, and the in-app guide is brought up to date. Two pull requests (#82 and #86). #86 adds one database migration (0022) and a server update, which are not live until applied (see Deployment notes).
+
+### Pets bring the ball back (#61, first part)
+
+- Throw a ball and your pet still chases and catches it. It now **carries the ball back** above its head, walks to where you are standing and puts it down. The ball shows for a moment and goes. Your partner sees the return too.
+- If you move, the pet follows you. If your tile is blocked it stops on a free tile beside you.
+- If you have left the room, the pet can't reach you, or it takes more than about 10 seconds, it simply puts the ball down. Your controls are never locked.
+
+### Each pet reacts in its own way (#61)
+
+- After a pat or a catch: dogs wag, foxes pounce, squirrels hop twice, frogs take one big hop, does prance and owls flutter. Colour variants match their kind. With reduced motion on, the pets stay still and only the hearts show, as before.
+- These are drawn with small movements from the existing pet art; no new artwork. Real wag or wing frames, and genuine pat and throw poses for the characters, are tracked in #81.
+
+### Notification history (#85)
+
+- **Settings → Notifications → Notification history** lists every nudge and notification you sent or received, newest first, grouped by day (Today, Yesterday, then dates). Each entry shows the time, what it said, and who it was from or to.
+- Things you sent say how it went: delivered to their phone, or that your partner has notifications off or it couldn't be delivered. Either way they can read it in their own history. **Show older** goes further back.
+- It covers nudges, "your partner posted", hungry pets, little surprises, game turns and the daily reminder. Messages sent before this update are not in it, and only the two of you can read it. It needs a connection to load.
+
+### The guide is up to date (#84)
+
+- "How Pocket Home works" now covers card tables, patting and playing with pets, game-turn notifications, Settings and the new history, with a matching entry in the quick reference and the questions.
+
+### Deployment notes
+
+1. **Pets (#82), frontend only:** deployed by Vercel from main. Older apps ignore the new "carrying" hint, so a mixed pair of phones still works.
+2. **History (#86), three steps, in this order:** apply `backend/supabase/migrations/0022_notification_history.sql` to the hosted database; push the updated server to the `ai-digest` repo so Render redeploys it; the frontend deploys by itself. Until the migration is applied the history screen shows "Couldn't load your history", and until the server is updated nothing new is recorded. Nothing else breaks: sending a nudge or notification never depends on the history. **Status when this was written: none of these has been done on the hosted services.**
+
+### Known limits and follow-ups
+
+- **Phone check is still yours:** the return and the reactions were checked in Chrome and Safari engines only, not on a real iPhone, and nobody has judged by eye how the reactions look on a device.
+- **The ball is drawn above the head for every pet.** Per-species mouth positions were not measured.
+- **One earlier gate failure, not reproduced:** the throw journey failed once on Chromium before a final change (a neighbouring-tile fallback and a recorded reason for how each carry ended). The later full gate passed.
+- **#61 stays open** for the character poses and new art (#81).
+- **History checks:** #86 was merged on lighter checks than the usual full gate, at your request: lint, types, format, 945 frontend tests, 205 server tests and the database suites (including a new policy test for the history table). The browser journeys were not run for it.
+
+| PR | Title | Closes |
+|---|---|---|
+| #82 | Pets carry the ball back, with species reactions | #61 (part) |
+| #86 | Notification history and a refreshed guide | #84, #85 |
+
+---
+
+## 6 November 2026
+
+Four new characters, tappable card tables, a fix for Rename in Settings, a clearer "sending" state for nudges, and two fixes for things you noticed: the W, A, S and D keys, and the daily reminder's time. Six pull requests (#67, #69, #72, #74, #76 and #79) plus a research pull request (#68), no database migration, one server update.
+
+### Four new characters (#6)
+
+- **Ari, Bea, Kai and Noor** join Luke, Max, Chloe and Ella, so there are now **eight free looks** to choose from in Settings. Everyone keeps the look they already had.
+- The picker is bigger and easier to tap: two columns on a phone, four on a wide screen, and the whole card is the button. Your choice is only saved when you press **Save profile**, and a failed save keeps your pick on screen so you can try again.
+- The new characters are slightly larger than the originals (32 by 32 pixels instead of 16 by 32) and walk and idle with their own four-frame animations. Names sit a little higher above their heads so they stay readable.
+- The artwork is by Ordinary Bumblebee (CC0). It is credited in Settings and is cached for offline use. If a character's pictures ever fail to load, the game shows the first character instead and keeps your saved choice.
+- **Not included:** a character editor with sliders and outfits. The research for it is in #5 (merged as #68; no change to the app) and the editor itself is #13.
+
+### Rename in Settings no longer sometimes does nothing (#66)
+
+- **The problem:** in Safari especially, tapping **Rename** sometimes did nothing. The cause was not the form itself: opening Settings tore down and rebuilt the app's live connection, which reloaded the house, and for a moment the Rename button was switched off. A tap in that moment was lost.
+- **The fix:** the live connection now stays connected when Settings opens and closes, so the button is never switched off by it. As a bonus your partner no longer sees you flicker offline each time you open Settings.
+- It failed about 2 times in 10 before; the same test passed 20 times in a row in Safari afterwards.
+
+### Card tables open Mini-games (#24, first half)
+
+- Tap a dining table (Oak, Rustic or Round cream) in your room and the Mini-games sheet opens, the same one as the dock's Games button. Taps on the table's floor footprint count; tapping elsewhere works as before.
+- No new item, price or database change: houses that already own one of these tables get it on the next app load. Cats and dogs napping on the table (the other half of #24) wait on #21, so #24 stays open.
+
+### Nudges show that they are sending (#73)
+
+- A nudge goes through the server and can take a few seconds. The one you tapped now turns into a solid **Sending…** button with a small spinner, the others are dimmed, and a line at the top says "Sending to <partner>…" (screen readers announce it too).
+- When it arrives the sheet closes with the usual "Sent to <partner>" message. If it fails, the sheet stays open, the button goes back to normal and you are told to try again. With reduced motion on, the spinner does not turn but the words remain.
+
+### W, A, S and D work in text fields again (#64)
+
+- **The problem:** while the room screen was showing, the game claimed W, A, S, D and the arrow keys for the whole page, so those letters never arrived in a text field, and they also walked your character while you typed.
+- **The fix:** the game now reads those keys without blocking them, and ignores them whenever a text field, slider or menu has the keyboard. Walking with the keyboard works as before.
+- **Honest limit:** the cause was found and proven, but the photo caption itself could not be made to lose letters in desktop Chrome or Safari after visiting the room. Please try a caption with W, A, S, D on your phone; the pet rename box opened from the room was definitely affected.
+
+### The daily reminder is at 11pm (#65)
+
+- The reminder now goes out at **11pm in your house's own time zone** (it was 7pm Singapore time), only to whoever has not posted that day. If you both have, nothing is sent.
+- The job checks every 15 minutes but acts only during that hour, so a slow wake-up of the server can't skip the day, and the existing once-a-day limit stops duplicates. It follows daylight saving, and the hour is a setting (`POCKET_REMINDER_HOUR`).
+- The notification now says "Take a photo before the day ends and keep your streak going."
+- It replaces the 7pm reminder rather than adding a second one.
+
+### Deployment notes
+
+1. **Frontend:** deployed by Vercel from main.
+2. **Server:** the vendored server in the `ai-digest` repo was updated and pushed (186 server tests pass on the vendored copy).
+3. **Reminder schedule:** the database job was switched from once a day (11:00 UTC) to every 15 minutes at 01:05 Singapore time on 6 November, after a rehearsal that was rolled back. The first run after it (01:15) succeeded and did nothing, as it should outside 11pm, which also showed the new server was live. The first real reminder went out at 11pm on 6 November (23:00:06), one person was reminded, and the once-a-day limit held on the later checks.
+
+### Known limits and follow-ups
+
+- **Phone checks are still yours:** the new characters, the Rename fix and the sending state have been checked in Chrome and Safari engines only, not on a real iPhone.
+- **Test runs:** the local gate sometimes fails to start a test database because of a port clash in the test runner; re-running clears it.
+- **One flaky pet test (fixed on 7 November, #75):** the test "the pet host keeps the living-room simulation running…" sometimes timed out, in both browser engines. The app was fine: the test judged "still running" by a pet's position or timer, and a pet that curls up for a nap stays put with a fresh 8 to 16 second timer. It now reads a small debug-only clock of how long the host has run the simulation. I could not make the old version fail on demand, so the diagnosis comes from the code and a forced-nap check, not a reproduction.
+
+| PR | Title | Closes |
+|---|---|---|
+| #67 | Stop the room's walking keys blocking W, A, S and D in text fields | #64 |
+| #69 | Send the daily photo reminder at 11pm in the house's own time zone | #65 |
+| #68 | Wardrobe and character-art research (by aish21; no app change) | #5 |
+| #72 | Four free character options (by aish21) | #6 |
+| #74 | Keep the live connection mounted when Settings opens | #66 |
+| #76 | Show a clear sending state while a nudge goes | #73 |
+| #78 | Make the pet host simulation test read the simulation clock | #75 |
+| #79 | Tapping a card table opens Mini-games | #24 (first half) |
+
+---
+
 ## 5 November 2026
 
-You can now turn the two cosy sofas, and the app has a proper sound system with a volume control. It is one big pull request (#58, by aish21), a small one before it (#57), one database migration (0021) and a change to how this project is tested. No server update was needed.
+You can now turn the two cosy sofas, and the app has a proper sound system with a volume control. It is one big pull request (#58, by aish21), a pet fix from aish21 later the same day (#62), a small change before it (#57), one database migration (0021) and a change to how this project is tested. No server update was needed.
 
 ### Turn your furniture (#3)
 
@@ -21,6 +132,14 @@ You can now turn the two cosy sofas, and the app has a proper sound system with 
 - **Settings → Sound** has the on/off switch, an **Effects volume** (30% to start, with a **Preview sound** button) and a **Footsteps** switch (off by default). Your choices are remembered on each device.
 - Sounds belong to what you just did: a confirmed action or result plays its sound, but a balance refresh, your partner's moves and your partner earning coins stay quiet. Sound stops when the app goes to the background and wakes up on your next tap.
 - Everything still works if a sound fails to load or the browser has no audio.
+
+### Pet Play no longer gets stuck (#60)
+
+- **The bug:** choosing **Play** and then switching rooms left a throw armed, so your next tap on the floor made an invisible ball instead of walking your character.
+- **The fix:** Play is tied to the room it started in. Switching rooms, entering Edit or opening a pet's details cancels it, and your next tap walks normally. Pets keep their living-room routine while you visit another room, and your partner's pats and throws still arrive.
+- A ball your pet can't reach is refused with a message. Floating hearts now clean up reliably, and a moving pet keeps its pat reaction.
+- **Small touches:** a little ball appears beside your character while Play is ready, a thrown ball arcs and bounces, a catch gets a sparkle, a patted pet turns to face you and nods, and a successful feed shows the food and a happy hop. All of it has a still alternative with reduced motion, and the ball is drawn by the app (no new artwork).
+- **Not claimed:** the original report of the app freezing on an iPhone could not be reproduced, so this is not described as fixed. The reproduced input bug is.
 
 ### How the project is tested now (#57)
 
@@ -46,6 +165,7 @@ GitHub's free build minutes for the private repository ran out on 3 November, an
 |---|---|---|
 | #57 | Switch off hosted CI and run every suite locally | |
 | #58 | Furniture rotation and scoped gameplay audio | #3 |
+| #62 | Pet Play fixes and animation polish (by aish21) | #60 |
 
 ---
 

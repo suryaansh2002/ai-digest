@@ -46,6 +46,12 @@ def steps(python: str, npm: str, fast: bool):
     art_paths = (
         "../frontend/scripts/process_art.py",
         "../frontend/scripts/room_art.py",
+        "../frontend/scripts/package_characters.py",
+        "../frontend/scripts/wardrobe_art.py",
+        "../frontend/scripts/build_wardrobe_proof.py",
+        "../frontend/scripts/measure_wardrobe_proof.py",
+        "../frontend/scripts/audit_bumblebee.py",
+        "../frontend/scripts/review_character_baseline.py",
         "../frontend/scripts/tests",
     )
     back("art lint", "ruff", "check", *art_paths)

@@ -11,7 +11,8 @@ export type Verdict = { ok: true } | { ok: false; reason: string };
 const rectsOverlap = (a: Tile & { w: number; h: number }, b: Tile & { w: number; h: number }) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-function rectOf(p: { key: string; x: number; y: number; rotation?: Rotation }) {
+/** The tiles an item covers at its saved turn. */
+export function rectOf(p: { key: string; x: number; y: number; rotation?: Rotation }) {
   const def = CATALOG_BY_KEY[p.key];
   const fp = resolveItemPose(def, itemRotation(p)).footprint;
   return { x: p.x, y: p.y, w: fp.w, h: fp.h };

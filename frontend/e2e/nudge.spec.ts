@@ -74,3 +74,25 @@ test('the nudge menu is grouped, remembers recent sends and sends the new preset
     'Goodnight',
   ]);
 });
+
+test('a slow nudge shows what is happening, then confirms', async ({ home }) => {
+  const a = home.a.page;
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await a.route('**/v1/nudge', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await a.getByRole('button', { name: 'Nudge' }).click();
+  await a.getByRole('button', { name: 'Hug' }).click();
+  const sending = a.getByRole('button', { name: 'Sending…' });
+  await expect(sending).toBeVisible();
+  await expect(sending).toBeDisabled();
+  await expect(
+    a.getByRole('status').filter({ hasText: `Sending to ${home.b.credentials.name}` }),
+  ).toBeVisible();
+  await expect(a.getByRole('button', { name: 'Miss you' })).toBeDisabled();
+  release();
+  await expect(a.getByText(`Sent to ${home.b.credentials.name}`)).toBeVisible();
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+});

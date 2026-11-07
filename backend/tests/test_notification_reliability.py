@@ -28,6 +28,7 @@ class FakeAdmin:
         self.posted = posted or []  # user ids that have posted today
         self.fail_log = fail_log
         self.logged: list[dict] = []
+        self.history: list[dict] = []
         self.deleted: list[str] = []
 
     def get(self, table, **params):
@@ -52,6 +53,9 @@ class FakeAdmin:
     def insert(self, table, rows):
         if self.fail_log:
             raise RuntimeError("log table unavailable")
+        if table == "notification_history":
+            self.history += rows
+            return
         assert table == "notification_log"
         self.logged += rows
 
@@ -242,3 +246,72 @@ def test_a_failing_background_send_is_logged_without_private_detail(
     assert response.json() == {"queued": True}
     assert "secret database detail" not in caplog.text
     assert "quest-posted notification failed" in caplog.text
+
+
+def test_history_keeps_the_words_the_sender_and_the_outcome_for_each_person(sends):
+    results, _ = sends
+    results[:] = ["sent"]
+    admin = FakeAdmin()
+    notify.push_to_users(
+        Settings(),
+        admin,
+        ["partner"],
+        {"title": "Pocket Home", "body": "Ada misses you.", "tag": "nudge"},
+        sender_id="poster",
+        key="miss",
+    )
+    assert admin.history == [
+        {
+            "recipient_id": "partner",
+            "sender_id": "poster",
+            "kind": "nudge",
+            "key": "miss",
+            "title": "Pocket Home",
+            "body": "Ada misses you.",
+            "status": "sent",
+        }
+    ]
+
+
+def test_history_says_when_nothing_could_be_delivered(sends):
+    results, _ = sends
+    results[:] = ["failed", "failed"]
+    failed = FakeAdmin()
+    push(failed)
+    assert failed.history[0]["status"] == "failed"
+    nobody = FakeAdmin(subscriptions=[])
+    push(nobody)
+    assert nobody.history[0]["status"] == "no_subscription"
+    assert nobody.history[0]["sender_id"] is None  # a message from the app itself
+
+
+def test_one_working_device_is_enough_to_call_it_sent(sends):
+    results, _ = sends
+    results[:] = ["gone", "sent"]
+    two = [
+        {
+            "id": f"s{i}",
+            "user_id": "partner",
+            "endpoint": "e",
+            "p256dh": "k",
+            "auth": "a",
+        }
+        for i in (1, 2)
+    ]
+    admin = FakeAdmin(subscriptions=two)
+    push(admin)
+    assert [row["status"] for row in admin.history] == ["sent"]
+
+
+def test_a_history_failure_never_breaks_the_notification(sends):
+    admin = FakeAdmin()
+    original = admin.insert
+
+    def insert(table, rows):
+        if table == "notification_history":
+            raise RuntimeError("history table unavailable")
+        original(table, rows)
+
+    admin.insert = insert
+    assert push(admin) == 1
+    assert admin.logged  # the delivery log is still written

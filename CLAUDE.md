@@ -2,7 +2,145 @@
 
 Private pixel room PWA for two people. Full spec: PROJECT_SPEC.md (follow its Section 0 working agreement).
 
-**Active bugfix #60:** `bugfix/60-pet-play-movement`, created from main `cedf647`.
+**Active issue #6 (implementation and full delivery authorized):**
+`feature/6-character-options`, created directly from updated main `982f780` on
+2026-11-06. The user authorized a new branch and phased design, recorded in
+[the character options plan](docs/ISSUE_6_CHARACTER_OPTIONS_PLAN.md). Recommend
+four prepared Bumblebee presets for eight total choices. Keep the four existing IDs/assets;
+use one shared artwork description for loader, Avatar and Settings icons,
+then enable the responsive picker only when all consumers support both layouts.
+Keep profile/presence/offline character keys; no new schema or runtime wardrobe
+composer. #13 owns the editor, #63 advanced sliders. PR #68 / #5 research was
+merged during review; reuse the selected eight prepared PNGs and original licence from
+`e3d177b`, with pinned provenance.
+The plan was narrowed after the user's overlap question: #5 already contains
+the prepared looks, art exporter/tests and proofs. Reuse them. Four #6 phases
+cover selection/mapping, production renderer integration, picker/save behaviour
+and final acceptance/PR; do not repeat source scouting or the research spike.
+The user authorized completing all four phases, tests, screenshots and one PR
+in a single run on 2026-11-06. No further phase approval pauses are needed.
+The user approved temporary tests/screenshots on 2026-11-06: Docker Desktop if
+needed, sequential disposable stacks (up to six containers), owned test servers
+and Chromium/WebKit one at a time. Stop everything afterward; leave the
+interactive preview off. Unit workers remain capped at two.
+The source packager verifies exact copied bytes/frame bounds; it does not repeat
+the research compositor. `npm run art:characters` / `-- --check` uses the pinned
+art environment. All 908 frontend tests and 12 art tests passed during implementation.
+Targeted actual-app acceptance passed all three journeys in each browser,
+including missing-sheet recovery, phone/desktop/landscape/short-screen fit,
+partner/reconnect and production offline reopening. Full-card native radio hit
+targets fixed an interception found by the first browser run. Screenshots and
+review limits are in [acceptance evidence](docs/ISSUE_6_ACCEPTANCE.md).
+The final clean-commit full gate, service cleanup and PR receipt follow this
+evidence commit and are recorded in the ignored gate receipt / PR description.
+First gate `f7d5901`: stages 1–18 passed, including 186 backend / 158 fresh /
+4+1+1 upgrade checks; browser startup then hit a Docker host-port race. Reuse
+the narrow existing #68 test-harness fixes (bounded cleaned startup retries,
+idempotent scoped cleanup, frame-based pet observation/uncovered throw targets,
+cold offline furniture launch) plus their 12 backend regressions. See acceptance
+notes. No production pet/API change; rerun the whole gate on the new clean SHA.
+
+**Active issue #5 (Phase 5 handoff prepared / M5 review):** `feature/5-wardrobe-sprite-research`, created
+directly from latest main `cedf647` on 2026-11-05. The user authorized branch
+creation and a phased design plan, recorded in
+[the character creator and wardrobe plan](docs/ISSUE_5_WARDROBE_SPRITE_PLAN.md).
+The user expanded planning to body/skin/face/hair/details as well as outfits,
+inspired by Sims/Skyrim; start with readable pixel-art presets and investigate
+artwork feasibility rather than promising continuous sculpting sliders.
+This is a research/proof issue: compare safe recolouring/presets with verified
+free layered artwork before choosing an approach. Keep current character IDs,
+shipped sheets, picker, profile/presence and offline behaviour intact. Production
+wardrobe work belongs to #13; extra presets coordinate with #6. Phase 5 must
+propose whether creator implementation expands #13 or needs a separate follow-up;
+no production implementation is implied. Detailed face/body sliders are deferred
+to [#63](https://github.com/suryaansh2002/pocket-home/issues/63), created at the
+user's request. [Phase 1 evidence](docs/ISSUE_5_PHASE_1_BASELINE.md) records eight
+shipped sheets, 192 frames, 33 source PNGs, references and the capability map.
+Source sitting/phone sheets exist; their interaction compatibility is unverified.
+User visual acceptance is pending after Escape interrupted VS Code review.
+The user authorized checkpoint commit/push and Phase 2 free-set scouting.
+[Scouting](docs/ISSUE_5_PHASE_2_SCOUTING.md) led to the user's Ordinary Bumblebee
+selection and explicit Phase 2 authorization. The
+[archive audit](docs/ISSUE_5_PHASE_2_BUMBLEBEE.md) verifies embedded CC0, 188 PNGs,
+five body palettes, 25 hair/four eye rows and 53 clothing rows. Core idle/walk/run
+have 4,128 nonempty cells, four frames per direction and 32x32 cells. Hair spans
+20 pixels: no forced 16-pixel crop. One body shape only; optional Hurt/Sword
+transparent cells and a Sword filename need review. Native timing is unspecified.
+The user authorized Phase 3 and temporary rendering checks after correcting an
+initial offline-only reply. [Phase 3 evidence](docs/ISSUE_5_PHASE_3_PROOFS.md)
+records eight looks, 16 prepared sheets/256 frames, identity/outfit independence,
+native/picker/room comparisons, and four passing Chromium plus four WebKit checks.
+All owned browsers/Vite servers stopped; no Docker/backend/interactive preview.
+The separate prototype is `frontend/art/wardrobe-spike/`; production Avatar and
+FurnitureLayer supply reference/room rendering. Current character IDs/assets and
+profile/presence/offline behaviour remain unchanged. M3 visual acceptance of size,
+timing and name-spacing alternative is pending. The user authorized Phase 4 and
+Phase 3 push; `2a7705f` is pushed. [Phase 4](docs/ISSUE_5_PHASE_4_VERIFICATION.md)
+records 26 new wardrobe regressions (35 total art tests), 861 passing frontend
+tests, seven gate-runner checks, unchanged proof bytes and a 178-case / 5,696-frame
+source/composition matrix. Offline preparation median is 41.43 ms in one local
+run, not an iPhone result. The user approved Phase 4 temporary browser checks:
+seven pass per engine, Chromium then WebKit. Across 48 appearance changes the
+tracked texture set stayed bounded without new image requests; disposal cleared
+tracked textures/animations/canvas and stopped the loop. Evidence is retained in
+`docs/issue-5/phase-4/`. Owned browser jobs/Vite servers stopped; no persistent
+preview was started. The user authorized Phase 5 after those results.
+[Phase 5 recommendation](docs/ISSUE_5_PHASE_5_RECOMMENDATION.md) proposes Bumblebee
+layers, independent Person/Clothes controls and one shared implementation in #13.
+It records stable/versioned IDs, native-layout descriptors, an unimplemented
+browser compositor and bounded cache policy, owner-validated atomic saves,
+legacy same-key write handling, presence/offline migration and 10–16 focused-day
+planning estimates. Existing character choices remain available; no production
+schema/UI/assets or GitHub issue metadata changed. #63 retains advanced sliders;
+#21/#61 need separate pose artwork review. M5 and final size/timing/label choices
+remain open. All five research phases have artifacts. The user requested the
+single #5 PR and approved full temporary pre-PR services. The
+[handoff](docs/ISSUE_5_PR_HANDOFF.md) records scope and remaining production
+decisions; final gate SHA/results, service cleanup and PR URL belong in the
+ignored exact-commit receipt and PR body to avoid changing the verified commit.
+The first full gate on `540fa16` passed non-browser/Chromium stages, then failed
+two existing WebKit journeys. Handoff notes describe two test-only synchronization
+fixes: frame-based pet observation and cached-sofa offline launch after unloading
+the live document. Preserve strict error/state assertions, no retries/skips or
+production changes. Eight targeted WebKit checks passed (four journeys repeated
+twice), with fixture/service cleanup. The final clean-commit full gate must
+still pass before publishing.
+The next full run on `1d6a1a2` hit a host-port collision before the populated-house
+upgrade test body. The disposable fixture now retries only that startup bind
+error after cleanup, using a fresh owned project/ports, at most three attempts.
+Ten unit checks cover cleanup, bounded retries and no retry of tests/teardown or
+other errors. Production app, migrations and hosted workflows stay unchanged;
+the final exact-commit full gate is still required.
+The full run on `1be3152` passed those paths but the existing throw journey chose
+a walkable point near the overlaid Cancel control. It now selects uncovered
+canvas and asserts the native DOM hit target before clicking, retaining both
+players' ball/catch assertions. Repeat targeted pet journeys and the full gate
+on the final clean commit; no product input change or forced click is added.
+Further repeated pet checks found an actual pre-existing application defect:
+`stepPet()` clears a pat's play timer when an existing walking path is processed
+first. A deterministic unit regression reproduces it. The user approved the
+minimal application fix: prioritize the short reaction, retaining and then
+resuming the path, after blocked-tile recovery. All 21 pet unit tests pass,
+including the previously failing regression; TypeScript/lint/format pass. Keep
+ball-chase cancellation and character movement intact. Repeat pet journeys and
+the full local gate on the final commit; do not skip assertions or publish a
+failed gate as passed. All nine targeted pet journeys then passed, three cases
+repeated three times. Main subsequently advanced to `11dba6f`, merging #62 with
+the same simulation correction and regression. Keep upstream's implementation
+and unit test, preserve its catch-sparkle assertions, and retain the frame
+observer and visible-canvas input guard. The final full gate must verify this
+combined main-based branch. Older phase counts are historical, not new results.
+Ask before future heavy/preview services. Pet bugfix/animation work is now
+inherited through merged PR #62; this research PR must not duplicate that work.
+The first merged full run (`6677fd3`) hit ECONNRESET on test-scope cleanup after
+the feeding journey. The test-only API now records successful owned cleanup and
+serializes deletion; unknown IDs/auth failures remain rejected and failed
+cleanup is not marked complete. Two unit regressions pass. Only the cleanup
+DELETE gets two connection-reset retries (not HTTP-status or test retries), with
+its strict success assertion retained. Full exact-commit verification remains
+required before opening the single research PR.
+
+**Previous bugfix #60 (merged in PR #62; historical handoff):** `bugfix/60-pet-play-movement`, created from main `cedf647`.
 The user authorized fixing the confirmed Play/throw input leak and related defects
 on 2026-11-05. [Findings/tracker](docs/ISSUE_60_PET_PLAY_MOVEMENT.md) distinguishes
 the reproduced cross-room throw from the original persistent physical iPhone

@@ -42,7 +42,12 @@ export function RenameHouse() {
     return (
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-pixel text-lg">{room.name}</h2>
-        <button className="pixel-btn" onClick={start} disabled={!online} title={online ? undefined : OFFLINE_HINT}>
+        <button
+          className="pixel-btn"
+          onClick={start}
+          disabled={!online}
+          title={online ? undefined : OFFLINE_HINT}
+        >
           Rename
         </button>
       </div>

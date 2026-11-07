@@ -6,17 +6,19 @@ import { findPython } from './python-command';
 const python = findPython({ ...process.env, POCKET_TEST_PYTHON: process.env.POCKET_ART_PYTHON });
 if (!python) throw new Error('Python is required; see art/README.md');
 const mode = process.argv[2];
-if (mode !== 'test' && mode !== 'export' && mode !== 'facings')
-  throw new Error('Expected art mode: test, export or facings');
+if (mode !== 'test' && mode !== 'export' && mode !== 'facings' && mode !== 'characters')
+  throw new Error('Expected art mode: test, export, facings or characters');
 const args =
   mode === 'test'
-    ? ['-I', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_room_art.py']
-    : [
-        '-I',
-        'scripts/process_art.py',
-        mode === 'facings' ? '--facings' : '--rooms',
-        ...process.argv.slice(3),
-      ];
+    ? ['-I', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_*.py']
+    : mode === 'characters'
+      ? ['-I', 'scripts/package_characters.py', ...process.argv.slice(3)]
+      : [
+          '-I',
+          'scripts/process_art.py',
+          mode === 'facings' ? '--facings' : '--rooms',
+          ...process.argv.slice(3),
+        ];
 const result = spawnSync(python, args, {
   cwd: fileURLToPath(new URL('..', import.meta.url)),
   stdio: 'inherit',

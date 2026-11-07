@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { bus } from '../bus';
-import { characterKeys, CHARACTERS } from '../characters';
+import { characterKeys, characterLayout, characterSheet } from '../characters';
 import {
   HEARTBEAT_MS,
   ROOM_COLS,
@@ -41,6 +41,7 @@ import { isTyping } from '../../lib/typing';
 import { FootstepTracker } from '../footsteps';
 import { itemRotation, resolveOwnedItemPose, itemDragGrab } from '../itemPose';
 import type { PetFx } from '../petsNet';
+import { launchAt } from '../interactions';
 import { blockedTiles, validatePlacement, type PlacedItem } from '../placement';
 import { useAreas } from '../../data/areas';
 import { useSession } from '../../data/session';
@@ -116,16 +117,13 @@ export class RoomScene extends Phaser.Scene {
       frameHeight: TILE_SIZE,
     });
     for (const key of characterKeys) {
-      const file = CHARACTERS[key].file;
-      this.load.spritesheet(
-        spriteKey(key, 'idle'),
-        `${ASSET_BASE}/characters/${file}_idle_anim.png`,
-        { frameWidth: 16, frameHeight: 32 },
-      );
-      this.load.spritesheet(spriteKey(key, 'run'), `${ASSET_BASE}/characters/${file}_run.png`, {
-        frameWidth: 16,
-        frameHeight: 32,
-      });
+      const layout = characterLayout(key);
+      for (const action of ['idle', 'run'] as const) {
+        this.load.spritesheet(spriteKey(key, action), characterSheet(key, action), {
+          frameWidth: layout.width,
+          frameHeight: layout.height,
+        });
+      }
     }
   }
 
@@ -271,16 +269,25 @@ export class RoomScene extends Phaser.Scene {
       };
     };
     return {
-      mine: { x: this.mine.x, y: this.mine.y, anim: this.mine.anim },
+      mine: this.mine.debug(),
+      characterResources: {
+        textures: this.textures.getTextureKeys().filter((key) => /^char_\d+_(idle|run)$/.test(key))
+          .length,
+        animations: characterKeys
+          .flatMap((key) =>
+            ['idle', 'run'].flatMap((action) =>
+              ['right', 'up', 'left', 'down'].map((dir) => `${key}_${action}_${dir}`),
+            ),
+          )
+          .filter((key) => this.anims.exists(key)).length,
+      },
       footstepRequests: this.footstepRequests,
       readyBall: this.pets.debugReadyBall(),
-      theirs:
-        this.theirs && this.theirTarget
-          ? { x: this.theirs.x, y: this.theirs.y, anim: this.theirs.anim }
-          : null,
+      theirs: this.theirs && this.theirTarget ? this.theirs.debug() : null,
       tileToScreen: toScreen,
       pets: this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId ? this.pets.debug() : [],
       simulatedPets: this.pets.debug(),
+      petSimulationSeconds: this.pets.simulatedSeconds,
       areaId: this.cfg.areaId,
       visibleItemIds: this.visibleItems().map((item) => item.id),
       walkable: (tile: Tile) => isWalkable(this.grid, tile.x, tile.y),
@@ -445,6 +452,12 @@ export class RoomScene extends Phaser.Scene {
       return;
     }
     hidePetActions();
+    // Furniture that opens something (a card table opens Mini-games): the tap is for it, not for walking.
+    const launch = launchAt(this.placedItems(), target);
+    if (launch) {
+      bus.emit('launch', { target: launch });
+      return;
+    }
     if (!isWalkable(this.grid, target.x, target.y)) return;
     const found = findPath(this.grid, pxToTile(this.mine.x, this.mine.y), target);
     if (found) {
@@ -470,7 +483,15 @@ export class RoomScene extends Phaser.Scene {
     stopThrow();
     const caught = beginInteraction();
     const from = { x: this.mine.x, y: this.mine.y - TILE_SIZE / 2 };
-    if (!this.pets.addBall(petId, tile, () => caught('pet.retrieve', BALL_CLIPS.retrieve), from)) {
+    if (
+      !this.pets.addBall(
+        petId,
+        tile,
+        () => caught('pet.retrieve', BALL_CLIPS.retrieve),
+        from,
+        () => this.throwerPoint('me'),
+      )
+    ) {
       toast("Your pet can't reach that spot.");
       playInteractionSound('action.reject');
       return;
@@ -492,7 +513,15 @@ export class RoomScene extends Phaser.Scene {
   /** Your partner patted a pet or threw it a ball. */
   private onPetFx(fx: PetFx) {
     if (fx.kind === 'pet') this.pets.react(fx.pet_id, fx.from);
-    else if (fx.tile) this.pets.addBall(fx.pet_id, fx.tile, undefined, fx.from);
+    else if (fx.tile)
+      this.pets.addBall(fx.pet_id, fx.tile, undefined, fx.from, () => this.throwerPoint('partner'));
+  }
+
+  /** Where a thrower is right now, for the pet bringing their ball back; null if they are not in the pets' room. */
+  private throwerPoint(who: 'me' | 'partner'): { x: number; y: number } | null {
+    if (!(this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId)) return null;
+    if (who === 'me') return { x: this.mine.x, y: this.mine.y };
+    return this.theirs && this.theirTarget ? { x: this.theirs.x, y: this.theirs.y } : null;
   }
 
   // ---------------------------------------------------------------- edit mode

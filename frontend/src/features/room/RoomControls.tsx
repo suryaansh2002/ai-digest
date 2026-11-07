@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { bus } from '../../game/bus';
 import { OFFLINE_HINT, useOnline } from '../../lib/online';
 import { startEditing, useEdit } from '../decorate/editStore';
 import { GamesSheet } from '../games/GamesSheet';
@@ -50,8 +51,17 @@ export function RoomControls({ partnerName }: { partnerName?: string }) {
   const online = useOnline((s) => s.online);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [gamesOpen, setGamesOpen] = useState(false);
-  if (editing) return null;
   const hasGames = GAME_MODULES.length > 0;
+  // Tapping a card table in the room opens the same Games screen as the dock button (#24).
+  useEffect(() => {
+    const off = bus.on('launch', ({ target }) => {
+      if (target !== 'games' || !hasGames) return;
+      setGamesOpen(true);
+      playInteractionSound('panel.change');
+    });
+    return () => void off();
+  }, [hasGames]);
+  if (editing) return null;
   const offline = online ? undefined : OFFLINE_HINT;
   return (
     <>

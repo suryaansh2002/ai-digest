@@ -108,3 +108,33 @@ test('renaming the house changes it for both of you, live', async ({ home }) => 
   await expect.poll(async () => (await roomOf(a))?.name).toBe('Our Nook');
   expect((await home.state()).rooms[0].name).toBe('Our Nook');
 });
+
+test('opening Settings keeps the house writable, so Rename never goes dead', async ({ home }) => {
+  const a = home.a.page;
+  // Opening Settings used to rebuild the live connection, which reloaded the house and left the
+  // Rename button disabled for a moment. A tap in that gap did nothing (#66).
+  await a.evaluate(() => {
+    const seen = { disabled: false };
+    (window as unknown as { __renameSeen: typeof seen }).__renameSeen = seen;
+    const check = () => {
+      for (const button of document.querySelectorAll('button')) {
+        if (button.textContent === 'Rename' && button.disabled) seen.disabled = true;
+      }
+    };
+    new MutationObserver(check).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+  });
+  await a.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(a.getByRole('button', { name: 'Rename' })).toBeEnabled();
+  await a.waitForTimeout(1500);
+  expect(
+    await a.evaluate(
+      () => (window as never as { __renameSeen: { disabled: boolean } }).__renameSeen.disabled,
+    ),
+  ).toBe(false);
+  await a.getByRole('button', { name: 'Rename' }).click();
+  await expect(a.getByLabel('House name')).toBeVisible();
+});

@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from secrets import compare_digest, token_urlsafe
+from threading import Lock
 from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -41,6 +42,8 @@ class BrowserControl:
         self.stack = stack
         self.token = token_urlsafe(32)
         self.scopes: dict[str, Scope] = {}
+        self.cleaned_scopes: set[str] = set()
+        self.cleanup_lock = Lock()
         self.publish_update: Callable[[], str] | None = None
         self.publish_baseline: Callable[[], str] | None = None
 
@@ -244,6 +247,16 @@ class BrowserControl:
             return {"revision": self.publish_baseline()}
 
         @app.delete("/__test/scopes/{scope_id}", dependencies=dependencies)
-        def remove(scope: Annotated[Scope, Depends(owned)]):
-            self.cleanup(scope)
+        def remove(scope_id: UUID):
+            # A lost response must not replay DB cleanup or turn success into 404.
+            # Tombstones are limited to this disposable controller's owned IDs.
+            key = str(scope_id)
+            with self.cleanup_lock:
+                if key in self.cleaned_scopes:
+                    return {"cleaned": True}
+                scope = self.scopes.get(key)
+                if scope is None:
+                    raise HTTPException(404, "Unknown fixture scope")
+                self.cleanup(scope)
+                self.cleaned_scopes.add(key)
             return {"cleaned": True}

@@ -1,0 +1,79 @@
+{
+  "checked_on": "2026-11-05",
+  "stage": "Primary page/preview inspection only; complete source archives unverified",
+  "pages": {
+    "kettoman-three": {
+      "url": "https://kettoman.itch.io/free-pixel-characters-pack-32x32",
+      "sha256": "de7719777a8814171342a1195cf4146be8b66f65896a54e091650725254f7792",
+      "bytes": 32365
+    },
+    "pipoya": {
+      "url": "https://pipoya.itch.io/pipoya-free-rpg-character-sprites-32x32",
+      "sha256": "f12f5dd38ac72b3c394a92e36919c4a0befe51295cd8f5e586d3e14d5bbd8c57",
+      "bytes": 224409
+    },
+    "kettoman-base": {
+      "url": "https://kettoman.itch.io/free-pixel-character-base-pack-32x32-top-down-farmer-animations",
+      "sha256": "473636130b76658a968abaa3ffaa608edb142761dee17b4272ed41845d891e09",
+      "bytes": 36777
+    },
+    "bumblebee": {
+      "url": "https://ordinary-bumblebee.itch.io/customizable-character-pack",
+      "sha256": "97dd25fd1fe6576fa063c2ef6525e8e26549c6a0c5d9f16223133f6117b97ecc",
+      "bytes": 23660
+    }
+  },
+  "previews": {
+    "pipoya-preview.png": {
+      "url": "https://img.itch.zone/aW1nLzI0NzI4MTQucG5n/original/Ya0NFV.png",
+      "sha256": "e99d62d6483db2c267ec6a5b77f6fa4dcf35ee3d1495f6a2fc58f5be0803f437",
+      "bytes": 104801,
+      "size": [
+        630,
+        500
+      ]
+    },
+    "kettoman-three-preview.png": {
+      "url": "https://img.itch.zone/aW1nLzI0MjIyMDQxLnBuZw==/original/5KYK6h.png",
+      "sha256": "4bd6205af62c0fc4c4a69b389ff3cd972cc2858257f9607e50361ab4d2dc29e8",
+      "bytes": 47180,
+      "size": [
+        893,
+        638
+      ]
+    },
+    "schwarnhild-preview.png": {
+      "url": "https://img.itch.zone/aW1nLzI1NDc1MDMwLnBuZw==/original/eklzyw.png",
+      "sha256": "9ab59104ccdae96daff31c264b67e288c9ac8deccffa3bf643b2de3d7675f7dc",
+      "bytes": 13746,
+      "size": [
+        256,
+        192
+      ]
+    },
+    "bumblebee-preview.png": {
+      "url": "https://img.itch.zone/aW1hZ2UvMzQ1OTYwNC8yMDYzNzY3NS5wbmc=/347x500/iLzWIJ.png",
+      "sha256": "2e10edb32844bd1de541adfcb918518d93db8f94bf3d50dd6d0b5ce7ee8bb9de",
+      "bytes": 89434,
+      "size": [
+        347,
+        182
+      ]
+    }
+  },
+  "committed_preview": "bumblebee-preview.png",
+  "other_primary_sources": [
+    "https://liberatedpixelcup.github.io/Universal-LPC-Spritesheet-Character-Generator/",
+    "https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator#licensing-and-attribution-credits",
+    "https://shubibubi.itch.io/cozy-people",
+    "https://cupnooble.itch.io/sprout-lands-asset-pack",
+    "https://5yvalia.itch.io/rpg-type-retro-top-down-npc-sprites",
+    "https://leckie1989.itch.io/modular-character-creator-16x32"
+  ],
+  "notes": [
+    "Other primary sources checked through web/connector; no raw HTML fingerprint retained for them.",
+    "schwarnhild primary-page text checked through web; its raw HTML was rate-limited.",
+    "Bumblebee source page declares CC0; only its unchanged public promotional image is committed.",
+    "Restricted-source preview images and HTML snapshots remain in ignored art/raw/issue-5-research/."
+  ]
+}

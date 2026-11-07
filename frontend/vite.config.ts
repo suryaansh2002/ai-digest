@@ -16,7 +16,7 @@ export default defineConfig({
     VitePWA({
       // 'prompt': never reload mid-session; the UpdateBanner asks the user.
       registerType: 'prompt',
-      includeAssets: ['icons/apple-touch-icon.png', 'assets/rooms/NOTICE.txt', 'assets/rooms/FACINGS_NOTICE.txt', 'assets/audio/NOTICE.txt'],
+      includeAssets: ['icons/apple-touch-icon.png', 'assets/rooms/NOTICE.txt', 'assets/rooms/FACINGS_NOTICE.txt', 'assets/audio/NOTICE.txt', 'assets/characters/bumblebee/v1/NOTICE.txt'],
       manifest: {
         name: 'Pocket Home',
         short_name: 'PocketHome',

@@ -21,6 +21,7 @@ def _handler(*, memberships=None, members=None, subscriptions=None, push_status=
         [
             {
                 "id": "sub-1",
+                "user_id": "partner",
                 "endpoint": "https://push.example.test/1",
                 "p256dh": "k",
                 "auth": "a",
@@ -41,6 +42,8 @@ def _handler(*, memberships=None, members=None, subscriptions=None, push_status=
             rows = {
                 "profiles": [{"display_name": "Ada"}],
                 "push_subscriptions": subscriptions,
+                "notification_log": [],
+                "notification_history": [],
             }[table]
         return httpx.Response(200, json=rows, request=request)
 
@@ -77,6 +80,27 @@ def test_a_nudge_reaches_only_the_partner_with_the_preset_wording(
         "url": "/",
         "tag": "nudge",
     }
+
+
+def test_a_sent_nudge_is_kept_in_the_history_of_both_people(
+    client: TestClient, intercept_http, pushes
+):
+    requests = intercept_http(_handler())
+    assert (
+        client.post("/v1/nudge", json={"kind": "miss"}, headers=AUTH).status_code == 200
+    )
+    write = next(r for r in requests if r.url.path.endswith("/notification_history"))
+    assert json.loads(write.content) == [
+        {
+            "recipient_id": "partner",
+            "sender_id": "me",
+            "kind": "nudge",
+            "key": "miss",
+            "title": "Pocket Home",
+            "body": "Ada misses you.",
+            "status": "sent",
+        }
+    ]
 
 
 def test_the_client_cannot_choose_the_recipient_or_the_wording(

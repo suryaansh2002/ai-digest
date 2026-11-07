@@ -1,9 +1,11 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as history from '../src/data/notificationHistory';
 import { SettingsScreen } from '../src/features/settings/SettingsScreen';
 import { useOnline } from '../src/lib/online';
 import { useSettings } from '../src/lib/settings';
+import { useSession } from '../src/data/session';
 import { componentHome } from './support/components';
 import { apiError, jsonResponse, mockHttp, type HttpCall } from './support/http';
 
@@ -27,8 +29,61 @@ async function showSettings() {
 }
 
 describe('settings form and device preferences', () => {
+  it('offers eight named native radio choices and supports arrow-key selection', async () => {
+    const user = userEvent.setup();
+    await showSettings();
+    const choices = screen.getByRole('group', { name: 'Character' });
+    expect(choices).toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(8);
+    const ari = screen.getByRole('radio', { name: 'Ari' });
+    await user.click(ari);
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'Bea' })).toBeChecked();
+    expect(home.profile.character_key).toBe('char_01');
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved.');
+    expect(calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+      character_key: 'char_06',
+    });
+  });
+
+  it('preserves unknown future keys during unrelated profile edits', async () => {
+    useSession.setState({ profile: { ...home.profile, character_key: 'char_99' } });
+    const user = userEvent.setup();
+    await showSettings();
+    expect(screen.getByText(/Your saved look is from a newer version/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Colour #7FD6B2' }));
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved.');
+    expect(calls.find((call) => call.method === 'PATCH')?.body).not.toHaveProperty('character_key');
+  });
+
+  it('keeps a failed new character selection as a draft and retries explicitly', async () => {
+    const user = userEvent.setup();
+    await showSettings();
+    mockHttp(() => apiError());
+    await user.click(screen.getByRole('radio', { name: 'Noor' }));
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByRole('status')).toHaveTextContent("Couldn't save. Try again.");
+    expect(screen.getByRole('radio', { name: 'Noor' })).toBeChecked();
+    expect(useSession.getState().profile?.character_key).toBe('char_01');
+    expect(home.refresh).not.toHaveBeenCalled();
+    const retry = mockHttp(() => new Response(null, { status: 204 }));
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved.');
+    expect(retry.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+      character_key: 'char_08',
+    });
+    expect(home.refresh).toHaveBeenCalledOnce();
+  });
+
   it('keeps required artwork attribution and licence links accessible in About', async () => {
     await showSettings();
+    expect(screen.getByRole('link', { name: 'Character sources and licence' })).toHaveAttribute(
+      'href',
+      '/assets/characters/bumblebee/v1/NOTICE.txt',
+    );
     expect(screen.getByRole('link', { name: 'Antea' })).toHaveAttribute(
       'href',
       'https://stcrbcn.itch.io/furniture-office-set',
@@ -129,6 +184,17 @@ describe('settings form and device preferences', () => {
     await showSettings();
     await user.click(screen.getByRole('button', { name: 'Copy' }));
     expect(screen.getByRole('status')).toHaveTextContent(`Your code is ${home.room.invite_code}`);
+  });
+
+  it('opens the notification history from Notifications and comes back to settings', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(history, 'loadHistory').mockResolvedValue([]);
+    const onClose = await showSettings();
+    await user.click(screen.getByRole('button', { name: 'Notification history' }));
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('opens the real guide and returns to settings without closing the app settings', async () => {

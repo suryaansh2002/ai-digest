@@ -10,6 +10,7 @@ import { isStandalone } from '../../lib/standalone';
 import { CharacterIcon } from '../../ui/CharacterIcon';
 import { StatusPanel } from '../status/StatusPanel';
 import { GuideScreen } from './GuideScreen';
+import { NotificationHistory } from './NotificationHistory';
 import { NotificationsSection } from './NotificationsSection';
 import { RenameHouse } from './RenameHouse';
 
@@ -21,23 +22,41 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   const online = useHouseWritable();
   const { motion } = useSettings();
   const [guide, setGuide] = useState(false);
+  const [history, setHistory] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [accent, setAccent] = useState(profile?.accent_color ?? COLOURS[0]);
   const [character, setCharacter] = useState(profile?.character_key ?? characterKeys[0]);
+  const [characterChanged, setCharacterChanged] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState(profile?.display_name ?? '');
 
   if (guide) return <GuideScreen onClose={() => setGuide(false)} />;
+  if (history) return <NotificationHistory onClose={() => setHistory(false)} />;
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!profile || !online) return;
-    const { error } = await supabase
-      .from('profiles')
-      .update({ display_name: name.trim(), accent_color: accent, character_key: character })
-      .eq('id', profile.id);
-    setMsg(error ? "Couldn't save. Try again." : 'Saved.');
-    if (!error) await refresh();
+    if (!profile || !online || saving) return;
+    setSaving(true);
+    setMsg(null);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          display_name: name.trim(),
+          accent_color: accent,
+          ...(characterChanged ? { character_key: character } : {}),
+        })
+        .eq('id', profile.id);
+      if (error) throw error;
+      await refresh();
+      setCharacterChanged(false);
+      setMsg('Saved.');
+    } catch {
+      setMsg("Couldn't save. Try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function copyCode() {
@@ -92,7 +111,12 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </section>
         )}
 
-        <form onSubmit={save} className="pixel-panel space-y-3 p-4" aria-label="Your profile">
+        <form
+          onSubmit={save}
+          className="pixel-panel space-y-3 p-4"
+          aria-label="Your profile"
+          aria-busy={saving}
+        >
           <h2 className="font-pixel text-lg">Your profile</h2>
           <label className="block text-sm">
             Display name
@@ -101,25 +125,45 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               onChange={(e) => setName(e.target.value)}
               required
               maxLength={40}
+              disabled={saving}
               className={inputClass}
             />
           </label>
           <fieldset>
             <legend className="text-sm">Character</legend>
-            <div className="mt-1 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Character">
+            <p className="text-xs">Eight free looks. Choose one, then save your profile.</p>
+            {!characterKeys.includes(character) && (
+              <p className="text-xs">
+                Your saved look is from a newer version. It stays saved unless you choose another.
+              </p>
+            )}
+            <div
+              className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4"
+              role="radiogroup"
+              aria-label="Character"
+            >
               {characterKeys.map((c) => (
-                <button
+                <label
                   key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={character === c}
-                  onClick={() => setCharacter(c)}
-                  className={`flex flex-col items-center gap-1 border-2 p-2 text-xs ${character === c ? 'border-berry-strong bg-butter' : 'border-ink/40 bg-white'}`}
+                  className={`relative flex cursor-pointer flex-col items-center gap-2 border-2 p-2 text-xs has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink ${character === c ? 'border-berry-strong bg-butter' : 'border-ink/40 bg-white'}`}
                   style={{ minHeight: 44 }}
                 >
+                  <input
+                    className="absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0"
+                    type="radio"
+                    name="character"
+                    value={c}
+                    checked={character === c}
+                    disabled={saving}
+                    onChange={() => {
+                      setCharacter(c);
+                      setCharacterChanged(true);
+                      setMsg(null);
+                    }}
+                  />
                   <CharacterIcon character={c} accent={accent} />
                   <span className="font-pixel">{CHARACTERS[c].name}</span>
-                </button>
+                </label>
               ))}
             </div>
           </fieldset>
@@ -132,6 +176,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
                   type="button"
                   aria-label={`Colour ${c}`}
                   aria-pressed={accent === c}
+                  disabled={saving}
                   onClick={() => setAccent(c)}
                   className="h-11 w-11 border-2 border-ink"
                   style={{
@@ -144,10 +189,10 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </fieldset>
           <button
             className="pixel-btn"
-            disabled={!online}
+            disabled={!online || saving}
             title={online ? undefined : OFFLINE_HINT}
           >
-            Save profile
+            {saving ? 'Saving…' : 'Save profile'}
           </button>
           {msg && (
             <p className="text-sm" role="status">
@@ -173,7 +218,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           </label>
         </section>
 
-        <NotificationsSection />
+        <NotificationsSection onHistory={() => setHistory(true)} />
 
         <section className="pixel-panel space-y-2 p-4 text-sm" aria-label="Install this app">
           <h2 className="font-pixel text-lg">Install this app</h2>
@@ -205,6 +250,13 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           <p>
             Art: LimeZu, Modern Interiors (limezu.itch.io). Animals: inkBubi, Forest Animal Pack
             (CC0); the dog is original art. Fonts: Pixelify Sans and Inter (OFL).
+          </p>
+          <p>
+            Characters Ari, Bea, Kai and Noor: Ordinary Bumblebee (CC0).{' '}
+            <a href="/assets/characters/bumblebee/v1/NOTICE.txt" target="_blank" rel="noreferrer">
+              Character sources and licence
+            </a>
+            .
           </p>
           <p>
             Room furniture:{' '}

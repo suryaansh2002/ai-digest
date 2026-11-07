@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# Preserve the embedded notice's original line endings and whitespace verbatim.
+docs/issue-5/bumblebee/License_CC0.txt -text -whitespace
+frontend/public/assets/characters/bumblebee/v1/NOTICE.txt -text -whitespace

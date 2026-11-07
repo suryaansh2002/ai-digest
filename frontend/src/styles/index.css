@@ -92,6 +92,23 @@ button {
 .pixel-btn:disabled {
   opacity: 0.5;
 }
+/* The one control that is mid-request stays solid while its neighbours dim. */
+.pixel-btn.is-sending:disabled {
+  opacity: 1;
+}
+/* A small stepped square that turns in eighths. Reduced motion removes the turning; the words remain. */
+@keyframes pixel-spin {
+  to { transform: rotate(360deg); }
+}
+.pixel-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  animation: pixel-spin 0.8s steps(8) infinite;
+}
 
 /*
  * Quiet controls. .pixel-btn (pink) is the one primary action on a screen; everything else is quiet so the

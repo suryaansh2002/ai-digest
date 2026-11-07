@@ -55,6 +55,50 @@ def test_fixture_capabilities_reject_unregistered_scope_ids(browser_control):
         )
 
 
+def test_owned_cleanup_replays_success_without_repeating_database_work(browser_control):
+    control, client, headers = browser_control
+    scope_id = client.post("/__test/scopes", headers=headers).json()["id"]
+    scope = control.scopes[scope_id]
+    cleanup = Mock(side_effect=lambda value: control.scopes.pop(value.id))
+    control.cleanup = cleanup
+    url = f"/__test/scopes/{scope_id}"
+
+    for _ in range(2):
+        response = client.delete(url, headers=headers)
+        assert response.status_code == 200
+        assert response.json() == {"cleaned": True}
+    cleanup.assert_called_once_with(scope)
+    assert client.get(url, headers=headers).status_code == 404
+    assert client.delete(url).status_code == 401
+    assert (
+        client.delete(url, headers={"Authorization": "Bearer another-run"}).status_code
+        == 401
+    )
+    assert control.scopes == {}
+
+
+def test_failed_cleanup_is_not_recorded_as_success(browser_control):
+    control, client, headers = browser_control
+    scope_id = client.post("/__test/scopes", headers=headers).json()["id"]
+    attempts = []
+
+    def cleanup(scope):
+        attempts.append(scope.id)
+        if len(attempts) == 1:
+            raise RuntimeError("fixture cleanup failed")
+        control.scopes.pop(scope.id)
+
+    control.cleanup = cleanup
+    url = f"/__test/scopes/{scope_id}"
+    with pytest.raises(RuntimeError, match="fixture cleanup failed"):
+        client.delete(url, headers=headers)
+    assert scope_id in control.scopes
+    assert scope_id not in control.cleaned_scopes
+    assert client.delete(url, headers=headers).json() == {"cleaned": True}
+    assert client.delete(url, headers=headers).json() == {"cleaned": True}
+    assert attempts == [scope_id, scope_id]
+
+
 @pytest.mark.parametrize("capability", ["publish-update", "publish-baseline"])
 def test_update_build_requires_an_owned_scope_and_prepared_capability(
     browser_control, capability

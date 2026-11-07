@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PetsLayer } from '../src/game/entities/PetsLayer';
-import { buildWalkGrid, tileCentre } from '../src/game/grid';
+import { buildWalkGrid, pxToTile, tileCentre } from '../src/game/grid';
 import { useSettings } from '../src/lib/settings';
 import { makePet } from './fixtures/data';
 
@@ -27,6 +27,9 @@ function fixture() {
       return this;
     }
     setScale() {
+      return this;
+    }
+    setAngle() {
       return this;
     }
     setTint() {
@@ -251,5 +254,187 @@ describe('pet effects stay inside their room and resource bounds', () => {
     const centre = tileCentre(tile);
     expect(images.at(-1)?.x).toBe(centre.x);
     layer.destroy();
+  });
+});
+
+describe('a pet carries a caught ball back to the thrower', () => {
+  const tile = { x: 2, y: 6 };
+  const from = { x: 160, y: 120 };
+  /** Throws and runs until the pet has the ball. `thrower` is where the thrower stands (null: not here). */
+  function carrying(thrower: { current: { x: number; y: number } | null }) {
+    const f = fixture();
+    f.layer.addBall(f.pet.id, tile, undefined, from, () => thrower.current);
+    for (let i = 0; i < 200 && !f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    return f;
+  }
+  const spot = tileCentre({ x: 12, y: 8 });
+
+  it('picks the ball up on the catch, walks to the thrower and puts it down there', () => {
+    const f = carrying({ current: spot });
+    expect(f.layer.debug()[0]).toMatchObject({ carrying: true, ball: false });
+    expect(f.layer.debug()[0].carryVisual).not.toBeNull();
+    for (let i = 0; i < 600 && f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    const pet = f.layer.debug()[0];
+    expect(pet.carrying).toBe(false);
+    expect(pet.carryVisual).toBeNull();
+    expect(Math.hypot(pet.x - spot.x, pet.y - spot.y)).toBeLessThanOrEqual(10);
+    // The put-down ball is shown briefly, then removed.
+    f.tick(0.5);
+    expect(f.images.filter((i) => !i.destroyed && i.texture.key === 'pet_play_ball')).toHaveLength(
+      0,
+    );
+    f.layer.destroy();
+  });
+
+  it('follows a thrower who moves while the ball is carried', () => {
+    const where = { current: spot as { x: number; y: number } | null };
+    const f = carrying(where);
+    where.current = tileCentre({ x: 3, y: 9 });
+    for (let i = 0; i < 900 && f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    const pet = f.layer.debug()[0];
+    expect(pet.carrying).toBe(false);
+    expect(Math.hypot(pet.x - where.current.x, pet.y - where.current.y)).toBeLessThanOrEqual(10);
+    f.layer.destroy();
+  });
+
+  it('drops the ball at once when the thrower is no longer in the room', () => {
+    const where = { current: spot as { x: number; y: number } | null };
+    const f = carrying(where);
+    where.current = null;
+    f.tick(0.05);
+    expect(f.layer.debug()[0]).toMatchObject({ carrying: false, carryVisual: null });
+    expect(f.images.filter((i) => !i.destroyed && i.texture.key === 'pet_play_ball')).toHaveLength(
+      0,
+    );
+    f.layer.destroy();
+  });
+
+  it('gives up after ten seconds if the thrower cannot be reached', () => {
+    const where = { current: spot as { x: number; y: number } | null };
+    const f = carrying(where);
+    const barrier = Array.from({ length: 12 }, (_, y) => ({ x: 8, y }));
+    f.layer.setGrid(buildWalkGrid(16, 12, 3, barrier));
+    for (let i = 0; i < 400 && f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    expect(f.layer.debug()[0].carrying).toBe(false);
+    f.layer.destroy();
+  });
+
+  it('carries nothing when it was not told who threw (an older caller)', () => {
+    const f = fixture();
+    f.layer.addBall(f.pet.id, tile, undefined, from);
+    for (let i = 0; i < 200 && f.layer.debug()[0].ball; i++) f.tick(0.05);
+    expect(f.layer.debug()[0].carrying).toBe(false);
+    f.layer.destroy();
+  });
+
+  it('a new throw replaces the carried ball, and leaving the room hides it', () => {
+    const f = carrying({ current: spot });
+    f.layer.addBall(f.pet.id, { x: 4, y: 7 }, undefined, from, () => spot);
+    expect(f.layer.debug()[0]).toMatchObject({ carrying: false, carryVisual: null, ball: true });
+    f.layer.destroy();
+    expect(f.images.every((i) => i.destroyed)).toBe(true);
+  });
+
+  it('shows the host’s carry on the other phone and clears it when the host puts it down', () => {
+    const f = fixture();
+    const base = f.layer.debug()[0];
+    const packet = (carrying: boolean, t: number) => ({
+      host: 'a',
+      t,
+      pets: [
+        {
+          id: f.pet.id,
+          x: base.x,
+          y: base.y,
+          dir: 'down' as const,
+          anim: 'idle' as const,
+          sleeping: false,
+          carrying,
+        },
+      ],
+    });
+    f.layer.applyRemote(packet(true, 1));
+    f.tick(0.1, false);
+    expect(f.layer.debug()[0].carrying).toBe(true);
+    expect(f.layer.debug()[0].carryVisual).not.toBeNull();
+    f.layer.applyRemote(packet(false, 2));
+    f.tick(0.1, false);
+    expect(f.layer.debug()[0].carryVisual).toBeNull();
+    // Becoming host mid-carry cannot continue it: dropped, never stuck.
+    f.layer.applyRemote(packet(true, 3));
+    f.tick(0.1, false);
+    f.tick(0.1, true);
+    expect(f.layer.debug()[0]).toMatchObject({ carrying: false, carryVisual: null });
+    f.layer.destroy();
+  });
+
+  it('bounds repeated throw and catch cycles to the pet’s own drawings', () => {
+    const f = carrying({ current: spot });
+    for (let n = 0; n < 5; n++) {
+      f.layer.addBall(f.pet.id, tile, undefined, from, () => spot);
+      for (let i = 0; i < 600 && !f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    }
+    expect(
+      f.images.filter((i) => !i.destroyed && i.texture.key === 'pet_play_ball').length,
+    ).toBeLessThanOrEqual(2);
+    f.layer.destroy();
+  });
+});
+
+describe('the other phone treats the host’s carry as the catch', () => {
+  it('rewards the thrower and shows the catch even if the host reports it first', () => {
+    const f = fixture();
+    const base = f.layer.debug()[0];
+    const caught = vi.fn();
+    f.layer.addBall(f.pet.id, { x: 2, y: 6 }, caught, { x: 160, y: 120 });
+    f.layer.applyRemote({
+      host: 'a',
+      t: 1,
+      pets: [
+        {
+          id: f.pet.id,
+          x: base.x,
+          y: base.y,
+          dir: 'down',
+          anim: 'idle',
+          sleeping: false,
+          carrying: true,
+        },
+      ],
+    });
+    f.tick(0.1, false);
+    expect(caught).toHaveBeenCalledTimes(1);
+    expect(f.layer.debug()[0]).toMatchObject({ ball: false, catchSparkle: true, carrying: true });
+    f.layer.destroy();
+  });
+});
+
+describe('carry fallbacks are explained and robust', () => {
+  const from = { x: 160, y: 120 };
+  it('brings the ball to a free tile beside a thrower standing on a blocked tile', () => {
+    const f = fixture();
+    const blocked = { x: 12, y: 8 };
+    f.layer.setGrid(buildWalkGrid(16, 12, 3, [blocked]));
+    const thrower = tileCentre(blocked);
+    f.layer.addBall(f.pet.id, { x: 2, y: 6 }, undefined, from, () => thrower);
+    for (let i = 0; i < 200 && !f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    expect(f.layer.debug()[0].carrying).toBe(true);
+    for (let i = 0; i < 900 && f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    const pet = f.layer.debug()[0];
+    expect(pet.carryEnd).toBe('released');
+    const tile = pxToTile(pet.x, pet.y);
+    expect(Math.max(Math.abs(tile.x - blocked.x), Math.abs(tile.y - blocked.y))).toBe(1);
+    f.layer.destroy();
+  });
+
+  it('records why a carry ended without being put down', () => {
+    const f = fixture();
+    const where = { current: tileCentre({ x: 12, y: 8 }) as { x: number; y: number } | null };
+    f.layer.addBall(f.pet.id, { x: 2, y: 6 }, undefined, from, () => where.current);
+    for (let i = 0; i < 200 && !f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    where.current = null;
+    f.tick(0.05);
+    expect(f.layer.debug()[0].carryEnd).toBe('no-thrower');
+    f.layer.destroy();
   });
 });
