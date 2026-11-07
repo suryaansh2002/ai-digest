@@ -91,23 +91,22 @@ test('the pet host keeps the living-room simulation running while visiting anoth
   await expect
     .poll(() => guest.evaluate(() => window.__roomScene?.debugState()?.pets.length))
     .toBe(1);
-  const initial = await host.evaluate(() => window.__roomScene?.debugState()?.simulatedPets[0]);
-  expect(initial).toBeTruthy();
-  expect(initial?.wait).toEqual(expect.any(Number));
+  const initial = await host.evaluate(() => window.__roomScene?.debugState());
+  expect(initial?.simulatedPets[0]).toBeTruthy();
+  expect(initial?.petSimulationSeconds).toEqual(expect.any(Number));
+  // The host's own simulation clock keeps advancing while it stands in another room. A pet's
+  // position or timer cannot prove this: a pet that naps stays put with a fresh 8 to 16 second
+  // timer, longer than this wait (#75).
   await expect
-    .poll(() =>
-      host.evaluate((origin) => {
-        const pet = window.__roomScene?.debugState()?.simulatedPets[0];
-        // Advancing the idle/sleep timer also proves simulation: sleeping pets
-        // legitimately keep the same position for as long as sixteen seconds.
-        return (
-          !!pet &&
-          !!origin &&
-          (Math.hypot(pet.x - origin.x, pet.y - origin.y) > 3 || origin.wait - pet.wait > 0.2)
-        );
-      }, initial!),
+    .poll(
+      () =>
+        host.evaluate(
+          (origin) => (window.__roomScene?.debugState()?.petSimulationSeconds ?? 0) - origin,
+          initial!.petSimulationSeconds,
+        ),
+      { timeout: 15000 },
     )
-    .toBe(true);
+    .toBeGreaterThan(1);
   await guest.bringToFront();
   await expect
     .poll(async () => {

@@ -1,0 +1,22 @@
+{
+  "char_05": {
+    "name": "Ari",
+    "file": "ari-everyday",
+    "family": "bumblebee"
+  },
+  "char_06": {
+    "name": "Bea",
+    "file": "bea",
+    "family": "bumblebee"
+  },
+  "char_07": {
+    "name": "Kai",
+    "file": "kai",
+    "family": "bumblebee"
+  },
+  "char_08": {
+    "name": "Noor",
+    "file": "noor",
+    "family": "bumblebee"
+  }
+}

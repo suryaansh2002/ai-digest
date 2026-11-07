@@ -17,16 +17,17 @@ export function NudgeSheet({
   partnerName?: string;
 }) {
   const online = useOnline((s) => s.online);
-  const [sending, setSending] = useState(false);
+  const [sendingKind, setSendingKind] = useState<NudgeKind | null>(null);
+  const sending = sendingKind !== null;
   // Read when the sheet opens, so what you just sent shows up the next time.
   const recent = useMemo(() => (open ? recentNudges() : []), [open]);
 
   async function send(kind: NudgeKind) {
     if (sending || !useOnline.getState().online) return;
-    setSending(true);
+    setSendingKind(kind);
     const sound = beginInteraction();
     const ok = await sendNudge(kind);
-    setSending(false);
+    setSendingKind(null);
     sound(ok ? 'nudge.send' : 'action.reject');
     if (ok) {
       onClose();
@@ -38,9 +39,23 @@ export function NudgeSheet({
 
   return (
     <BottomSheet open={open} title={`Nudge ${partnerName ?? 'your partner'}`} onClose={onClose}>
-      <div className="grid gap-3">
+      <div className="grid gap-3" aria-busy={sending}>
+        <p role="status" className={`flex items-center gap-2 text-sm ${sending ? '' : 'sr-only'}`}>
+          {sendingKind && (
+            <>
+              <span className="pixel-spinner" aria-hidden />
+              Sending to {partnerName ?? 'your partner'}…
+            </>
+          )}
+        </p>
         {recent.length > 0 && (
-          <Section title="Recent" kinds={recent} disabled={sending || !online} onSend={send} />
+          <Section
+            title="Recent"
+            kinds={recent}
+            disabled={sending || !online}
+            sendingKind={sendingKind}
+            onSend={send}
+          />
         )}
         {NUDGE_GROUPS.map((group) => (
           <Section
@@ -48,6 +63,7 @@ export function NudgeSheet({
             title={group}
             kinds={NUDGES.filter((n) => n.group === group).map((n) => n.kind)}
             disabled={sending || !online}
+            sendingKind={sendingKind}
             onSend={send}
           />
         ))}
@@ -63,11 +79,13 @@ function Section({
   title,
   kinds,
   disabled,
+  sendingKind,
   onSend,
 }: {
   title: string;
   kinds: readonly NudgeKind[];
   disabled: boolean;
+  sendingKind: NudgeKind | null;
   onSend: (kind: NudgeKind) => void;
 }) {
   return (
@@ -76,15 +94,21 @@ function Section({
       <ul className="grid grid-cols-2 gap-2">
         {kinds.map((kind) => {
           const nudge = NUDGES.find((n) => n.kind === kind)!;
+          const active = sendingKind === kind;
           return (
             <li key={kind}>
               <button
-                className="pixel-btn flex min-h-14 w-full items-center justify-center gap-2"
+                className={`pixel-btn flex min-h-14 w-full items-center justify-center gap-2 ${active ? 'is-sending' : ''}`}
                 disabled={disabled}
+                aria-busy={active || undefined}
                 onClick={() => onSend(kind)}
               >
-                <NudgeIcon kind={kind} />
-                <span>{nudge.label}</span>
+                {active ? (
+                  <span className="pixel-spinner" aria-hidden />
+                ) : (
+                  <NudgeIcon kind={kind} />
+                )}
+                <span>{active ? 'Sending…' : nudge.label}</span>
               </button>
             </li>
           );

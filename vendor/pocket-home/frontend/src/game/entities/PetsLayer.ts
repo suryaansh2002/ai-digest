@@ -5,6 +5,7 @@ import { buildWalkGrid, isWalkable, pxToTile, tileCentre, type Tile } from '../g
 import { findPath } from '../pathfinding';
 import { petBallTexture, petSparkleTexture } from './petBall';
 import { petBallPose, type Point } from '../petBallMotion';
+import { reactionPose } from '../petReactions';
 import { reducedMotion } from '../../lib/settings';
 import {
   currentFullness,
@@ -86,9 +87,28 @@ type Ball = {
   age: number;
   chased: boolean;
   onCatch?: () => void;
+  /** Where the thrower is now (null when they are not here); the pet carries the ball back to them. */
+  returnTo?: () => Point | null;
 };
 
+/** A caught ball held by a pet. The host plans the way back; the other phone only draws it. */
+type Carry = {
+  sprite: Phaser.GameObjects.Image;
+  returnTo?: () => Point | null;
+  left: number;
+  retarget: number;
+  goal: Tile | null;
+  /** Where the pet is really headed: the goal, or a free tile beside it when the goal is blocked. */
+  dest: Tile | null;
+  age: number;
+};
+
+const NO_REACTION = { lift: 0, dx: 0, scaleX: 1, scaleY: 1, angle: 0 };
 const BALL_LIFETIME_S = 12;
+const CARRY_MAX_S = 10;
+const CARRY_RETARGET_S = 1;
+const RELEASE_PX = 10;
+const DROP_S = 0.4;
 const JOY_S = 0.5;
 const CATCH_PX = 9;
 const HEART_S = 0.9;
@@ -112,6 +132,10 @@ export class PetsLayer {
   >();
   private readyBall: Phaser.GameObjects.Image | null = null;
   private readyAge = 0;
+  private carries = new Map<string, Carry>();
+  /** Why each pet's last carry ended (read by tests and the development room hook). */
+  private carryEnds = new Map<string, string>();
+  private drops = new Map<string, { sprite: Phaser.GameObjects.Image; age: number }>();
 
   constructor(
     private scene: Phaser.Scene,
@@ -131,6 +155,8 @@ export class PetsLayer {
     }
     for (const b of this.balls.values()) b.sprite.setVisible(visible);
     for (const b of this.balls.values()) b.shadow.setVisible(visible);
+    for (const c of this.carries.values()) c.sprite.setVisible(visible);
+    for (const d of this.drops.values()) d.sprite.setVisible(visible);
     if (!visible) {
       for (const id of this.hearts.keys()) this.removeHeart(id);
       for (const id of this.sparkles.keys()) this.removeSparkle(id);
@@ -171,6 +197,8 @@ export class PetsLayer {
         e.emote.destroy();
         this.entries.delete(id);
         this.removeBall(id);
+        this.endCarry(id, false);
+        this.removeDrop(id);
         this.removeHeart(id);
         this.removeSparkle(id);
       }
@@ -224,11 +252,15 @@ export class PetsLayer {
     }
   }
 
+  /** Seconds this client has run the pet simulation. Only read by the development room hook. */
+  simulatedSeconds = 0;
+
   /** Advance one frame. `isHost`: we run the simulation; otherwise we follow the host (unless it goes quiet). */
   update(dtSeconds: number, isHost: boolean, myId: string, emit: (p: PetsPacket) => void) {
     if (this.readyBall) this.readyAge += dtSeconds;
     const now = Date.now();
     const hosting = isHost || now - this.lastRemoteAt > 3000; // host isn't in the room view: run it ourselves
+    if (hosting) this.simulatedSeconds += dtSeconds;
     for (const e of this.entries.values()) {
       e.sim.playful = isLoved(e.pet.last_petted_at, now);
       if (hosting) {
@@ -244,6 +276,7 @@ export class PetsLayer {
         e.sim.play = e.target.playing
           ? Math.max(e.sim.play, 0.3)
           : Math.max(0, e.sim.play - dtSeconds);
+        e.sim.carrying = !!e.target.carrying;
       }
       if (e.joy > 0) e.joy = Math.max(0, e.joy - dtSeconds);
       if (e.facing) {
@@ -253,6 +286,8 @@ export class PetsLayer {
       this.draw(e);
     }
     this.updateBalls(dtSeconds, hosting);
+    this.updateCarries(dtSeconds, hosting);
+    this.updateDrops(dtSeconds);
     this.updateHearts(dtSeconds);
     this.updateSparkles(dtSeconds);
     this.moodTimer += dtSeconds;
@@ -273,6 +308,7 @@ export class PetsLayer {
           anim: e.sim.anim as PetAnim,
           sleeping: e.sim.sleeping,
           playing: e.sim.play > 0,
+          carrying: e.sim.carrying,
         })),
       });
     }
@@ -313,11 +349,14 @@ export class PetsLayer {
       facing && !reducedMotion()
         ? Math.sin((1 - e.facing!.remaining / PLAY_AFTER_PAT_S) * Math.PI * 2) * 0.04
         : 0;
-    e.sprite.setScale(1, 1 - nod);
-    // A happy hop after a pat or a catch. With reduced motion the pet stays put and only the hearts show.
-    const lift = e.joy > 0 && !reducedMotion() ? Math.sin((1 - e.joy / JOY_S) * Math.PI) * 5 : 0;
+    // A happy reaction after a pat or a catch, in its species' own style. With reduced motion the pet stays
+    // put and only the hearts show.
+    const react =
+      e.joy > 0 && !reducedMotion() ? reactionPose(species, 1 - e.joy / JOY_S) : NO_REACTION;
     e.sprite
-      .setPosition(Math.round(sim.x), Math.round(sim.y + TILE_SIZE / 2 - lift))
+      .setScale(react.scaleX, (1 - nod) * react.scaleY)
+      .setAngle(react.angle)
+      .setPosition(Math.round(sim.x + react.dx), Math.round(sim.y + TILE_SIZE / 2 - react.lift))
       .setDepth(sim.y);
     e.emote.setPosition(
       Math.round(sim.x),
@@ -426,6 +465,7 @@ export class PetsLayer {
     tile: Tile,
     onCatch?: () => void,
     from?: { x: number; y: number },
+    returnTo?: () => Point | null,
   ): boolean {
     const entry = this.entries.get(petId);
     if (
@@ -435,6 +475,8 @@ export class PetsLayer {
     )
       return false;
     this.removeBall(petId);
+    this.endCarry(petId, false); // a new throw replaces whatever it was carrying
+    this.removeDrop(petId);
     const c = tileCentre(tile);
     const texture = petBallTexture(this.scene);
     const shadow = this.scene.add
@@ -456,6 +498,7 @@ export class PetsLayer {
       age: 0,
       chased: false,
       onCatch,
+      returnTo,
       from: from ?? { x: entry.sim.x, y: entry.sim.y },
       reduce: reducedMotion(),
     };
@@ -489,11 +532,164 @@ export class PetsLayer {
       }
       const c = tileCentre(ball.tile);
       if (Math.hypot(e.sim.x - c.x, e.sim.y - c.y) <= CATCH_PX) {
-        if (this.visible) ball.onCatch?.();
-        this.removeBall(petId); // caught: it is a good moment
-        this.caught(e);
+        this.catchBall(petId, ball, e);
+        if (hosting) this.startCarry(e, ball.returnTo);
       }
     }
+  }
+
+  /** A ball reached its pet: the thrower's reward fires, the ball is gone and the pet is pleased. */
+  private catchBall(petId: string, ball: Ball, e: Entry) {
+    if (this.visible) ball.onCatch?.();
+    this.removeBall(petId);
+    this.caught(e);
+  }
+
+  /** The host's pet picks the caught ball up and takes it back to the thrower. */
+  private startCarry(e: Entry, returnTo?: () => Point | null) {
+    if (!returnTo || !returnTo()) return; // nobody to bring it to: it just ends here
+    this.endCarry(e.sim.id, false);
+    e.sim.carrying = true;
+    this.carries.set(e.sim.id, {
+      sprite: this.newCarrySprite(),
+      returnTo,
+      left: CARRY_MAX_S,
+      retarget: 0,
+      goal: null,
+      dest: null,
+      age: 0,
+    });
+  }
+
+  private newCarrySprite() {
+    return this.scene.add
+      .image(0, 0, petBallTexture(this.scene))
+      .setOrigin(0.5, 1)
+      .setVisible(this.visible);
+  }
+
+  /** Ends a carry. `release`: the pet puts the ball down (it hops, then goes); otherwise it just vanishes. */
+  private endCarry(petId: string, release: boolean) {
+    const carry = this.carries.get(petId);
+    const e = this.entries.get(petId);
+    if (e) e.sim.carrying = false;
+    if (!carry) return;
+    if (release) this.carryEnds.set(petId, 'released');
+    if (release && e && this.visible) {
+      this.removeDrop(petId);
+      carry.sprite.setPosition(carry.sprite.x, Math.round(e.sim.y + TILE_SIZE / 2));
+      this.drops.set(petId, { sprite: carry.sprite.setDepth(e.sim.y + 1), age: 0 });
+    } else carry.sprite.destroy();
+    this.carries.delete(petId);
+  }
+
+  private removeDrop(petId: string) {
+    this.drops.get(petId)?.sprite.destroy();
+    this.drops.delete(petId);
+  }
+
+  private updateDrops(dt: number) {
+    for (const [id, drop] of this.drops) {
+      drop.age += dt;
+      if (drop.age >= DROP_S) this.removeDrop(id);
+    }
+  }
+
+  private updateCarries(dt: number, hosting: boolean) {
+    for (const e of this.entries.values()) {
+      const id = e.sim.id;
+      let carry = this.carries.get(id);
+      if (e.sim.carrying && !carry) {
+        // The host says this pet is carrying: its ball was caught, so ours is done. The host can say so
+        // before our own check notices, so a ball still here gets the full catch (reward and delight).
+        const ball = this.balls.get(id);
+        if (ball) this.catchBall(id, ball, e);
+        carry = {
+          sprite: this.newCarrySprite(),
+          left: CARRY_MAX_S,
+          retarget: 0,
+          goal: null,
+          dest: null,
+          age: 0,
+        };
+        this.carries.set(id, carry);
+      } else if (!e.sim.carrying && carry) {
+        this.endCarry(id, true); // the host put it down
+        continue;
+      }
+      if (!carry) continue;
+      if (hosting) {
+        // A carry we did not start (we just became the host) cannot be planned: drop it quietly.
+        if (!carry.returnTo || !this.planCarry(e, carry, dt)) {
+          this.endCarry(id, false);
+          continue;
+        }
+        if (!this.carries.has(id)) continue;
+      }
+      carry.age += dt;
+      const bob = reducedMotion() ? 0 : Math.round(Math.sin(carry.age * 10));
+      const head = e.sprite.y - petMeta[e.pet.species_key].frameH + 4;
+      carry.sprite.setPosition(Math.round(e.sim.x), head + bob).setDepth(e.sprite.depth + 1);
+    }
+  }
+
+  /** Host only. False if the ball should simply be dropped (nobody to bring it to, or no way there). */
+  private planCarry(e: Entry, carry: Carry, dt: number): boolean {
+    carry.left -= dt;
+    carry.retarget -= dt;
+    const id = e.sim.id;
+    if (carry.left <= 0) return this.carryFailed(id, 'timeout');
+    const point = carry.returnTo!();
+    if (!point) return this.carryFailed(id, 'no-thrower');
+    const goal = pxToTile(point.x, point.y);
+    const here = pxToTile(e.sim.x, e.sim.y);
+    const sameGoal = carry.goal?.x === goal.x && carry.goal?.y === goal.y;
+    const stop = sameGoal && carry.dest ? carry.dest : goal;
+    const c = tileCentre(stop);
+    if (
+      here.x === stop.x &&
+      here.y === stop.y &&
+      Math.hypot(e.sim.x - c.x, e.sim.y - c.y) <= RELEASE_PX
+    ) {
+      this.endCarry(e.sim.id, true);
+      return true;
+    }
+    const moved = !carry.goal || carry.goal.x !== goal.x || carry.goal.y !== goal.y;
+    if ((moved && carry.retarget <= 0) || (!e.sim.path.length && e.sim.play <= 0)) {
+      carry.retarget = CARRY_RETARGET_S;
+      carry.goal = goal;
+      carry.dest = goal;
+      if (here.x === goal.x && here.y === goal.y) {
+        e.sim.path = [{ ...goal }];
+        return true;
+      }
+      const path = this.pathNear(here, goal);
+      if (!path) return this.carryFailed(id, 'no-path');
+      e.sim.path = path;
+      carry.dest = path[path.length - 1];
+    }
+    return true;
+  }
+
+  private carryFailed(petId: string, why: string) {
+    this.carryEnds.set(petId, why);
+    return false;
+  }
+
+  /** A route to the thrower's tile, or failing that to a free tile right beside it. Null if there is none. */
+  private pathNear(here: Tile, goal: Tile): Tile[] | null {
+    const around = [
+      goal,
+      ...[-1, 0, 1].flatMap((dx) =>
+        [-1, 0, 1].filter((dy) => dx || dy).map((dy) => ({ x: goal.x + dx, y: goal.y + dy })),
+      ),
+    ];
+    for (const to of around) {
+      if (!isWalkable(this.grid, to.x, to.y)) continue;
+      const path = findPath(this.grid, here, to);
+      if (path && path.length >= 2) return path.slice(1);
+    }
+    return null;
   }
 
   private drawBall(ball: Ball) {
@@ -562,6 +758,11 @@ export class PetsLayer {
                 phase: pose.phase,
               }
             : null,
+        carrying: e.sim.carrying,
+        carryEnd: this.carryEnds.get(e.sim.id) ?? null,
+        carryVisual: this.carries.has(e.sim.id)
+          ? { x: this.carries.get(e.sim.id)!.sprite.x, y: this.carries.get(e.sim.id)!.sprite.y }
+          : null,
         floatingHeart: this.hearts.has(e.sim.id),
         catchSparkle: this.sparkles.has(e.sim.id),
         facingPlayer: e.facing?.dir ?? null,
@@ -577,6 +778,8 @@ export class PetsLayer {
     }
     this.entries.clear();
     for (const id of [...this.balls.keys()]) this.removeBall(id);
+    for (const id of [...this.carries.keys()]) this.endCarry(id, false);
+    for (const id of [...this.drops.keys()]) this.removeDrop(id);
     for (const id of this.hearts.keys()) this.removeHeart(id);
     for (const id of this.sparkles.keys()) this.removeSparkle(id);
     this.prepareThrow(null);

@@ -13,6 +13,7 @@ export default defineConfig({
       'art-e2e/layouts.html',
       'art-e2e/rotations.html',
       'art-e2e/movement.html',
+      'art/wardrobe-spike/index.html',
     ],
   },
   define: {

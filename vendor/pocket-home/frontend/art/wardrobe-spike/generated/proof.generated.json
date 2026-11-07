@@ -1,0 +1,2028 @@
+{
+  "schemaVersion": 1,
+  "reviewOnly": true,
+  "archiveSha256": "06520a1bee81f59742d440ba157df0e2988582642da4a5ea5ae23be563680f01",
+  "recipeSha256": "e43944f4492c8755ad76b129ecbfbe89e86102f0ba1b7861d9cf115de1f6d2e9",
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "framesPerDirection": 4,
+  "directions": [
+    "right",
+    "up",
+    "left",
+    "down"
+  ],
+  "auditionFps": {
+    "idle": 4,
+    "run": 8
+  },
+  "layerOrder": [
+    "body",
+    "eyes",
+    "bottoms",
+    "shoes",
+    "tops",
+    "hair"
+  ],
+  "looks": [
+    {
+      "id": "ari-everyday",
+      "name": "Ari: everyday",
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "actions": {
+        "idle": {
+          "file": "ari-everyday-idle.png",
+          "sha256": "50f6ec3bb81e0a107fe763981c348405b90f22326facbebe6dd96f2848ca7ada",
+          "bytes": 1953,
+          "frameBounds": [
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              5,
+              23,
+              32
+            ],
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              5,
+              23,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              5,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "40bd9ee3f1afca6cffff7d502a3d2483b3464038736bb308e25a7e75f9b6ef94",
+            "eyes": "260566ffed3403dff71b1c64ed8c7a5ddb40b3c44800e77ff6e7c0b072f9ca5b",
+            "bottoms": "69799772032d3cc7a5cf8f62b9f1a7c44e8a3d9b1d989fbec6b9288d61764e58",
+            "shoes": "32d1fbe57354cced73b67117fc79ce1ac689818ee461fec1ef1f2544aa6c1bba",
+            "tops": "43044f03c109c32a648f9571195fe52ff4790535657f2946f3ae8b16f52eafb4",
+            "hair": "87a5a88842f04b49fc12dcaa9f6299bd9f7f05dfad7ee40476fe3f3aef5ad1cf"
+          }
+        },
+        "run": {
+          "file": "ari-everyday-run.png",
+          "sha256": "31609f1a7a1da22263ae769716ae6e22fdb9d474327819f4c6b9075b82b10861",
+          "bytes": 2508,
+          "frameBounds": [
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              3,
+              23,
+              31
+            ],
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              3,
+              23,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              24,
+              31
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "0d5ef23e52246c57d63ff0f295e2d465c9703baa21af8c17181aac2c45987df6",
+            "eyes": "aed773d9b48fca5b1e86d5ef8b379512a574b72a4402eaaf4e30f56df00ec0c8",
+            "bottoms": "ff805a596d016c6445733621d6eb30354bf904a37dfcb2ca03eccf9872cafa41",
+            "shoes": "b04d809a71297d8265d18400aefb385bf5beaea0cf230c0e83c7cd8e5cc3cb2d",
+            "tops": "011b2324ae0326314389e3826d48d04e9997f6e85eda3056831c9633b666acae",
+            "hair": "799bae852bf341507d053ff65bae1bdf060d9f42a3c0b390300c8d55a9bed493"
+          }
+        }
+      }
+    },
+    {
+      "id": "ari-stripes",
+      "name": "Ari: stripes",
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 11,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "actions": {
+        "idle": {
+          "file": "ari-stripes-idle.png",
+          "sha256": "fd1f49dccf3b1f1c55bc6953f2022373bb2b7d4b254facadae4a412ad739d92c",
+          "bytes": 2213,
+          "frameBounds": [
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              5,
+              23,
+              32
+            ],
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              5,
+              23,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              5,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "40bd9ee3f1afca6cffff7d502a3d2483b3464038736bb308e25a7e75f9b6ef94",
+            "eyes": "260566ffed3403dff71b1c64ed8c7a5ddb40b3c44800e77ff6e7c0b072f9ca5b",
+            "bottoms": "0b67ba08261ca47575dc28dddbd701b979532c80e7f5183ba750f48c551b4c52",
+            "shoes": "4a7906e97b5ea30ed018a945bd0b48a68fcad79672ec48b752c189baed6b456b",
+            "tops": "03f172b79b3a71f1ba52c6f0d9bc257eeddf478e1e6f5fa94f5213881370ae48",
+            "hair": "87a5a88842f04b49fc12dcaa9f6299bd9f7f05dfad7ee40476fe3f3aef5ad1cf"
+          }
+        },
+        "run": {
+          "file": "ari-stripes-run.png",
+          "sha256": "b425f6504b29c7671e095ac80b66fc1e05f875004156d283eee6be47f74aa474",
+          "bytes": 2725,
+          "frameBounds": [
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              3,
+              23,
+              31
+            ],
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              3,
+              23,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              24,
+              31
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "0d5ef23e52246c57d63ff0f295e2d465c9703baa21af8c17181aac2c45987df6",
+            "eyes": "aed773d9b48fca5b1e86d5ef8b379512a574b72a4402eaaf4e30f56df00ec0c8",
+            "bottoms": "9358dd354848aec76bab918375c5e67261058b5eefbb8e1371ece34c48db2c3c",
+            "shoes": "d1b27291a4f07476e83f04b66d66ae8d951489e63fd04be021ff7b0c254946d2",
+            "tops": "7d563d248e63a13351721a1590838e854328f5d3980f584cbe2f9bd2d9e529ce",
+            "hair": "799bae852bf341507d053ff65bae1bdf060d9f42a3c0b390300c8d55a9bed493"
+          }
+        }
+      }
+    },
+    {
+      "id": "ari-evening",
+      "name": "Ari: evening",
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 10,
+        "shoes": 2
+      },
+      "actions": {
+        "idle": {
+          "file": "ari-evening-idle.png",
+          "sha256": "092411e77b7198c301860266ef49ad3bfd9f25fa923e769697b333eea0dc687b",
+          "bytes": 2092,
+          "frameBounds": [
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              5,
+              23,
+              32
+            ],
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              5,
+              23,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              5,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "40bd9ee3f1afca6cffff7d502a3d2483b3464038736bb308e25a7e75f9b6ef94",
+            "eyes": "260566ffed3403dff71b1c64ed8c7a5ddb40b3c44800e77ff6e7c0b072f9ca5b",
+            "bottoms": "ec86bb0231b65258381f25d48b305f897358bb235e97616bf80c5cf3fc047ac6",
+            "shoes": "f5f954de7567435e260e9ad36201dacfbd712ed4123f608a146374eb3874e2b4",
+            "tops": "b279dfb55df6b1c844372990b5c08e4c908142ff15c1f89d75ee9046e5db8010",
+            "hair": "87a5a88842f04b49fc12dcaa9f6299bd9f7f05dfad7ee40476fe3f3aef5ad1cf"
+          }
+        },
+        "run": {
+          "file": "ari-evening-run.png",
+          "sha256": "77ceccf37b10a66b5220731d6862fc60b00967a24665a271675c4f129cfe6525",
+          "bytes": 2571,
+          "frameBounds": [
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              3,
+              23,
+              31
+            ],
+            [
+              8,
+              4,
+              23,
+              32
+            ],
+            [
+              8,
+              3,
+              23,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              24,
+              31
+            ],
+            [
+              9,
+              4,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "0d5ef23e52246c57d63ff0f295e2d465c9703baa21af8c17181aac2c45987df6",
+            "eyes": "aed773d9b48fca5b1e86d5ef8b379512a574b72a4402eaaf4e30f56df00ec0c8",
+            "bottoms": "582f39a34ccfa4194a1e6e517ba0911035eddc9345d971a3a995188b696e8fb0",
+            "shoes": "0689175ad77331772bd13910a30c15272d5fd18be7505066522279fe19f7950a",
+            "tops": "41b01577bbbf1d7053bb8243230059d8d2ad483ceaba42d039cb17039af6a6b3",
+            "hair": "799bae852bf341507d053ff65bae1bdf060d9f42a3c0b390300c8d55a9bed493"
+          }
+        }
+      }
+    },
+    {
+      "id": "bea",
+      "name": "Bea",
+      "person": {
+        "skin": 1,
+        "hair": 8,
+        "eyes": 1
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "actions": {
+        "idle": {
+          "file": "bea-idle.png",
+          "sha256": "64394d628cfaaa18d8c6fdc7032310c1b58d59b64b677157cf42fbb1a1a915a3",
+          "bytes": 2411,
+          "frameBounds": [
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              7,
+              4,
+              23,
+              32
+            ],
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              7,
+              4,
+              23,
+              32
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              7,
+              5,
+              25,
+              32
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              7,
+              5,
+              25,
+              32
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              4,
+              25,
+              32
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              4,
+              25,
+              32
+            ],
+            [
+              6,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "0cdc7716c43406290295ea6cd34ef15a6f04abf6a8f62d77a060265d3569b58d",
+            "eyes": "bc66667e8af4a29d66dc9fe7523ad24985baa3a9b7d7ad4ecec38b0c9b1edcbe",
+            "bottoms": "69799772032d3cc7a5cf8f62b9f1a7c44e8a3d9b1d989fbec6b9288d61764e58",
+            "shoes": "32d1fbe57354cced73b67117fc79ce1ac689818ee461fec1ef1f2544aa6c1bba",
+            "tops": "43044f03c109c32a648f9571195fe52ff4790535657f2946f3ae8b16f52eafb4",
+            "hair": "d6692db988dc36c4f68496ebe245f7f1ae49b31550664df429b4b45d1bc5d583"
+          }
+        },
+        "run": {
+          "file": "bea-run.png",
+          "sha256": "6652095c02305ed648c2444c5e117522128926d7eabd1ab0f9dcbdbc340331d1",
+          "bytes": 3024,
+          "frameBounds": [
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              8,
+              2,
+              23,
+              31
+            ],
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              8,
+              2,
+              23,
+              31
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              2,
+              24,
+              31
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              2,
+              24,
+              31
+            ],
+            [
+              6,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              1,
+              26,
+              31
+            ],
+            [
+              6,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              1,
+              26,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "120a6e9121ce151634aa9dd222c0d13c1850a78caf90a936eb2d2549371a1ee1",
+            "eyes": "572729d4e06213a50ff6a5ca7bbd117896ec0cfa61db9b6f33ba46ad01497954",
+            "bottoms": "ff805a596d016c6445733621d6eb30354bf904a37dfcb2ca03eccf9872cafa41",
+            "shoes": "b04d809a71297d8265d18400aefb385bf5beaea0cf230c0e83c7cd8e5cc3cb2d",
+            "tops": "011b2324ae0326314389e3826d48d04e9997f6e85eda3056831c9633b666acae",
+            "hair": "3dbf78b10e653beed12159a451fe956bcd7e271a45380779ee80d24782130f2a"
+          }
+        }
+      }
+    },
+    {
+      "id": "kai",
+      "name": "Kai",
+      "person": {
+        "skin": 2,
+        "hair": 12,
+        "eyes": 2
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "actions": {
+        "idle": {
+          "file": "kai-idle.png",
+          "sha256": "2380ce7ccd6e85bedfaf67e7132e17e16edaab2753c75fde05abfedc30e743aa",
+          "bytes": 2117,
+          "frameBounds": [
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "a798e35fa28f08d40b2687e6494f0d282e92ab4b634f669835742764d3caf91b",
+            "eyes": "fed13bfb7cf6ac101ebf336aea4ef17b7e62b259008837df1ed9033266fd12b7",
+            "bottoms": "69799772032d3cc7a5cf8f62b9f1a7c44e8a3d9b1d989fbec6b9288d61764e58",
+            "shoes": "32d1fbe57354cced73b67117fc79ce1ac689818ee461fec1ef1f2544aa6c1bba",
+            "tops": "43044f03c109c32a648f9571195fe52ff4790535657f2946f3ae8b16f52eafb4",
+            "hair": "5c11329d49e025b9fe81517158f0b00959f47247c24bb42b97251615f77c1f2b"
+          }
+        },
+        "run": {
+          "file": "kai-run.png",
+          "sha256": "5f6d3fa24b506cef2198678cda5bbecb0c612fa51cb946e1c770c64bb75d33d4",
+          "bytes": 2772,
+          "frameBounds": [
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              7,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              3,
+              25,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              7,
+              3,
+              26,
+              31
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              3,
+              25,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "505a1395da41df1e4dd3ed89b015805055f04fac29cf0f204691230f46c76d52",
+            "eyes": "cc452c9ef97f5d6a4b32bbd757920cb71b9f533f5fce3f8ca362f720147581de",
+            "bottoms": "ff805a596d016c6445733621d6eb30354bf904a37dfcb2ca03eccf9872cafa41",
+            "shoes": "b04d809a71297d8265d18400aefb385bf5beaea0cf230c0e83c7cd8e5cc3cb2d",
+            "tops": "011b2324ae0326314389e3826d48d04e9997f6e85eda3056831c9633b666acae",
+            "hair": "67b72f2ea4a5595e23593adf7e9782b5294e3fb5943afd3dc6af3974e17ed4b7"
+          }
+        }
+      }
+    },
+    {
+      "id": "noor",
+      "name": "Noor",
+      "person": {
+        "skin": 3,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "actions": {
+        "idle": {
+          "file": "noor-idle.png",
+          "sha256": "b88f8352947ee1f3627ea412e774e22df983d7eec6f40bf5fe09f987130926cf",
+          "bytes": 2278,
+          "frameBounds": [
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              7,
+              5,
+              24,
+              32
+            ],
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              7,
+              5,
+              24,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              5,
+              25,
+              32
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              5,
+              25,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              5,
+              26,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "03c4a29de5a64d3b658f1169b3b362b2a85a64b04a947b2f02e42f53d7fdef78",
+            "eyes": "d4cda2111cfc42c873d5c1d36f1aa8f9a84147caf81d1559b4e0e9b57b34f195",
+            "bottoms": "69799772032d3cc7a5cf8f62b9f1a7c44e8a3d9b1d989fbec6b9288d61764e58",
+            "shoes": "32d1fbe57354cced73b67117fc79ce1ac689818ee461fec1ef1f2544aa6c1bba",
+            "tops": "43044f03c109c32a648f9571195fe52ff4790535657f2946f3ae8b16f52eafb4",
+            "hair": "d272ddd02da8b9409756b94d91084dc6cec3335e0f83e45165ecc7ca92d47a2e"
+          }
+        },
+        "run": {
+          "file": "noor-run.png",
+          "sha256": "dcc19aa83739ddca1b67ae8568fe62f782dfe0143d8f960af3d6388a7e6a97ba",
+          "bytes": 3076,
+          "frameBounds": [
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              7,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              3,
+              25,
+              32
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              3,
+              26,
+              31
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              3,
+              26,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "35baf1f9b040bb10accef11eb903f07c6f0a5835f7767f3c663a544b32e6930a",
+            "eyes": "3ddbd0410d264b86f38067b1edbc6c03c618e5a5ece0a1cc79151077fc4b9d04",
+            "bottoms": "ff805a596d016c6445733621d6eb30354bf904a37dfcb2ca03eccf9872cafa41",
+            "shoes": "b04d809a71297d8265d18400aefb385bf5beaea0cf230c0e83c7cd8e5cc3cb2d",
+            "tops": "011b2324ae0326314389e3826d48d04e9997f6e85eda3056831c9633b666acae",
+            "hair": "e2be040d48914f8a815973d76c1c6591d2b619bc7c676215571663de2f9a2874"
+          }
+        }
+      }
+    },
+    {
+      "id": "sam",
+      "name": "Sam",
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "actions": {
+        "idle": {
+          "file": "sam-idle.png",
+          "sha256": "a34a70f17a13c8b8739b07d7256296372a6e490b102ac803771a48a98326a804",
+          "bytes": 2152,
+          "frameBounds": [
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              5,
+              25,
+              32
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              5,
+              25,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              5,
+              24,
+              32
+            ],
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              7,
+              5,
+              24,
+              32
+            ],
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              7,
+              5,
+              24,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "f46a94ce29cfcbd073732b3ba582fbf6ad22e930402604a0c81d5fd3c9e57d9e",
+            "eyes": "260566ffed3403dff71b1c64ed8c7a5ddb40b3c44800e77ff6e7c0b072f9ca5b",
+            "bottoms": "69799772032d3cc7a5cf8f62b9f1a7c44e8a3d9b1d989fbec6b9288d61764e58",
+            "shoes": "32d1fbe57354cced73b67117fc79ce1ac689818ee461fec1ef1f2544aa6c1bba",
+            "tops": "43044f03c109c32a648f9571195fe52ff4790535657f2946f3ae8b16f52eafb4",
+            "hair": "1cf4e885ffda7d2da5095d1b21ccf1e139ac44f6aec47e06a31492f921117572"
+          }
+        },
+        "run": {
+          "file": "sam-run.png",
+          "sha256": "24c71082cc984f26718327ad11c08e8e30caed9447b7eed7e9f807f1a6ae9828",
+          "bytes": 2792,
+          "frameBounds": [
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              25,
+              32
+            ],
+            [
+              8,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              25,
+              32
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              8,
+              4,
+              24,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              31
+            ],
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              7,
+              3,
+              24,
+              31
+            ],
+            [
+              7,
+              4,
+              24,
+              32
+            ],
+            [
+              7,
+              3,
+              24,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "d1555e6fba60560b2b76d5218abd395dab5961fc3257b58ca73aed7efc43d7a1",
+            "eyes": "aed773d9b48fca5b1e86d5ef8b379512a574b72a4402eaaf4e30f56df00ec0c8",
+            "bottoms": "ff805a596d016c6445733621d6eb30354bf904a37dfcb2ca03eccf9872cafa41",
+            "shoes": "b04d809a71297d8265d18400aefb385bf5beaea0cf230c0e83c7cd8e5cc3cb2d",
+            "tops": "011b2324ae0326314389e3826d48d04e9997f6e85eda3056831c9633b666acae",
+            "hair": "87f6ea7569ecdc83960768d02248bedbda5512f42aab4c550b992f5a5330d5c8"
+          }
+        }
+      }
+    },
+    {
+      "id": "copper-buns",
+      "name": "Copper buns: QA sample",
+      "person": {
+        "skin": 0,
+        "hair": 6,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "actions": {
+        "idle": {
+          "file": "copper-buns-idle.png",
+          "sha256": "85dae73c3c88ea10ae3840edacee772e3ae93e5d54b5834123cc00206bad2a4a",
+          "bytes": 2367,
+          "frameBounds": [
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              7,
+              4,
+              23,
+              32
+            ],
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              7,
+              4,
+              23,
+              32
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              7,
+              5,
+              25,
+              32
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              7,
+              5,
+              25,
+              32
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              4,
+              25,
+              32
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              4,
+              25,
+              32
+            ],
+            [
+              6,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ],
+            [
+              6,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              4,
+              26,
+              32
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "40bd9ee3f1afca6cffff7d502a3d2483b3464038736bb308e25a7e75f9b6ef94",
+            "eyes": "260566ffed3403dff71b1c64ed8c7a5ddb40b3c44800e77ff6e7c0b072f9ca5b",
+            "bottoms": "69799772032d3cc7a5cf8f62b9f1a7c44e8a3d9b1d989fbec6b9288d61764e58",
+            "shoes": "32d1fbe57354cced73b67117fc79ce1ac689818ee461fec1ef1f2544aa6c1bba",
+            "tops": "43044f03c109c32a648f9571195fe52ff4790535657f2946f3ae8b16f52eafb4",
+            "hair": "a16b8167f0aed94997f18c81c00272082c93bfb10a25f4b487cb3c81f9dddd0b"
+          }
+        },
+        "run": {
+          "file": "copper-buns-run.png",
+          "sha256": "dbb118bdbb995df7bac2bcf31d277be8992feb7d707c3d1a99b5a31cb51a6199",
+          "bytes": 2988,
+          "frameBounds": [
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              8,
+              2,
+              23,
+              31
+            ],
+            [
+              7,
+              3,
+              23,
+              32
+            ],
+            [
+              8,
+              2,
+              23,
+              31
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              7,
+              4,
+              25,
+              32
+            ],
+            [
+              8,
+              3,
+              24,
+              32
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              2,
+              24,
+              31
+            ],
+            [
+              9,
+              3,
+              25,
+              32
+            ],
+            [
+              9,
+              2,
+              24,
+              31
+            ],
+            [
+              6,
+              3,
+              26,
+              32
+            ],
+            [
+              6,
+              1,
+              26,
+              31
+            ],
+            [
+              6,
+              2,
+              26,
+              32
+            ],
+            [
+              6,
+              1,
+              26,
+              31
+            ]
+          ],
+          "layerRgbaHashes": {
+            "body": "0d5ef23e52246c57d63ff0f295e2d465c9703baa21af8c17181aac2c45987df6",
+            "eyes": "aed773d9b48fca5b1e86d5ef8b379512a574b72a4402eaaf4e30f56df00ec0c8",
+            "bottoms": "ff805a596d016c6445733621d6eb30354bf904a37dfcb2ca03eccf9872cafa41",
+            "shoes": "b04d809a71297d8265d18400aefb385bf5beaea0cf230c0e83c7cd8e5cc3cb2d",
+            "tops": "011b2324ae0326314389e3826d48d04e9997f6e85eda3056831c9633b666acae",
+            "hair": "e4c61286662690dfa623fbcc8c140ee30d34d8cb724e5b0700e22f05fe339212"
+          }
+        }
+      }
+    }
+  ],
+  "outfitCheck": [
+    "ari-everyday",
+    "ari-stripes",
+    "ari-evening"
+  ],
+  "personCheck": [
+    "ari-everyday",
+    "bea",
+    "kai",
+    "noor",
+    "sam"
+  ],
+  "checks": {
+    "personLayersUnchangedByOutfit": true,
+    "outfitLayersUnchangedByPerson": true,
+    "outfitChangesStayInsideClothingPixels": true
+  },
+  "outputs": {
+    "frontend/art/wardrobe-spike/generated/ari-everyday-idle.png": {
+      "sha256": "50f6ec3bb81e0a107fe763981c348405b90f22326facbebe6dd96f2848ca7ada",
+      "bytes": 1953
+    },
+    "frontend/art/wardrobe-spike/generated/ari-everyday-run.png": {
+      "sha256": "31609f1a7a1da22263ae769716ae6e22fdb9d474327819f4c6b9075b82b10861",
+      "bytes": 2508
+    },
+    "frontend/art/wardrobe-spike/generated/ari-stripes-idle.png": {
+      "sha256": "fd1f49dccf3b1f1c55bc6953f2022373bb2b7d4b254facadae4a412ad739d92c",
+      "bytes": 2213
+    },
+    "frontend/art/wardrobe-spike/generated/ari-stripes-run.png": {
+      "sha256": "b425f6504b29c7671e095ac80b66fc1e05f875004156d283eee6be47f74aa474",
+      "bytes": 2725
+    },
+    "frontend/art/wardrobe-spike/generated/ari-evening-idle.png": {
+      "sha256": "092411e77b7198c301860266ef49ad3bfd9f25fa923e769697b333eea0dc687b",
+      "bytes": 2092
+    },
+    "frontend/art/wardrobe-spike/generated/ari-evening-run.png": {
+      "sha256": "77ceccf37b10a66b5220731d6862fc60b00967a24665a271675c4f129cfe6525",
+      "bytes": 2571
+    },
+    "frontend/art/wardrobe-spike/generated/bea-idle.png": {
+      "sha256": "64394d628cfaaa18d8c6fdc7032310c1b58d59b64b677157cf42fbb1a1a915a3",
+      "bytes": 2411
+    },
+    "frontend/art/wardrobe-spike/generated/bea-run.png": {
+      "sha256": "6652095c02305ed648c2444c5e117522128926d7eabd1ab0f9dcbdbc340331d1",
+      "bytes": 3024
+    },
+    "frontend/art/wardrobe-spike/generated/kai-idle.png": {
+      "sha256": "2380ce7ccd6e85bedfaf67e7132e17e16edaab2753c75fde05abfedc30e743aa",
+      "bytes": 2117
+    },
+    "frontend/art/wardrobe-spike/generated/kai-run.png": {
+      "sha256": "5f6d3fa24b506cef2198678cda5bbecb0c612fa51cb946e1c770c64bb75d33d4",
+      "bytes": 2772
+    },
+    "frontend/art/wardrobe-spike/generated/noor-idle.png": {
+      "sha256": "b88f8352947ee1f3627ea412e774e22df983d7eec6f40bf5fe09f987130926cf",
+      "bytes": 2278
+    },
+    "frontend/art/wardrobe-spike/generated/noor-run.png": {
+      "sha256": "dcc19aa83739ddca1b67ae8568fe62f782dfe0143d8f960af3d6388a7e6a97ba",
+      "bytes": 3076
+    },
+    "frontend/art/wardrobe-spike/generated/sam-idle.png": {
+      "sha256": "a34a70f17a13c8b8739b07d7256296372a6e490b102ac803771a48a98326a804",
+      "bytes": 2152
+    },
+    "frontend/art/wardrobe-spike/generated/sam-run.png": {
+      "sha256": "24c71082cc984f26718327ad11c08e8e30caed9447b7eed7e9f807f1a6ae9828",
+      "bytes": 2792
+    },
+    "frontend/art/wardrobe-spike/generated/copper-buns-idle.png": {
+      "sha256": "85dae73c3c88ea10ae3840edacee772e3ae93e5d54b5834123cc00206bad2a4a",
+      "bytes": 2367
+    },
+    "frontend/art/wardrobe-spike/generated/copper-buns-run.png": {
+      "sha256": "dbb118bdbb995df7bac2bcf31d277be8992feb7d707c3d1a99b5a31cb51a6199",
+      "bytes": 2988
+    },
+    "docs/issue-5/proofs/looks.png": {
+      "sha256": "30dc20e76a53c9c693a701a71a0d41a18fbcb0daffaee61b4c5679f52a9ce362",
+      "bytes": 60526
+    },
+    "docs/issue-5/proofs/legacy-comparison.png": {
+      "sha256": "e51fd1008f3ee9997bd4f1d7a20698816c29ccf177dd5c7b0f529ae9e0de1255",
+      "bytes": 23239
+    },
+    "docs/issue-5/proofs/motion.gif": {
+      "sha256": "846e3c5248ea4f506e898e0ee2f759ecef1c62cabb47ace481bc6721d86f93df",
+      "bytes": 382164
+    }
+  }
+}

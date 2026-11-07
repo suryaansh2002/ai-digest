@@ -30,7 +30,8 @@ rooms, but changes wait until the house has reconnected.
 - **One house, two people.** One of you creates the home and gets a 6-character invite code. The other joins with it. A third person can never join.
 - **One shared wallet.** Coins belong to the house, not to either of you.
 - **Five tabs:** Room, Quests, Feed, Pets and Shop. The gear in the top right opens Settings.
-- **It's live.** When your partner walks, decorates, buys something, posts a photo or feeds a pet, you see it within a second or two.
+- **It's live.** When your partner walks, decorates, buys something, posts a photo, feeds a pet or plays with one, you see it within a second or two.
+- **Everything is shared and kept.** Your room, coins, pets and photos live on the server, so they are the same on both phones. Nudges and notifications are kept too, in **Settings → Notifications → Notification history**.
 
 ## Everything you can do, at a glance
 
@@ -41,9 +42,9 @@ rooms, but changes wait until the house has reconnected.
 | **Shop** | Buy furniture, decor, food and eggs with coins | Shop tab |
 | **Daily photo** | Post photos from your day (anything goes, up to 5); your first one earns coins and grows your streak | Quests tab |
 | **Feed** | Browse every photo, react with ❤️ 😂 😮 🥹 🔥, view full-screen | Feed tab |
-| **Pets** | Hatch eggs, name pets, feed them, watch them wander | Pets tab |
-| **Mini-games** | Play Memory match, Tic-tac-toe and Word guess on your own time and compare with your partner | Room tab, Games button |
-| **Notifications** | Get a nudge when your partner posts, and a daily reminder | Settings |
+| **Pets** | Hatch eggs, name pets, feed them, pat them, throw them a ball and watch them wander | Pets tab, and tap a pet in the living room |
+| **Mini-games** | Play Memory match, Tic-tac-toe and Word guess on your own time and compare with your partner | Room tab, Games button, or tap a card table |
+| **Notifications** | Get a notice when your partner posts, a nudge, a game turn or a daily reminder, and look back at all of them | Settings |
 | **Nudge** | Send your partner a sweet preset message like "thinking of you" or "good morning" | Room tab, Nudge button |
 | **Make it yours** | Name, accent colour, character, sound, animations | Settings |
 | **Offline** | Open a saved copy of your room with no signal | Automatic |
@@ -53,7 +54,7 @@ rooms, but changes wait until the house has reconnected.
 
 | Option | Choices | Default | Where |
 |---|---|---|---|
-| Character | Luke, Max, Chloe, Ella | the one you picked at sign-up | Settings |
+| Character | Luke, Max, Chloe, Ella, Ari, Bea, Kai, Noor | the one you picked at sign-up | Settings |
 | Accent colour | 5 colours | the first | Settings |
 | Display name | up to 40 characters | what you signed up with | Settings |
 | Sound effects | on / off | **on** | Settings |
@@ -75,7 +76,8 @@ rooms, but changes wait until the house has reconnected.
 - **Walk around:** tap or click any free floor tile and your character walks there along a path. On a computer you can also use **W A S D** or the **arrow keys**.
 - **Walls, furniture and the wall edge** block you. Rugs don't.
 - **Your partner** appears as a second character with a name label and a coloured ring (their accent colour) when you visit the same room. If they close the app or visit another room, their character disappears from your room.
-- **Pets** wander around the living room by themselves. Tap one to open its details.
+- **Pets** wander around the living room by themselves. Tap one to pat it; the bar that appears offers **Play** (throw it a ball) and its details.
+- **Card tables:** tap a dining table (not while decorating) to open Mini-games.
 - **Top bar:** the house name, a green square when your partner is online, your coins, your streak and the gear for Settings.
 - **Which room you're in:** the **chip** under the top bar (a little house, the room's name and an arrow). Tap it to see your rooms, switch between them and buy more.
 - **Things you can do from the room:** three buttons in a small panel at the bottom, above the tab bar. **Nudge** sends your partner a sweet message, **Games** opens the mini-games, and **Edit** lets you decorate. (Nudge appears once your partner has joined, and Games once there are games.) On a phone held sideways the panel moves to the right edge so it doesn't cover the room.
@@ -132,6 +134,7 @@ Guess a secret five-letter word in six tries, then compare with your partner.
 Mini-games are small games you play **on your own time**, one round at a time, and the two of you compare. They pay a little, but photos stay the main way to earn.
 
 - **A round is shared.** There is one round of each game at a time. You both play the same board when you each get to it. Open it with the **Games** button on the Room tab (it shows up once there are games to play).
+- **Card tables:** the three sit-down tables (Oak dining table, Rustic dining table and Round cream table) are your house's card tables. Tap one in the room, when you are not decorating, and the same Mini-games screen opens. Other furniture, the starter small table and bare floor still just let you walk. Games opened this way earn the same as from the Games button.
 - **+5 coins for every round you play**, win or lose. The coins go to the shared wallet, because the house owns them, not either of you. There is no bonus for winning.
 - **Up to 20 coins a day each**, so at most 40 a day for the house. After your 20, you can still play, you just don't earn more that day. The day follows your room's time zone, like photos.
 - **You can only score a round once**, so replaying the same round can't earn extra.
@@ -446,7 +449,7 @@ You can have several pets, including more than one of the same kind.
 ### Pat and play
 - **Tap a pet in the room to pat it.** It hops, hearts float up, and there is a soft purr (if sound is on). A small bar appears with its name and two buttons: **Play** and **Details**. The bar tidies itself away after a few seconds, or when you tap the floor.
 - **Your partner sees it too.** If they are in the room they watch the pet react at the same moment.
-- **Play:** tap **Play**, then tap a spot on the floor. A bright pixel ball arcs to the spot, the pet runs after it, and when it catches it the pet is pleased. Both of you see the ball and the chase. Tap **Cancel** to change your mind. The pet needs a clear path to the ball; an unreachable throw is refused.
+- **Play:** tap **Play**, then tap a spot on the floor. A bright pixel ball arcs to the spot, the pet runs after it, and when it catches it the pet is pleased, then carries the ball back and puts it down on the spot where you are standing. Both of you see the ball, the chase and the return. If you leave the room, or the pet can't get to you, it just puts the ball down. Tap **Cancel** to change your mind. The pet needs a clear path to the ball; an unreachable throw is refused.
 - Switching rooms, entering Edit, or opening pet details cancels a pending throw. Your next floor tap walks normally. Pets keep their living-room routine when you visit another room.
 - While Play is ready, a small ball appears beside your character. A thrown ball bounces once on landing, and a catch gets a little sparkle. When patted, the pet briefly faces you before carrying on.
 - A successful feed shows a small food-and-happy-pet effect in Details, and the fullness bar fills smoothly. Failed feeding does not show a celebration.
@@ -454,7 +457,7 @@ You can have several pets, including more than one of the same kind.
 - If you have reduced motion on (Settings, or your phone's setting), the pet doesn't hop, the hearts simply appear for a moment, and the ball appears at its destination without flying. Sounds follow your sound setting.
 - Patting works offline on your own phone. Your partner sees it, and the 💗 is remembered, only when you are connected.
 - Pets wander, pause, and sometimes curl up on their side with a 💤, breathing slowly. They avoid furniture. If you place furniture on one, it hops to a free tile.
-- **Playing:** a pat or a caught ball makes the pet bounce about for a moment. A pet that feels loved (💗) also starts little games of its own now and then while it wanders. Every kind of pet, including the colour variants, can sleep and play.
+- **Playing:** a pat or a caught ball makes the pet bounce about for a moment, in its own style: dogs wag, foxes pounce, squirrels hop twice, frogs take one big hop, does prance and owls flutter (colour variants match their kind). A wandering pet pauses for that reaction, then resumes its route. A pet that feels loved (💗) also starts little games of its own now and then while it wanders. Every kind of pet, including the colour variants, can sleep and play.
 - With reduced motion on, a sleeping or playing pet holds a still pose instead of moving.
 
 ## Settings
@@ -462,10 +465,11 @@ You can have several pets, including more than one of the same kind.
 Open it with the gear in the top right.
 
 - **Room:** the house name with a **Rename** button (either of you can change it, 1 to 40 characters, and the other person sees it straight away), the invite code (with a Copy button) and who is in it.
-- **Your profile:** your display name, your **accent colour** (the glowing ring under your character, your name tag in the room, and your name tag and the edge of your cards in the Feed) and your **character** (Luke, Max, Chloe or Ella). Your partner sees changes live.
+- **Your profile:** your display name, your **accent colour** (the glowing ring under your character, your name tag in the room, and your name tag and the edge of your cards in the Feed) and your **character**. Choose from eight free looks: Luke, Max, Chloe, Ella, Ari, Bea, Kai and Noor. Scroll the grid on a phone; with a keyboard, use the arrow keys. Choose a look, then **Save profile** to apply it. Your partner sees saved changes live. Your saved look also appears in the offline copy; saving changes needs a connection.
 - **Sound:** short effects for furniture actions, buying, pets, photos, nudges and game results. Your own confirmed game reward may chime; a balance refresh or your partner earning coins stays quiet. Draft changes use a quieter preview cue. They are **on by default**. Switch them off any time. **Effects volume** starts at 30%; adjust it and use **Preview sound** to check your level. Your volume and the optional **Footsteps** preference are remembered on this device, even while sound is off. Footsteps start off; turn them on for quiet steps as your character walks. Partner and pet movement adds no footsteps. Sound stops when the app goes into the background; tap after returning to unlock it again. System volume and your phone/browser's audio rules can affect what you hear.
 - **Motion:** follow your device setting, always reduce animations, or always allow them.
-- **Notifications:** turn push notifications on or off for this device (see below).
+- **Notifications:** turn push notifications on or off for this device, and open the **Notification history** (see below).
+- **How Pocket Home works:** this guide.
 - **Install this app:** how a PWA gets onto your home screen, with the iPhone steps (Share, Add to Home Screen, Add).
 - **About:** the app version and art credits.
 
@@ -478,8 +482,11 @@ Pocket Home can send you these kinds of notification:
 - **Little surprises:** every so often, at no fixed time, one of you gets a short warm message such as "Mochi misses you! Come say hi." or "Your streak says hello." Messages that mention a pet or your partner use their real names, and the same message never arrives twice in a row.
 - **Daily reminder:** once a day at **11pm** (in your house's time zone), **only if you haven't posted yet**. Tapping it opens the Quests tab. If you've already posted, you won't get one.
 - **A nudge from your partner:** a short sweet message they chose on purpose (see below). Tapping it opens the room.
+- **Game turns:** when your partner has played a round ("Ada played. Your turn to beat it."), made a move in Tic-tac-toe, or a round has finished.
 
 **Sending a nudge:** on the Room tab, tap **Nudge** (bottom left) and pick one of ten messages, grouped as *Affection* (Thinking of you, Miss you, Hug, Kiss, Love you), *Support* (You've got this, Drink some water) and *Through the day* (No photo yet?, Good morning, Goodnight). The last three you sent appear first under *Recent*. You can't type your own. Tapping *No photo yet?* opens your partner's quest screen. Your partner gets it as a notification, so only if they have notifications on.
+
+**Notification history:** go to **Settings → Notifications → Notification history** to see every nudge and notification you sent or received, newest first and grouped by day (Today, Yesterday, then dates). Each line shows when it happened, what it said and who it was from or to. Things you sent also say how it went: **Delivered to their phone**, or that your partner has notifications off or it couldn't be delivered (they can still read it in their own history). Tap **Show older** to go further back. History only has messages from after it was added, only the two of you can see it, and it needs a connection to load. Your photos are never part of it, only the words.
 
 **Turning them on:** Settings → Notifications → **Turn notifications on**, then allow when your phone asks. It's per device, and you can turn it off the same way any time.
 
@@ -540,8 +547,10 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 | A pet drops below 30% fullness | you both get one notification, once until it is fed |
 | Finish a mini-game round (Memory match, Tic-tac-toe, Word guess) | +5 coins for the house (up to 20 a day each) |
 | Turn notifications on | your partner's posts, nudges and a daily reminder reach this device |
-| Tap Nudge and pick a message | your partner gets that message as a notification |
-| Pat or play with a pet | nothing: no coins, no hunger change, just a happy pet |
+| Tap Nudge and pick a message | your partner gets that message as a notification, and it is kept in both of your notification histories |
+| Tap a card table | the Mini-games screen opens |
+| Settings → Notifications → Notification history | every nudge and notification you sent or received, by day |
+| Pat a pet, or throw it a ball | nothing: no coins, no hunger change. A caught ball is carried back to you and the pet shows delight in its own way |
 | Go offline | you see the saved copy; actions switch off |
 | Change character or colour | your partner sees it live |
 
@@ -554,6 +563,8 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 **Can I get coins back from something I bought?** Not currently. Choose carefully, but furniture can always be stored again for free.
 
 **What if the day rolls over while I'm posting?** The app tells you the day changed. Reload and post again.
+
+**Where can I see the nudges we have sent each other?** In Settings, under Notifications, tap **Notification history**. It lists what you sent and received, and whether your nudges reached your partner's phone.
 
 **Why doesn't my partner see me?** They appear only while the app is open on their side. If they have the Room tab closed, they can still see you the next time they open it.
 

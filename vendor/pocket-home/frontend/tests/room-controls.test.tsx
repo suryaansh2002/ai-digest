@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { bus } from '../src/game/bus';
 import { useEdit } from '../src/features/decorate/editStore';
 import { GAME_MODULES } from '../src/features/games/registry';
 import { RoomControls } from '../src/features/room/RoomControls';
@@ -58,6 +59,27 @@ describe('the room action dock', () => {
     render(<RoomControls partnerName="Ben" />);
     await user.click(screen.getByRole('button', { name: 'Games' }));
     expect(screen.getByRole('dialog', { name: 'Mini-games' })).toBeInTheDocument();
+  });
+
+  it('opens the mini-games list when a card table is tapped in the room', () => {
+    mockHttp(() => jsonResponse([]));
+    render(<RoomControls partnerName="Ben" />);
+    expect(screen.queryByRole('dialog', { name: 'Mini-games' })).not.toBeInTheDocument();
+    act(() => bus.emit('launch', { target: 'games' }));
+    expect(screen.getByRole('dialog', { name: 'Mini-games' })).toBeInTheDocument();
+  });
+
+  it('does nothing for a table tap when no games ship, and stops listening when it goes away', () => {
+    GAME_MODULES.length = 0;
+    const none = render(<RoomControls partnerName="Ben" />);
+    act(() => bus.emit('launch', { target: 'games' }));
+    expect(screen.queryByRole('dialog', { name: 'Mini-games' })).not.toBeInTheDocument();
+    none.unmount();
+    GAME_MODULES.splice(0, GAME_MODULES.length, ...shipped);
+    mockHttp(() => jsonResponse([]));
+    const view = render(<RoomControls partnerName="Ben" />);
+    view.unmount();
+    expect(() => act(() => bus.emit('launch', { target: 'games' }))).not.toThrow();
   });
 
   it('starts editing, and the dock gives way to the edit toolbar', async () => {

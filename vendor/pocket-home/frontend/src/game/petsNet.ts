@@ -12,6 +12,8 @@ export type PetState = {
   sleeping: boolean;
   /** Bouncing about. Optional: apps from before pets could play never send it. */
   playing?: boolean;
+  /** Holding a caught ball on the way back to the thrower. Optional for the same reason. */
+  carrying?: boolean;
 };
 /** A moment between a person and a pet, shown on both phones: a pat, or a ball thrown to a tile. */
 export type PetFx = {

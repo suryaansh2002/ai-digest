@@ -1,5 +1,45 @@
 # PROJECT SPEC: A Shared Pixel Room for Two (PWA)
 
+> **Issue #6 implementation update (2026-11-06):** The
+> [character options plan](docs/ISSUE_6_CHARACTER_OPTIONS_PLAN.md) adds Ari, Bea,
+> Kai and Noor as four complete, free character presets. The eight-choice picker
+> has two phone columns and four desktop columns, native radio keyboard controls
+> and an explicit Save action. One layout description drives icons and room
+> animation for both artwork families. Existing IDs, assets and profile/presence/
+> offline keys remain; unknown keys are preserved during unrelated profile edits.
+> Branch `feature/6-character-options` starts from main `982f780`. Selected CC0
+> sheets are reused unchanged from #5 / merged PR #68, with pinned provenance;
+> the research PR merged separately. #13 owns the creator/wardrobe editor and
+> #63 extended sliders. No schema or economy change. Targeted browser acceptance
+> passes in Chromium and WebKit; [screenshots and checks](docs/ISSUE_6_ACCEPTANCE.md)
+> cover saving, partner/reconnect, native layout, mobile fit and offline reopening.
+> The final clean-commit full gate is recorded in the PR; this is not a hosted release.
+>
+> **Issue #5 research update (2026-11-05):** The user selected Ordinary Bumblebee
+> for the character creator/wardrobe research. Its
+> [Phase 2 audit](docs/ISSUE_5_PHASE_2_BUMBLEBEE.md) verifies embedded CC0,
+> separate appearance layers and four-direction core animations. The 32x32,
+> four-frame layout is demonstrated in the isolated
+> [Phase 3 proofs](docs/ISSUE_5_PHASE_3_PROOFS.md). Eight sample looks and targeted
+> Chromium/WebKit checks are complete; user visual acceptance of size, timing
+> and label spacing remains pending before a production renderer change.
+> The user authorized Phase 4; its
+> [regression/resource checkpoint](docs/ISSUE_5_PHASE_4_VERIFICATION.md) is complete:
+> 26 new art regressions, 178 combinations / 5,696 frames and seven checks per
+> browser engine pass. Approved temporary services stopped. The user authorized
+> [Phase 5's final recommendation/handoff](docs/ISSUE_5_PHASE_5_RECOMMENDATION.md),
+> now prepared: recommend native Bumblebee layers and a basic Person/Clothes
+> editor sharing #13's save/sync foundation. Final visual settings, production
+> scope and M5 acceptance remain for review; no production creator is shipped.
+> Creator work is research only: existing characters and profile data remain
+> unchanged. Pre-PR verification also exposed a moving pet's pat reaction being
+> cancelled immediately; the user approved the minimal pause-and-resume fix and
+> deterministic regression. The same fix landed through merged PR #62 and is
+> retained from main, as recorded in the [handoff](docs/ISSUE_5_PR_HANDOFF.md).
+> The [tracker](docs/ISSUE_5_WARDROBE_SPRITE_PLAN.md) retains the phase
+> checkpoints; detailed Sims/Skyrim-style sliders are deferred to
+> [#63](https://github.com/suryaansh2002/pocket-home/issues/63).
+>
 > **Issue #60 bugfix update (2026-11-05):** Pet Play/throw input now belongs to
 > the scene view that opened it. Changing rooms, entering Edit, opening Details
 > or removing the pet cancels pending local interaction state. A stale throw
@@ -644,7 +684,7 @@ end $$;
   - **Memory match** (issue #17, migration 0014): a score game, `higher_is_better = false`, score = moves (best possible 8). 16 cards, 8 pairs. The board is dealt from the round's integer seed by `makeBoard` in `src/game/memoryMatch.ts` (mulberry32 plus Fisher-Yates, integer maths only), so both phones deal the same cards; a test pins known boards. Wrong pairs stay up for 0.8 s. The score and `{moves, seconds}` go through `submit_score`. Card art is original 8x8 pixel art in `MemoryMatch.tsx` (see `docs/ASSETS.md`).
   - **Tic-tac-toe** (issue #18, migration 0018): a turn game, `kind = 'turn'`. The starter is X. `ttt_move(session, cell)` checks membership, that the round is active and unexpired, that it is the caller's turn and the cell is empty, then records the move and either hands the turn over or finishes (win line or draw). Both players are paid through `award_game_coins`. Concurrent moves by one player: one wins, the other gets "not your turn". The winning line is stored in `state.line`; `src/game/ticTacToe.ts` mirrors the SQL lines and a test checks parity.
   - **Word guess** (issue #19, migration 0019): per-round secret word, not per calendar day (deviation from the issue, so a round can be replayed on demand). The answer comes from `word_answers` by `word_answer_for(seed)` and never reaches a client until that player's round is over; guesses are scored in the database by `word_pattern` (two-pass duplicate-letter rule) and stored in `word_guesses`, both closed to clients. `word_guess` and `word_state` are the only entry points. Score is guesses used, 7 for a miss, lower is better; the round finishes once both have played. Valid-guess checking is client-side against `VALID_WORDS` (see `docs/ASSETS.md`).
-  - UI: `src/features/games` (a registry of game modules, and the Mini-games sheet that handles starting, the result and the scoreboard) opened from a Games button on the Room screen; `src/data/games.ts` holds the store, the offline queue (scores finished offline are kept in localStorage and sent on reconnect) and the head-to-head and best-score helpers.
+  - UI: `src/features/games` (a registry of game modules, and the Mini-games sheet that handles starting, the result and the scoreboard) opened from a Games button on the Room screen, or by tapping a card table in the room (issue #24: catalogue entries may carry `interaction: { type: 'launch', target: 'games' }`, set for the three dining tables; `src/game/interactions.ts` finds the tapped piece and the scene signals the screen over the bus; client-only, no schema change); `src/data/games.ts` holds the store, the offline queue (scores finished offline are kept in localStorage and sent on reconnect) and the head-to-head and best-score helpers.
 - `set_wall_floor(p_room uuid, p_wall text, p_floor text)` is optional; plain updates to `rooms` already work via the column grant.
 
 ### 8.4 Quest rewards and streak (database triggers, so clients can't cheat)

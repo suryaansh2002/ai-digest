@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "directions": ["right", "up", "left", "down"],
+  "layerOrder": ["body", "eyes", "bottoms", "shoes", "tops", "hair"],
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "framesPerDirection": 4,
+  "auditionFps": { "idle": 4, "run": 8 },
+  "looks": [
+    {
+      "id": "ari-everyday",
+      "name": "Ari: everyday",
+      "person": { "skin": 0, "hair": 0, "eyes": 0 },
+      "outfit": { "tops": 0, "bottoms": 0, "shoes": 0 }
+    },
+    {
+      "id": "ari-stripes",
+      "name": "Ari: stripes",
+      "person": { "skin": 0, "hair": 0, "eyes": 0 },
+      "outfit": { "tops": 11, "bottoms": 8, "shoes": 5 }
+    },
+    {
+      "id": "ari-evening",
+      "name": "Ari: evening",
+      "person": { "skin": 0, "hair": 0, "eyes": 0 },
+      "outfit": { "tops": 17, "bottoms": 10, "shoes": 2 }
+    },
+    {
+      "id": "bea",
+      "name": "Bea",
+      "person": { "skin": 1, "hair": 8, "eyes": 1 },
+      "outfit": { "tops": 0, "bottoms": 0, "shoes": 0 }
+    },
+    {
+      "id": "kai",
+      "name": "Kai",
+      "person": { "skin": 2, "hair": 12, "eyes": 2 },
+      "outfit": { "tops": 0, "bottoms": 0, "shoes": 0 }
+    },
+    {
+      "id": "noor",
+      "name": "Noor",
+      "person": { "skin": 3, "hair": 15, "eyes": 3 },
+      "outfit": { "tops": 0, "bottoms": 0, "shoes": 0 }
+    },
+    {
+      "id": "sam",
+      "name": "Sam",
+      "person": { "skin": 4, "hair": 24, "eyes": 0 },
+      "outfit": { "tops": 0, "bottoms": 0, "shoes": 0 }
+    },
+    {
+      "id": "copper-buns",
+      "name": "Copper buns: QA sample",
+      "person": { "skin": 0, "hair": 6, "eyes": 0 },
+      "outfit": { "tops": 0, "bottoms": 0, "shoes": 0 }
+    }
+  ],
+  "outfitCheck": ["ari-everyday", "ari-stripes", "ari-evening"],
+  "personCheck": ["ari-everyday", "bea", "kai", "noor", "sam"]
+}

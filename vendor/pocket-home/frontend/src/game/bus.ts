@@ -10,6 +10,7 @@ type Events = {
   remotePets: PetsPacket; // data layer -> game
   localPetFx: PetFx; // game -> data layer: you petted a pet or threw it a ball
   remotePetFx: PetFx; // data layer -> game: your partner did
+  launch: { target: 'games' }; // game -> screens: you tapped a piece of furniture that opens one
 };
 type Handler<T> = (payload: T) => void;
 

@@ -201,7 +201,9 @@ def test_generated_vapid_private_key_loads():
 def test_only_the_first_photo_of_the_day_notifies(monkeypatch):
     sent = []
     monkeypatch.setattr(
-        notify, "push_to_users", lambda s, a, ids, payload: sent.append(ids) or len(ids)
+        notify,
+        "push_to_users",
+        lambda s, a, ids, payload, **kw: sent.append(ids) or len(ids),
     )
 
     class Posts(FakeAdmin):

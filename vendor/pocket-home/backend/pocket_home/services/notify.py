@@ -36,7 +36,44 @@ def _record(admin: Admin, rows: list[dict]) -> None:
         log.warning("could not write the notification log")
 
 
-def push_to_users(settings: Settings, admin: Admin, user_ids: list[str], payload: dict, kind: str | None = None) -> int:
+def _history_status(results: list[str]) -> str:
+    """One status for a person from the outcome of each of their devices."""
+    if not results:
+        return "no_subscription"
+    return "sent" if "sent" in results else "failed"
+
+
+def _record_history(admin: Admin, user_ids: list[str], payload: dict, kind: str, sender_id: str | None, key: str | None, outcomes: list[dict]) -> None:
+    """Writes what each person was sent, in words, for the in-app history. Best effort, like the log."""
+    rows = []
+    for uid in user_ids:
+        results = [o["status"] for o in outcomes if o["user_id"] == uid and o["status"] != "no_subscription"]
+        rows.append(
+            {
+                "recipient_id": uid,
+                "sender_id": sender_id,
+                "kind": kind,
+                "key": key,
+                "title": str(payload.get("title", "Pocket Home")),
+                "body": str(payload.get("body", "")),
+                "status": _history_status(results),
+            }
+        )
+    try:
+        admin.insert("notification_history", rows)
+    except Exception:  # noqa: BLE001
+        log.warning("could not write the notification history")
+
+
+def push_to_users(
+    settings: Settings,
+    admin: Admin,
+    user_ids: list[str],
+    payload: dict,
+    kind: str | None = None,
+    sender_id: str | None = None,
+    key: str | None = None,
+) -> int:
     """Sends to every subscription of the given users, pruning dead ones, and records each outcome.
 
     A send that fails is retried once. Returns how many were sent.
@@ -64,6 +101,7 @@ def push_to_users(settings: Settings, admin: Admin, user_ids: list[str], payload
     subscribed = {row.get("user_id") for row in rows}
     outcomes += [{"kind": kind, "user_id": uid, "status": "no_subscription", "attempts": 0} for uid in user_ids if uid not in subscribed]
     _record(admin, outcomes)
+    _record_history(admin, user_ids, payload, kind, sender_id, key, outcomes)
     return sent
 
 
@@ -81,7 +119,7 @@ def notify_quest_posted(settings: Settings, admin: Admin, room_id: str, poster_i
     if not quest_date or not partner_ids:
         # Without the day we can't tell who has posted: keep the original wording.
         payload = {"title": title, "body": "Come and see, and add yours.", "url": "/?tab=feed", "tag": "quest-posted"}
-        return push_to_users(settings, admin, partner_ids, payload)
+        return push_to_users(settings, admin, partner_ids, payload, sender_id=poster_id)
     # The Feed hides today's photo from someone who hasn't posted yet, so they are sent to the Quests tab
     # (where they can post) with wording that says so; people who have posted go to the Feed.
     posted = {
@@ -92,9 +130,9 @@ def notify_quest_posted(settings: Settings, admin: Admin, room_id: str, poster_i
     seen = [uid for uid in partner_ids if uid in posted]
     waiting = [uid for uid in partner_ids if uid not in posted]
     if seen:
-        sent += push_to_users(settings, admin, seen, {"title": title, "body": "Come and see.", "url": "/?tab=feed", "tag": "quest-posted"})
+        sent += push_to_users(settings, admin, seen, {"title": title, "body": "Come and see.", "url": "/?tab=feed", "tag": "quest-posted"}, sender_id=poster_id)
     if waiting:
-        sent += push_to_users(settings, admin, waiting, {"title": title, "body": "Post yours to see it.", "url": "/?tab=quests", "tag": "quest-posted"})
+        sent += push_to_users(settings, admin, waiting, {"title": title, "body": "Post yours to see it.", "url": "/?tab=quests", "tag": "quest-posted"}, sender_id=poster_id)
     return sent
 
 
@@ -131,7 +169,7 @@ def notify_nudge(settings: Settings, admin: Admin, sender_id: str, kind: str) ->
         "url": NUDGE_URLS.get(kind, "/"),
         "tag": "nudge",
     }
-    return push_to_users(settings, admin, partner_ids, payload)
+    return push_to_users(settings, admin, partner_ids, payload, sender_id=sender_id, key=kind)
 
 
 def claim_reminder_day(admin: Admin, room_id: str, today: str) -> bool:

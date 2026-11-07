@@ -1,4 +1,4 @@
-import { CHARACTERS, characterOrFallback, DIR_ORDER, FRAMES_PER_DIR } from '../game/characters';
+import { characterLayout, characterFrames, characterSheet } from '../game/characters';
 
 /** A character standing still, facing the camera (first frame of the "down" row), cut from its sheet. */
 export function CharacterIcon({
@@ -10,12 +10,12 @@ export function CharacterIcon({
   scale?: number;
   accent?: string;
 }) {
-  const key = characterOrFallback(character);
-  const frame = DIR_ORDER.indexOf('down') * FRAMES_PER_DIR;
+  const { width, height } = characterLayout(character);
+  const frame = characterFrames(character, 'down').start;
   return (
     <span
       className="relative inline-flex items-end justify-center"
-      style={{ width: 16 * scale, height: 32 * scale }}
+      style={{ width: 32 * scale, height: height * scale }}
       aria-hidden
     >
       {accent && (
@@ -33,11 +33,11 @@ export function CharacterIcon({
       )}
       <span
         style={{
-          width: 16,
-          height: 32,
+          width,
+          height,
           flex: 'none',
-          backgroundImage: `url(/assets/limezu/characters/${CHARACTERS[key].file}_idle_anim.png)`,
-          backgroundPosition: `-${frame * 16}px 0`,
+          backgroundImage: `url(${characterSheet(character, 'idle')})`,
+          backgroundPosition: `-${frame * width}px 0`,
           imageRendering: 'pixelated',
           transform: `scale(${scale})`,
           transformOrigin: 'bottom center',

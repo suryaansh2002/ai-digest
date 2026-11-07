@@ -6,6 +6,7 @@ import {
   type WebSocketRoute,
 } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type Phaser from 'phaser';
 import type { Item } from '../src/data/items';
 import type { Pet, Egg } from '../src/data/pets';
 import type { QuestPost } from '../src/data/quests';
@@ -13,12 +14,14 @@ import type { Profile, Room } from '../src/data/types';
 import type { Area, AreaReceipt } from '../src/data/types';
 import type { AreaState } from '../src/data/areas';
 import { browserEnvironment } from '../scripts/browser-environment';
+import type { Avatar } from '../src/game/entities/Avatar';
 
 export { expect } from '@playwright/test';
 export type Debug = {
-  mine: { x: number; y: number; anim: string };
+  mine: ReturnType<Avatar['debug']>;
+  characterResources: { textures: number; animations: number };
   readyBall: { x: number; y: number; visible: boolean } | null;
-  theirs: { x: number; y: number; anim: string } | null;
+  theirs: ReturnType<Avatar['debug']> | null;
   tileToScreen: (tile: { x: number; y: number }) => { x: number; y: number };
   pets: Array<{
     id: string;
@@ -37,11 +40,15 @@ export type Debug = {
     } | null;
     floatingHeart: boolean;
     catchSparkle: boolean;
+    carrying: boolean;
+    carryEnd: string | null;
+    carryVisual: { x: number; y: number } | null;
     facingPlayer: string | null;
     emote: string;
     centre: { x: number; y: number } | null;
   }>;
   simulatedPets: Array<{ id: string; x: number; y: number; wait: number }>;
+  petSimulationSeconds: number;
   worldToScreen: (wx: number, wy: number) => { x: number; y: number };
   areaId: string | null;
   visibleItemIds: string[];
@@ -58,7 +65,7 @@ type Pocket = {
 declare global {
   interface Window {
     __pocket: Pocket;
-    __roomScene?: { debugState: () => Debug | null };
+    __roomScene?: { debugState: () => Debug | null; events: Phaser.Events.EventEmitter };
   }
 }
 type Person = { name: string; email: string; password: string };
@@ -232,6 +239,8 @@ export const test = base.extend<{ people: People; home: Home; debugOverlay: bool
       await Promise.all(contexts.map((context) => context.close()));
       const cleaned = await request.delete(`${env.controlURL}/__test/scopes/${scope.id}`, {
         headers,
+        // Only ECONNRESET is retried; the owned cleanup endpoint is idempotent.
+        maxRetries: 2,
       });
       expect(cleaned.ok(), 'Scoped account/upload cleanup must succeed').toBe(true);
     }

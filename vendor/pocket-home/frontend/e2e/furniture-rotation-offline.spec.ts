@@ -3,7 +3,7 @@ import { canvasTile, readSavedSnapshot, savedCopy } from './offline-helpers';
 
 test.use({ baseURL: process.env.POCKET_E2E_PRODUCTION_URL, debugOverlay: false });
 
-test('v3 native sofa poses and adopted audio survive a production offline reload with no writes', async ({
+test('v3 native sofa poses and adopted audio reopen from a saved production copy offline without writes', async ({
   home,
 }) => {
   test.setTimeout(150_000);
@@ -71,8 +71,13 @@ test('v3 native sofa poses and adopted audio survive a production offline reload
       writes.push(request.url());
   });
   await a.waitForLoadState('networkidle');
+  // This journey checks an offline launch from the saved copy. Close the live
+  // document before cutting transport; WebKit can report aborted background
+  // metadata reads as page errors during that cut. Other offline journeys keep
+  // testing loss/recovery of transport while the application is open.
+  await a.goto('about:blank');
   await home.a.context.setOffline(true);
-  await a.reload();
+  await a.goto('/');
   await ready(a);
   await expect(
     a.getByRole('status').filter({ hasText: /Showing your last saved copy/ }),

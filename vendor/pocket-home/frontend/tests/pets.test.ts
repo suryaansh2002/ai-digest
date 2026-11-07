@@ -294,3 +294,22 @@ describe('sleeping and playing', () => {
     expect([SLEEP_ROW, PLAY_ROW]).toEqual([8, 9]);
   });
 });
+
+describe('a pet holding a ball', () => {
+  it('stays put and never curls up or wanders while waiting for its route', () => {
+    const p = newPetSim('p', { x: 6, y: 6 });
+    p.carrying = true;
+    p.wait = 0;
+    const grid = buildWalkGrid();
+    for (let i = 0; i < 200; i++) stepPet(p, 0.1, grid, () => 0);
+    expect(p.sleeping).toBe(false);
+    expect(p.path).toEqual([]);
+  });
+
+  it('a new chase puts the ball down', () => {
+    const p = newPetSim('p', { x: 6, y: 6 });
+    p.carrying = true;
+    expect(startChase(p, buildWalkGrid(), { x: 9, y: 6 })).toBe(true);
+    expect(p.carrying).toBe(false);
+  });
+});

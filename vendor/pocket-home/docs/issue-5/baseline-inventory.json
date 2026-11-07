@@ -1,0 +1,1808 @@
+{
+  "purpose": "Issue #5 Phase 1 inventory; no production changes or new asset adoption",
+  "pillow": "13.0.0",
+  "archive_sha256": "1e38aae8896ec14764a5484a6d6a90a5026c233560ee97865dc8751053fba7f0",
+  "licence_sha256": "a3a88dc952c3a4793bff4c29cdcfe512e5c959766f52a5cba712088fd44178d8",
+  "permission_record": "docs/issue-2/licenses/limezu-free.txt",
+  "source_pngs": {
+    "Modern tiles_Free/Characters_free/Adam_16x16.png": {
+      "sha256": "8d1ccf23d03481bd31d5d861b110ecbcc249e5a8c5fe87c98acc485c63598bab",
+      "bytes": 16831,
+      "size": [
+        384,
+        224
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        9,
+        384,
+        224
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Adam_idle_16x16.png": {
+      "sha256": "5c0056274a0adfc836b03299b448a019a9b2f6021d29b09030f3e454729cf74b",
+      "bytes": 1993,
+      "size": [
+        64,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        9,
+        64,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Adam_idle_anim_16x16.png": {
+      "sha256": "486089994cfec9b927fac08e6e3f1af38c6b581d029c63509badfaa24e0a13fc",
+      "bytes": 4076,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        8,
+        384,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Adam_phone_16x16.png": {
+      "sha256": "4afc34e2a0edbaaa58349c7682e5390c06d6926323a8d38e0e04166f3049cfc5",
+      "bytes": 1798,
+      "size": [
+        144,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        8,
+        144,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Adam_run_16x16.png": {
+      "sha256": "11b20f6be9df55e16956750817f9fd3ac19d159b93080cbf4d6a87b640ff16c0",
+      "bytes": 5765,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        8,
+        384,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Adam_sit2_16x16.png": {
+      "sha256": "d8a3a90afa5627b6ec94a996c1fa56ee9ad0cdfe58e79584faca7669301cd310",
+      "bytes": 2456,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        5,
+        2,
+        379,
+        25
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Adam_sit3_16x16.png": {
+      "sha256": "57040f8c1a17af8d2450b23e44d76ec9860408422e79f283ef3436993f8b3c15",
+      "bytes": 2224,
+      "size": [
+        192,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        8,
+        192,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Adam_sit_16x16.png": {
+      "sha256": "eac1744a9203f73544c0096dc1db7f335ae4efc23ca5f11d3be31db51a5f3e0c",
+      "bytes": 2420,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        6,
+        8,
+        378,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_16x16.png": {
+      "sha256": "3db9c01ac6db47abfefe381d33f1c0a9bf22930b9b25187fc213a723333f0212",
+      "bytes": 18938,
+      "size": [
+        384,
+        224
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        10,
+        384,
+        224
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_idle_16x16.png": {
+      "sha256": "e12c14572e498a0bb30db6416cffa421fb6b57a361c8fed0448b4f04bcee6523",
+      "bytes": 1812,
+      "size": [
+        64,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        10,
+        64,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_idle_anim_16x16.png": {
+      "sha256": "78a0031a37b3d518eee542923ee3d89cf668381e7fceead71206565e6b93e7e7",
+      "bytes": 3537,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_phone_16x16.png": {
+      "sha256": "feff00c8cf84b989ad1f64330586ef2a789ab7352f08d2a87713f474bcdea910",
+      "bytes": 1390,
+      "size": [
+        144,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        144,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_run_16x16.png": {
+      "sha256": "009f3c614856c8b7982022775824fac9234f3d49cf533b4b5d449b9edc69df21",
+      "bytes": 5392,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        383,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_sit2_16x16.png": {
+      "sha256": "f161f8895506daa9cdb54a17f716b1da68729b82f4d995c02fb35f7e7bcd87ac",
+      "bytes": 2375,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        6,
+        3,
+        378,
+        25
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_sit3_16x16.png": {
+      "sha256": "cf9fc90b4e66749f7b7fb4899a8c1c56aae2a46687f8b6f45c8511fe7ca39b6f",
+      "bytes": 2080,
+      "size": [
+        192,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        2,
+        9,
+        190,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Alex_sit_16x16.png": {
+      "sha256": "b3fe12b70fbb3246ab677aee1b84593b4affb04d0d958518b42b15a6dc7a8ccd",
+      "bytes": 1863,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        7,
+        9,
+        377,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_16x16.png": {
+      "sha256": "f4249d27d3853d7dc5e1027b0316e554dc97e1d0d31940f5cf61fe1d0ab14b8f",
+      "bytes": 15282,
+      "size": [
+        384,
+        224
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        10,
+        384,
+        224
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_idle_16x16.png": {
+      "sha256": "8a61bd3f607ab7fb61e692458d2b7982d32bb417c844a5c18156260bddfe581b",
+      "bytes": 1871,
+      "size": [
+        64,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        10,
+        64,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_idle_anim_16x16.png": {
+      "sha256": "fc72fda0247dba8d71a54e0018a79cc4ff831c164402d922c8e137d93c450bc5",
+      "bytes": 3764,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_phone_16x16.png": {
+      "sha256": "83fb6ac1b033f54a669b820fcdb52bd9a2dfd3b6473fe7c2603c655fbd8c2b14",
+      "bytes": 1610,
+      "size": [
+        144,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        9,
+        144,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_run_16x16.png": {
+      "sha256": "95211e599b42c04367e42d026f345b8bc5e438a72d9964da54b4e4a9bf8ee902",
+      "bytes": 5356,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_sit2_16x16.png": {
+      "sha256": "301b9263e7f77c0062f8502f1b99688d0118cdd32f82331da7173f014a93ac40",
+      "bytes": 2206,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        6,
+        3,
+        378,
+        25
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_sit3_16x16.png": {
+      "sha256": "969adbe5a546f2d46f28973971e53bcc1272a18d2546cef4ef73d5b186ba4ada",
+      "bytes": 2130,
+      "size": [
+        192,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        2,
+        9,
+        190,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Amelia_sit_16x16.png": {
+      "sha256": "63c1f9f983a6d7855d52ebbed658fdf78b1feda9f55ed908aed21fe602d93f2f",
+      "bytes": 2103,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        7,
+        9,
+        377,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_16x16.png": {
+      "sha256": "772510a978b4800492d4dd7d34bc4c448243a428f0d4c8f55de07db33d8302b6",
+      "bytes": 17760,
+      "size": [
+        384,
+        224
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        10,
+        384,
+        224
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_idle_16x16.png": {
+      "sha256": "a7b3d6f61042f47871557700fcb963979de6a602f5f778d78eb109316c1411b4",
+      "bytes": 1700,
+      "size": [
+        64,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        10,
+        64,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_idle_anim_16x16.png": {
+      "sha256": "7a339499a5c5f3cdce8a65f926fa0c30d1e27d451ffc4f99693cbfc0a84e0c50",
+      "bytes": 3327,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_phone_16x16.png": {
+      "sha256": "30388da16c042ea2bb4472fbcb344e548f977313ff7bddf2550b5111c724307a",
+      "bytes": 1504,
+      "size": [
+        144,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        144,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_run_16x16.png": {
+      "sha256": "43cadb17d009be9224e381cdea4923fb88e4df9d243ba2320eff23dfcfb88f97",
+      "bytes": 5070,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        383,
+        32
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_sit2_16x16.png": {
+      "sha256": "8c852792ae76bf032d111ea37193ff37313bd35df96a9a7a6c27c2fae7d22b65",
+      "bytes": 2153,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        6,
+        3,
+        378,
+        25
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_sit3_16x16.png": {
+      "sha256": "2ee54a3c15ad85abcd72774611cc92dddef56bad9c55b0ffe7c638a0072b70ce",
+      "bytes": 1877,
+      "size": [
+        192,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        2,
+        9,
+        190,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/Bob_sit_16x16.png": {
+      "sha256": "d62d508e4f84792cdacf477305b261799e54bdb3473287bb0373d656891615cc",
+      "bytes": 2205,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        7,
+        9,
+        377,
+        31
+      ]
+    },
+    "Modern tiles_Free/Characters_free/RPGMAKERMV/Characters_MV.png": {
+      "sha256": "2883f284ac66f969f81dd18a33448780655016e810a78a63e0982412d681d851",
+      "bytes": 21818,
+      "size": [
+        576,
+        768
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        0,
+        27,
+        576,
+        384
+      ]
+    }
+  },
+  "shipped_pngs": {
+    "frontend/public/assets/limezu/characters/GuyBlonde_idle_anim.png": {
+      "sha256": "4670b460923cb52db3d32468323eeecd82fe5131f8370d65e307690e3187cb87",
+      "bytes": 3461,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ]
+      ]
+    },
+    "frontend/public/assets/limezu/characters/GuyBlonde_run.png": {
+      "sha256": "10e63034ab9eb4de0293a385a247c1bcc4c9b7bed9677c3078fcc71bb0dc6310",
+      "bytes": 5362,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        383,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          16,
+          31
+        ],
+        [
+          1,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          9,
+          15,
+          31
+        ],
+        [
+          0,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          9,
+          15,
+          31
+        ]
+      ]
+    },
+    "frontend/public/assets/limezu/characters/GuyBrunette_idle_anim.png": {
+      "sha256": "7444803cf605101ffb267021fe9188ef9cf5e7dc16250bd2b0ef26e1105a115b",
+      "bytes": 3341,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          1,
+          9,
+          14,
+          32
+        ],
+        [
+          1,
+          9,
+          14,
+          32
+        ],
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          2,
+          9,
+          15,
+          32
+        ],
+        [
+          2,
+          9,
+          15,
+          32
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ]
+      ]
+    },
+    "frontend/public/assets/limezu/characters/GuyBrunette_run.png": {
+      "sha256": "d64a94309ac7ba220c5c998f88016a4044ac26e659b6c3a46bd331a015b40262",
+      "bytes": 5079,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        383,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          1,
+          9,
+          14,
+          31
+        ],
+        [
+          1,
+          10,
+          14,
+          32
+        ],
+        [
+          0,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          16,
+          32
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          2,
+          9,
+          15,
+          31
+        ],
+        [
+          2,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          16,
+          31
+        ],
+        [
+          1,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          9,
+          15,
+          31
+        ],
+        [
+          0,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          9,
+          15,
+          31
+        ]
+      ]
+    },
+    "frontend/public/assets/limezu/characters/GirlBlonde_idle_anim.png": {
+      "sha256": "b1f785734d724de5420d34911d1ec80cebd3c741503622da40932613a2ffaf77",
+      "bytes": 3669,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ]
+      ]
+    },
+    "frontend/public/assets/limezu/characters/GirlBlonde_run.png": {
+      "sha256": "5ca3264d8abc943c245b44736c2e8718d8c010a3097562162c88f60d52db43d9",
+      "bytes": 5395,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ]
+      ]
+    },
+    "frontend/public/assets/limezu/characters/GirlBrunette_idle_anim.png": {
+      "sha256": "dc80591b0644590097e85253d1ffbecf0b44e9ea914f118b394be062109bb358",
+      "bytes": 3770,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ]
+      ]
+    },
+    "frontend/public/assets/limezu/characters/GirlBrunette_run.png": {
+      "sha256": "1766b820973f69d4701e49fe7a77ff3dbbc1ba9ea56df90652ed0303e2845104",
+      "bytes": 5488,
+      "size": [
+        384,
+        32
+      ],
+      "source_mode": "RGBA",
+      "alpha_bbox": [
+        1,
+        9,
+        384,
+        32
+      ],
+      "frame_alpha_bboxes": [
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          32
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          1,
+          9,
+          15,
+          31
+        ],
+        [
+          1,
+          10,
+          15,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ],
+        [
+          0,
+          10,
+          16,
+          32
+        ],
+        [
+          0,
+          9,
+          16,
+          31
+        ]
+      ]
+    }
+  },
+  "review_outputs": {
+    "baseline-characters.png": {
+      "sha256": "925666ddf4bc82f93561219bc9a6d43fadb010ef46aa21b09b4aaa3f22416151",
+      "bytes": 48374
+    },
+    "baseline-frames.png": {
+      "sha256": "3525237a35e9a437fead515a12e81ce6a2abbb27b2264d2c9fd478ae7db36df8",
+      "bytes": 51096
+    },
+    "baseline-motion.gif": {
+      "sha256": "5831db83a80d4d06a6394598976be870f7721c4572dbec01976884ac7b0d635c",
+      "bytes": 348671
+    }
+  }
+}

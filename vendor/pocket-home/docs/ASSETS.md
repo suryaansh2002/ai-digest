@@ -3,6 +3,82 @@
 Record every pack here before using it. Raw packs live in `art/raw/` (git-ignored).
 Current shipped files are listed below.
 
+## Issue #6: four prepared character presets
+
+Ari (`char_05`), Bea (`char_06`), Kai (`char_07`) and Noor (`char_08`) reuse
+Ordinary Bumblebee's free CC0 Customizable Character Pack. These are the exact
+prepared `ari-everyday`, `bea`, `kai` and `noor` PNG pairs from research PR #68,
+commit `e3d177b826a76acba6c00c7847c95c33e2b71b5c`. The user authorized this
+production integration while that research PR was still open; it was not merged
+as part of #6. No new scouting, drawing, resizing or layer compositing occurs.
+
+[Pinned provenance](../frontend/art/character-presets.json) retains archive and
+composition-recipe hashes, selected person/outfit rows, layer order, individual
+PNG hashes and all native frame bounds. The eight selected source PNGs remain
+at their original research paths. The pack's embedded CC0 notice is retained
+verbatim in [the licence file](issue-5/bumblebee/License_CC0.txt).
+The production [notice](../frontend/public/assets/characters/bumblebee/v1/NOTICE.txt)
+is available from Settings and included in the offline cache.
+
+From `frontend/`, in the existing pinned Pillow environment, run
+`npm run art:characters` to package the approved sources, or append `-- --check`
+to verify. `npm run test:art` verifies pinned inputs, all frames and exact
+packaged outputs; it does not require raw downloads. `POCKET_ART_PYTHON` selects
+the art interpreter (`art/raw/.venv-art/Scripts/python.exe` on this workspace).
+The original layer exporter remains in the pinned research commit; this small
+packager copies already-composed sheets byte for byte and generates the preset
+registry. Do not repurpose existing IDs when extending the catalogue.
+
+Native cells are 32x32, four frames per direction, right/up/left/down, with
+4 FPS idle and 8 FPS run. Existing LimeZu sheets and IDs are unchanged. All eight
+characters share bottom-centre feet, tile movement/collision and depth rules;
+new labels sit four world pixels higher for head clearance. No action-pose art
+or runtime wardrobe is claimed. Sixteen loaded character sheets total 896 KiB
+of base RGBA pixel storage; this is not a measurement of GPU or browser memory.
+
+## Issue #5 Phase 1: existing character references
+
+[Baseline evidence](ISSUE_5_PHASE_1_BASELINE.md) and the review images under
+`docs/issue-5/` inventory the existing LimeZu character art. These are internal
+review composites of the eight already-shipped sheets, not new game assets or
+a new source adoption. Embedded licence matches the retained
+[non-commercial permission record](issue-2/licenses/limezu-free.txt).
+The ignored existing v2.2 ZIP contains sitting/phone sheets as well as idle/run;
+their gameplay compatibility has not been established. Detailed sliders are
+tracked separately in [#63](https://github.com/suryaansh2002/pocket-home/issues/63).
+No source pack or unused raw sprites are committed by this checkpoint.
+
+[Phase 2 scouting](ISSUE_5_PHASE_2_SCOUTING.md) links five candidate sources and
+records free-tier limitations. An unchanged promotional preview from Ordinary
+Bumblebee's creator page is retained under `docs/issue-5/scouting/`, covered by
+the page's explicit CC0 declaration. Its source URL/hash is in the evidence JSON.
+Other new previews/raw pages remain ignored research inputs. The user selected
+Ordinary Bumblebee for Phase 2 inspection; the
+[archive audit](ISSUE_5_PHASE_2_BUMBLEBEE.md) retains its
+[embedded CC0 notice](issue-5/bumblebee/License_CC0.txt), exact archive/layer
+fingerprints and derived source-reference contact sheets. The original free ZIP
+stays ignored. This confirms the chosen research input, not production adoption:
+no new character picker entry, runtime sheet or renderer change is introduced.
+
+[Phase 3 proofs](ISSUE_5_PHASE_3_PROOFS.md) combine selected native CC0 layers into
+16 review-only idle/run sheets (eight samples), without recolouring, cropping
+the native cells or modifying source drawings. Recipes and output fingerprints
+are under `frontend/art/wardrobe-spike/`; no samples are registered for gameplay
+or imported by the product entry. Offline comparisons and renderer screenshots
+under `docs/issue-5/proofs/` also show existing room/legacy artwork under its
+existing private-project permission records. These combined references are not
+a redistributable asset pack. Original CC0 provenance/notice stays linked above;
+the source hair discrepancy is retained and optional unreviewed actions excluded.
+
+[Phase 5 decision record](ISSUE_5_PHASE_5_RECOMMENDATION.md) recommends Ordinary
+Bumblebee's CC0 layers for a future basic creator/wardrobe, conditional on final
+native-style/size/timing review. Research use is adopted and documented above;
+production adoption is still proposed. Keep the existing LimeZu character IDs
+and source permission. The proposed first production catalogue excludes the
+unreviewed Run/Front hair-row-6 variant and optional action gaps. Future #13 work
+must export and register reviewed core variants with their pinned provenance;
+this recommendation adds no shipped assets or paid sources.
+
 ## Issue #3 Phase 4: registered native sofa views
 
 The two accepted rose/grey cosy sofas now have their six nonzero native views

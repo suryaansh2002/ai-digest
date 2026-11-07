@@ -1,0 +1,3047 @@
+{
+  "archiveSha256": "06520a1bee81f59742d440ba157df0e2988582642da4a5ea5ae23be563680f01",
+  "recipeSha256": "e43944f4492c8755ad76b129ecbfbe89e86102f0ba1b7861d9cf115de1f6d2e9",
+  "caseCount": 178,
+  "sourceRowsCovered": {
+    "skin": 5,
+    "hair": 25,
+    "eyes": 4,
+    "tops": 29,
+    "bottoms": 14,
+    "shoes": 10
+  },
+  "framesChecked": 5696,
+  "batchSizeLimit": 8,
+  "batchCount": 36,
+  "exhaustiveCombinations": false,
+  "visualApproval": false,
+  "method": "One-factor coverage of every source row plus a 96-case hair/collar/shorts/shoes risk matrix. Every case covers both actions and all four directions/frames, with independence witnesses in each batch.",
+  "cases": [
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "530408f131a2508a9fded5b20543d34292009f9e857263b2e3722a5d7347196e",
+        "run": "592a996a602f35cde9885c2522909b808b75ef26cc354fbfb53470cc44864887"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 1
+      },
+      "rgbaHashes": {
+        "idle": "3c5fbc3178ef9f0051859f20d289e6aa09751a89ee063c93d87b1c755d94c850",
+        "run": "7fccd5fe5f91817b887dd7153d537c92b5c05f2aa2441210e25b27aa2b1861df"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 2
+      },
+      "rgbaHashes": {
+        "idle": "b3de3d73834061d8c1548f008d109bb34be919bcbb4f13fc63b96c51ddbdede8",
+        "run": "7d5002dffde7f6b48eaad244923f3b8a64892a61e7cb617e13b62be1b35a2d22"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 3
+      },
+      "rgbaHashes": {
+        "idle": "90c27f7dfb719728ea0aa0c4157901df39253b0616d99125db792c4436f5d439",
+        "run": "f9999c047c0c5153aefea89ce78cee80bbcb018c908c9099ba9d3bdb637a2e95"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 4
+      },
+      "rgbaHashes": {
+        "idle": "3d8fe25b532b65766fb71d6d3172de3163a53a6114b6a7ae8de8c8698e3d78e5",
+        "run": "eebe27f40eda74a459db00211445b087356f3b60b2793ccdaed77a8f0294b1f9"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "02bae73de7f38b1b2bc3956682a6de456b9367d462ecfca91aefb72e58e14cf6",
+        "run": "d6af1be3783878d6a408c6a269773cdf70672a3f78d874d1edf23c8aa9b5cc8b"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 6
+      },
+      "rgbaHashes": {
+        "idle": "db43df6708f8d5ec5392f7ffff64e109b60c59c3b6d1f3a2e52fdb8092bd608d",
+        "run": "cdd6f2ff92df857115132257df60492c81a3edb27a832c9d4259bc9524387d37"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 7
+      },
+      "rgbaHashes": {
+        "idle": "b9416bb57a2025d63247c1e0c0ce4b5383b0f81fdbc52d3f116a6abb07216a9c",
+        "run": "323d5b477960584db646ccaf90470b35cef53a4be0b717a8b96fd9e106bccdef"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 8
+      },
+      "rgbaHashes": {
+        "idle": "e8a39caecd5397b04fc95e8c94843d377d05f65cd242858035dca066563c097e",
+        "run": "cd0e0a933f4443b23bacc33e25aa6b09ae448d75e101218072416d3e9fde12b1"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "da6d5030c13be17f79d50400cd58f6828c13708a96f08efa58f4386e2cdb92da",
+        "run": "a1f1f01b05dbbb82ee8d9480e4057c60932455d243ab1b31cfa759f373789879"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 1,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "2d347bea402ffcc7679121f553bcbca1d1d0ac79fdf3be32b17f925bd3f2a70f",
+        "run": "a45bbb98488549678aa421e5bd35d371488cdc086181f312296f26b0d3e591d7"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 2,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "92851df5baaf53295a0408563fac393ae3ab54c596473f989228cbd6fd89af47",
+        "run": "d6e53ec96aa6885a717d3fa6829479dce22342675138a050a3c0ade12793cbb4"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 3,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "01dbb8d8d432c91593651d370d7cc775c2717845f4cb9fe05a2068ce21aaf3f8",
+        "run": "d48c314223a36550850c89a28480cbe7ca68b4064677ab71fd8d4d8e2cb4d21f"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 4,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "12d245cb4dc472ca398eab14d61d389acd442156224ab33a1d2d5979ec8089a2",
+        "run": "78f684611466c6b54013888f454d6301716ca2017fd9af7409f0a7b70e8576f7"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 5,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "9d4368d774545f3ed63c44963c67a1d7fab0b277b5837a5676abc581ac56ce07",
+        "run": "fd256572f8e6872d6b93006979fc7bfec50cb761b3b07e7b47af74b5410ba788"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 6,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "a4742c74e9c48ef5f9e69ccc833614edc40da9eeaa16f095846de7182d55fd71",
+        "run": "2be7625f6f99b7d4bca9a10a3fa4fd4282a0a6a1d3c148d3d70ecc67275f660e"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 7,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "98dcf066f4385f452b821e99542035048f0b7e6056aa4718285358a74d40cae9",
+        "run": "ac5a502ecb00340d900b13652cf15304285272d3068c9d1cd5a956b061aeec70"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 8,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "43354708ec30e2d327e81816439f8d890df0df6174806c6129e79fd8e8630ca9",
+        "run": "ac639e3045385264c8ccce132224c2d520b9fffa60c8845175e83b487c5efab5"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 9,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "3e0dd41b0eb01ca9784c669b3e9b58c027d9d8fc4595c8d8b0b4597a35ed5a49",
+        "run": "4d9634ff60f3f01cf28274e779ac67a38d1a372bc3447f7d6b45919936ee4161"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 10,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "583e04c0eedfa7c6a3a1286949d6f1f2b5a689b3ce95f1aee1ebe1b58387cad0",
+        "run": "10564d9ec4d717e052e7604717d075e07cd3c6a5108bb23807931b5d8a9ca584"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 11,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "22ed45c74f749d31359a86d08fad7fda5e356e120d827c8f44097dce0fce8e99",
+        "run": "0e30275b1b7e1644b19b85726dc4237805b42787909da7bbf57c56796e452509"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 12,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "0a416da7fe27a1468e05243920319b9c648e73475e383ff02b9d43d740080747",
+        "run": "d16e9de5419c68111263c79ce7c95c4e5e827b840271fb2b50fa876a70a820db"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 13,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "399458946467802bdcba7580ea30a585c80ef0b372dbfd5d67c18e43f2625fb3",
+        "run": "36a0989b745d0a01371a9c3adfdf68ef263b055ee6f2f5a59f0d2462ded20bb7"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 1,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "6cf380d9014c62a88b01217ffa3989b6e4fc23c73a11bfbc1a229ba1a7f53e3e",
+        "run": "5733e5eaaa1bdbd0006cc7e44aa0707968058b625b67e08bc5048aa7d0f47f10"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 2,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "91310acd4257de4b18da4dd984d7ef8ce8d60df76eb24ff5e7e55b1fc413604c",
+        "run": "c3a1c6618d14b7fdf7bfc1cbdeb77092a0a390a3ee1e0ca33602dde43ee19e59"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 3,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "37477b87e23f1a858d6974eb5ac9678a801062692fa05a754d244b3ece3cd5a0",
+        "run": "0230a895bda9402025e122c91a7769fdcec8b83f82d8fbb4342a65e815870f80"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 4,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "bf88938af7069a452808b9ead75e58b174d4516cf424cd34666f3c797ceca5c5",
+        "run": "97333d4a4099472f4836869c317309ba8759ecf2ba126c8362a271fbe627bf1c"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 5,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "d38f755d2a0f48ef3b01530384d230cb87eeb18fafb782abc703e8f1f918db24",
+        "run": "59ede60090d34a02e7704e4b81cc0e636c714bc36fd724a750b6b07ebf9a5145"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 6,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "0f22a688b6ebc12ce14b40277e1504f5c2f474e6a598e893117f32f96da8f87a",
+        "run": "f690db1067bc552c97e4349873b52a5da5861a940b77326c5dc0d87daae232e2"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 7,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "d32eff9d4d684746a5a83fd3564273940c57cdb3efa29acfdaafb1a8f0eaa124",
+        "run": "1605e5bb8a22c90fcef2d60b77fd6698f7fadf82e3f128c1c8f27ea703e4707b"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "0f6662a22cc598ff876f716270d32738555f322519924c55388b364dbf4cc3e6",
+        "run": "d3458e33478e0057cee36134858a5272a892a50d33066877429b37566ccb4c8f"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 9,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "efd272675320006675855ece316a8b1ff74d1a66c945ee03653bd6aeceaec83c",
+        "run": "49c0ca15dd2a3a6602027cb1824de9b255ba2019e17825b7cb70aef1e8f8e970"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 10,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "034513db168d9705bab8f84996ddb6c31e9c72e4f511424d978c9a5afeea5742",
+        "run": "f0405af24a004d22f7986301dc8b771ccdd35a644bd9b3bdfca1e1552e146014"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 11,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "a36cf5476546d377ea4a213cd08f85b77bf4d37ac179442a26e15c7c63a5c3a5",
+        "run": "0b5d83aada9b61bc6c6dd64303085f55f772a2ce8b2c314bd988337b413f3aee"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 12,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "4297bcc4bb36eb05b6a5a659c22aa5e122baf8b78905a587e942b8b6bd4f0f71",
+        "run": "e12fc04f9c6d06859c33502b9324c75d5cab11b4d38149681f1f1669bfcc28ff"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 13,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "a6fe86bd28538ad7d6d1d25316093858b716874359f1db8f3e06c9afd96bb073",
+        "run": "dbb3f3fde42cafec38c8e0661e986e5ec84516c445a0743fde8b9618015b32ce"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "930ab95c46ce75df22e20e2ef48472249adfebdff1c754a256c33e4c25e0efb4",
+        "run": "5c8ab4ffc9569c6682e978681b470511343a133cb693df9d2f8324cadde16da8"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 15,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "06fa5048247ff6a3e58ad93c38ac2df0a44799507ee5afc930f5e38a36c9e2f2",
+        "run": "ad10af0791d72b80cffe676b1c25921afcbb3f817312a405586d52c115e0d4b0"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 16,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "8d1b5321a4049a32c16f1cd6d873eac10341509645fe83c587c5c3d1ac4ec424",
+        "run": "1c147aca27d78c215a5623231679fa2cd5354ee20aa630dd9c923fd8cf8b3410"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "5d5a7b50cfa5465e4eab09672b86b8a1ab07ce7984c92d32ec7c4c3273ce3d1c",
+        "run": "70e4cb09cbb96517d0577a90c8f15cd89887b4bff7b4d1463918e8ffa1c7634d"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 18,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "f3cc3cc6922afd61f0e8e2f3ebd61cba4ffdd9555b28089f3fa0eb529b6a9bac",
+        "run": "15cd4c02cbfd348a975574178f9ae5d510e71f06b4e88f56b122cadc7f77d2e5"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 19,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "beb3ab081ac30c833ac43eda9f47a0f8cd5710eb2ed5415fa58ba29bc26b2968",
+        "run": "66304c9b357737137c953e7c05a9ca6947face1705fb08109d87af27c60bc50b"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 20,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "0ead1099deb21cdf2cf488380db83715f07a9182c89987e913c6d3e6bf039b60",
+        "run": "cbdd18f2519d7920b1c1b706fe781e554f0b74a99b9d32f8e959c520c14ad978"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 21,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "cac38701d845a21dde7f35e56bb3419dad81561b650367d596a1fbed85daaab0",
+        "run": "e15b457f84aae76d996db9db36d5d00f1350139edf3e220a2c64e882c17f6006"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 22,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "6a4e14ce6bf10ee30468e4c2344be5eda9cc807f12422ab138f8850bf06f2537",
+        "run": "a92a1aa881487d89574b91f21784ae9336fee2cf2f47f559f5803faa8a671c82"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 23,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "a035abd10046a7450d00d52c1ece2bfeaf654df6f59dd948ff96c8370dff6468",
+        "run": "cc1f57bd02ed018c0aa041d11418449dc5259c413ef66b2370c4ea2f8414dedf"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 24,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "4043bd6371d3e0350f2ba09ec57c03be846960885f528931accabb88256eef7d",
+        "run": "3c7d13bd29c59dbc3ab28ced7aa3c4d53068794f96525a3e16280ebb71586b54"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 25,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "013c59da4a7ae7e7e756f64d3389349bb0cf81240d413fe6c4e3e85dd96eb5e4",
+        "run": "9f4f2c1e199ed58a939e9993717e2391bff3302691184579ff58b88cf1cd65cc"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 26,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "8f0185ce4539c9b28c7a175c78289cc958648d620747a19abdb1b66c40406079",
+        "run": "aa9d56be3bf1a0785c55b7a0f1cd19b3e0f7c7beba04742e612968d2b5bf11aa"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 27,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "951399e88f4cf176798ffb5c907ac60767a2f11b3865a92eb28d9517fbc737b9",
+        "run": "3d83a472a0449825ab605939a8cff7f400441dd6103f095f2819e4177fb444d4"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "73071dcf776b1cb0a29bf14cf9e85529a1f58c390c04a83f75f392c95d819866",
+        "run": "7e397e8e5d5cabed5ade1558f22e807ad660e38531c27df20d6e97146439382b"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 1
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "dd6a5529a41909ed7e063b1facd279848a0088ffe8e502c94ff6a5e43a764521",
+        "run": "8adc32486ffd58fe7728952c4797a0dbced5d8385ffc4a5f34115ba20fbf6418"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 2
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "6af500d268f3911aa9e4df05b4f0c0d041aa6ccf4d538486bc9ac1294e37298f",
+        "run": "ea10659aa5b3af03288b8a94f6640051655d7b2ae901dc0b6ec50aaefa3c777c"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 0,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "37e833af200acfb485a15568b4efd536d7e2844541d31d327cfe62f80ae51b60",
+        "run": "1cb0fbf7bae2cffb861d7c7ce1c853c1ed20ded7ee3deba29b06c0560fc795c6"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 1,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "67ba5564fdb45396f3c0b1084626ef2b9fd9731eb157341a62727ab912912671",
+        "run": "c38e7eaef4bf057be5ee353b2e081199cef4f6aa6fce5c79190ea2fd0d717927"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 2,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "d51999635ac2c22f8cad26da5cddd664f1e271d2191b77165076e534219d4139",
+        "run": "d465743cbaf3de3feea48896aa5aa26f47afe006c113931867301a0971b5f022"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 3,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "0866ed287a721b989fbab5d82155d0bc3ea30bcfdccfaa644f5c1e8d037eece0",
+        "run": "682c4906a08bccedb36abfaacdcfdd61d12b3dd8361b32fad5c968a3d4041726"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 4,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "3e0636dca59aa31cf61bda5f02d245ffe58507db84080159e461a11210a6f41f",
+        "run": "8c82415875a6998bcfde4a33a8a661b104047d2ea1e8cafe20d16e975448c963"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 5,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "a5491bed9eda67e72600930214109d1ed66ba6d75ac0205eaffd5cae65bbb86b",
+        "run": "1546dbdf708b10c3220fe9c2cdaee57de59ab7b0146cf4a48cd5929f440a35c5"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 6,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "27a30f9e73b913c70500460b0c3aa3e506f25e56352c12c33263553169988867",
+        "run": "8f2464f54153119da47ef4e3f63ecc465939ea6bfbe261dcdeed7e90e0c3229c"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 7,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "b108f5c5903e6922f121b97e5d83b12c37fb1196bc090f45f2aa5a87d8ab4cd4",
+        "run": "9f3f56c7cea47b6f9fe2eb3a1c5a9c9affabf862b2a52e816e508bd048748c97"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 8,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "fa8611f98440e151f63d5626334b8a770a8b5a0c1637996da6a05314ef3ef1b7",
+        "run": "d80830fffddae74b21ebebbb1f9f6adda6cb21f46e1ffaceafb6f59f80ba8c4a"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 9,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "8e7584a128f63efc1303f434fd0a778345c029e46e06293ef862d3d46a2beb3e",
+        "run": "08c52e89331a24a20582d480c657ba9e9baf90761eafa866b8916b301948ae47"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 10,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "e35285fa6e59c6548ff4bac07e657a5ea0ebe065c85cd1080869ec4915485658",
+        "run": "1dc79eb94a72e2612728e4a127750509cc3a8681038eb6893b96ddf4a5f2abab"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 11,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "acc8c0f1d166531c6e0870bfe85f6e52d2fefc3bcc2eae1abe4796b1a2ed6a81",
+        "run": "48189727ce3eff07d51249db29ad808343aa0a24be067eaecefe9a9d5ca62a02"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 12,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "e1d3a0fa167291ee9c7405d9d5b3ec4e30c4d4caf24cea72b311abe3d0728669",
+        "run": "cbedc6546670ef2831e8b63ed855c4688b88b35a96bb0d687481d7d64e4ea892"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 13,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "af32bd4bc3897e9eb40f737f5aaba5f8400ba9cb1bec2a88eb8733d8bd9345d5",
+        "run": "f2f50cb1e5a2cd598dcccc454a78ed4e64d2da97097dcb2112e9475f8a2ed69c"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 14,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "066241465095bbc5dd973d641ed9ab41aceb394b220eb0cd6df56c155e918e78",
+        "run": "ad7c8f9395547f2a3ec131bd6b681b3bbf616b287a262ad2e3c865f9132e4f63"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 15,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "79def7bd6de97603e78848d1ca8248481581e00c32a9ad054562802f75d2a40c",
+        "run": "936b1cc2acc0d96b5f0f9e623b638b2335f0ff730fa70a1d15c00de21eb041bd"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 16,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "7d36d5413402947861f09b4c42a9f6ff4601d0de1920f193b01cf3b19d405033",
+        "run": "896ebe82186087169cf08af8715f69c3c290c0e347e3c1b3c6e4a09c2e5281bb"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 17,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "5f34dc539e39c64220ff20852d0ed4ff80b0397054e99faf87854dd81443e160",
+        "run": "0def438d2ac78fd8987a28214187fbed1c892442ba62dd934b4b5c716004c39d"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 18,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "ade786f03b2280b400e9a8b9c887bef57817a001e004f90bb3d131594026bcd7",
+        "run": "9628906c5c1e9c48f31291bc51cdd5a657431aefb21b4e7c15e309d2485b00b2"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 19,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "e1fa7b664f121b2dc0f85f5cb7b7f2dc60992847473c78a8f52c9933be2a1888",
+        "run": "94434b9de0be4f156eac3dc4c66b70d233d2d2e39af140fda2506dc87db0c4a7"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 20,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "74c042945045e179e0ef2da9103729a50a64bcba46d8eafe078b7901098a6ce1",
+        "run": "48c755184d6d02a16a892a12039891880a9d392449926274b854a0ec4d192f83"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 21,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "5d44266e055e0cbb49a7cef1a873262c6a99b5ad8e792e7ba08847564349c3f2",
+        "run": "7fe460d8a44c3c2cbe1a44f88cebc5f22f8394928eee4e046e2a069d169fb784"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 22,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "fb0e253c55ebdd95c4adbd8990c2d900dee12116deba05397a2ee236965df571",
+        "run": "a37fc6286e5f430ef6d250340ee4514e65693ddf27d792b1255ddbc4b5a6f5e6"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 23,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "dd1300c694169440a14805e89fdf546e043c4355c314e276011beaeec4dcdd18",
+        "run": "f001b23bd972751b33befa5f4a9cfb7fabb255fffbc02f41d10e20da72fc0743"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 0,
+        "hair": 24,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "238f29871d7255e8fbc14cb944d81306f75f148eb4b9809aad1b827f848dec16",
+        "run": "bd8e6f09f9efdcd174ac4f1dad73977cf94ddae12a24d3f2b0333aae8190608a"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 1,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "e636214b1a4462d0b8c539b9be4d4135e8eb9a71c7674416ddbf7f6d0ee61454",
+        "run": "74f4c9876a691c4e1662b1ef188323256b0f453630378605707ddcb18ac63902"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 2,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "41d48aed2cffa3c511e5e04c8f14bdb4c87b0b04386100e1aa79c3cddfe4147f",
+        "run": "638096345fcc0d8eca0cb7612b0b2a39890f0619273e48a54d631fda3071d5d3"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 3,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "371a2f4449bc02beb45f144a9f7f044c534503eb0eb9f2bbca1826ababf7eb0b",
+        "run": "ceb0eafea809d1aa0a096ba36d9324233bc7c3fc099ae2c76acadc73f5d118c2"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 0,
+        "eyes": 0
+      },
+      "outfit": {
+        "tops": 0,
+        "bottoms": 0,
+        "shoes": 0
+      },
+      "rgbaHashes": {
+        "idle": "8029ef68c81bc0d25f88fea76569fe0c77cbfe68e18335a53142ec0d18d4eb69",
+        "run": "e8a62e37c4448f77c5cb24ed753ef4b20436672a4083bc2d861de3213b3c89bf"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "ea0c195fb69b1aa7bffc2c1cdd502de918e83987ffd8bf9a70aedb0f2f41e379",
+        "run": "4a952f315d589f336eab74388a225c2838af488f48ca933aeb6cff755beab6f6"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "b7e73ef08fccf950ad3c82f56377fabadd9824eb7a7b466194e6d5c47e79f5c0",
+        "run": "6660758556bae1d578b5c1ec793ca353faa6593ac6eccca6fdc8e3c6ea8ceda1"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "203020502e5f516e13807ee97b09650cc5396e14802257619ad5f324fd324995",
+        "run": "6595187e5068dcfb8e01e77c987c654abc0a821effdc0e4fd611d61fe65def9e"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "35cf4c7a240c15861389ea46d421baa819d3f1770c67ee8ba004ce74965a6f92",
+        "run": "983174b9713d88629fd0c1e47b82b5c223fd26248d19b8746c400e8c5968644b"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "87e1a2d072d7da0bb1e7a2854c884a11a2bf4c70d03655463f83b41f1c6f3f44",
+        "run": "82ad4e959f3b85112af63af589949b173dc411bdffb5cc6752bd3effaa050f9d"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "089d682ddc193ebd127cf2ee9844d167556120b3e097bd5ff45c4c5fb0dbf230",
+        "run": "3505e95d8909ab8e666bde5c660c98081468b07f45c95935176e70cebc691f1b"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "7c63960c8120e16dbea18f6d45e15f730fad2d128d6ccdea683831a7593da24a",
+        "run": "6007b71805d54eafa7517af04ae712fbd1b33c10f0ac06e689ec5c0ed2fff7b9"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "d7708f6bf028d2a81f822b0af7837fd89e44ecca61148ad8064249fd23bb0de1",
+        "run": "6a4c13523d3fde9d8e3d1e6a6739b840945db45babbaf3a6c7c62d190b824994"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "96a9b75ddebfd1b761962afd82ea6e4b17d204a8e8c64423bdd57eab8c995368",
+        "run": "76780e569ec5f86efbe3bf4d438f4abcbe6a0db01ddb168f96c499b875288d47"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "78997c889933db515b56dce3549b68939be7677e64ff1957246e583fe229df5d",
+        "run": "c23e6baaf3594360319c1b93944977d25b322881e0e95a0793db71555cc1ac85"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "9080439ce10b2b3af65807105fc55018e361555012101da1323defa1e6e4bdb3",
+        "run": "e2893313dfc698f67c9c10817adf81a401294bb58c00e7d693d15fa90b623b4d"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "a386800789f9d9130a24f697009ff8c8257bba8585801c4f98a1530ba1b8114a",
+        "run": "695d6dcd4fa1b2657775cdea376d3a5ddb4d7c6ab0ec85be2c5290d784d786b6"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "903749de65b59cb52ace9a66d1f29591a33ff6b0289fb0f1f3a1ffc41da345d8",
+        "run": "3cd4eb3293df1f9414343e3a1173f6a7b9f3b83a15dc07cbbf40622fdabfa97b"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "f04e1b8c43e1396f29c3341fff8b5c68a2d0579e3ced5cdb6ebcab3ff5c1915a",
+        "run": "cc17df0d430aaaaa08b05b817f6d9de0397e0e35d66192acaaf016de2df90ab4"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "868cbcca2766faf22a41f64e61f8ec521d3143cb40adbd01de36f71fed61dcaf",
+        "run": "9f5d4e84023f6199283714d2ea99da784365c7f7bb458756aa9c72b386bb9d0c"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 5,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "590ecc09673e65c14b9be516fbf5945355a1e590168a62a85de88818f2b166c7",
+        "run": "a2d2f069c4d02175a8729331ab24262a0bc300fa10ae3bda440a9942fbde190d"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "d413ee5c8bab385691de40ceb446296529d5a385a83865ea982e41166c02a7ac",
+        "run": "724bfb371c225e8b2da7d0006cf742050080794a60cdab0bb15c1f7b371d6abe"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "74a3801ace82261d6dd7ca798871ad7b34f3067c199d6d66a77c89209e986c56",
+        "run": "48b2574684b7a5391234ddc1762dd1f2a2380f996c5331dff28872a8161f7f00"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "74e7eb9743b4679d8055ab8eeee1d41dbeb2ace9ecc9631b34dd5ba4521aa1df",
+        "run": "9164f2164a3453092c155358d3a8a7aaff1afec4d8747e8f892594c00457bcaa"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "5cab15906192f94849e49f545918a74317b6e4d87f8905987ec3049d3b554190",
+        "run": "48e162a0d36583b491eaf314cba3815230eac1ea323791299d00b371b022f043"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "c60634eac7fb6d85ca05d6b296d7dd1bcf6d6ee1e9916edcf5b34711a234bcd7",
+        "run": "4cf88f9ae8d62119951e795c52b3d59f51de9e0bd1155cc563b055a4cd0bfd07"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "49d0a6bdce2436fd6ae68bbd32c2c562acfe50eb677a22814615e89d20bdf0cc",
+        "run": "bc0b9e7464e63122ecc7238ae8624ed850507750100ea469d6a6a36c59c92477"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "99c810e3fe0d1c6a0ae19fdd4b761efbd5a3d0ff363275c3445cd774cdd8f539",
+        "run": "281a45f4e2b9ce15b3d6eb8ed3363d7042729a072649e772730c7e51ed025818"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "03e6c52ea329914dc38ec1ee5739a1218102e635bb223064f79d358f16bca61f",
+        "run": "451eb34eae68da8511d017ba4eea7e5e904ccc069168e95beb82ae41904b0ac0"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "179cd50ec8e0b2e2c544498ef6f9ff60dbd1b7931a3c670124805020a4f3a3dc",
+        "run": "d73c1371d56ce469cf4ee220b6f02fa0fa27ccd7062a2fe2a37ed832f20e98ad"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "d4ae2237c11517260a58cbc55858db5f9693faca7867212bd8206c7c53348ca4",
+        "run": "8b003b0995cce912278a6b4e5cb75aa01381567391e70d517a675aa0d0a01c66"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "900eb536ff8f092ea103eadc99a17e9456c595dc92efe461f9162934bc52d88a",
+        "run": "682aef38334dc8db7a8ab1b3ba91195d3890747094bacd6b31687af415fd4c12"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "d1ba2f6c08b04a58bc0af6a806c3a4493e62549d91e0633d4ce8fec014246987",
+        "run": "b20422c4ad7e851ec3174aff2884feff14fdfd08ff4a039c87c012b54dfc8015"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "7be1b19c24da9d9d3a179e0836f19d7ee76325062aa07f9d6a664347e5911f8f",
+        "run": "81676155465400c99c0ad012025476bb35534c26987eb9a1ec99a4dc225916b9"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "f8a64e4be2e2aaab1f194ca93539c87880135719365c893a11e0a8828044750e",
+        "run": "098dfd4391a0caab5fcd7f09dc5866211940e587b909309eba6015406b7ac54b"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "c6bc879a78eef19265c7ba92654c764b6a8b25365d0d843728d0e6ce80343bba",
+        "run": "bf5ef1e8f1d4ad307619304c4bb17e43b938fcd5ee7230b0207b8e6cf9f72f64"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 6,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "78455c65c1296d371897cb797107a168815fef3e39336858ccc627079d971617",
+        "run": "faeffce88b6e9f512bfa8c1d076a2828c3e105c2d8677f6bcd8fba7b6ecc494b"
+      },
+      "minimumLabelGapAtLegacyOffset": 1
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "9b9245542b265a1ab41189167fae14c66b238a4c558a6e30fec7cc61536d7204",
+        "run": "2cd8d816edbf74813333e52ce9fb0d7ab5d2785fa42bf3dbcc98e13ebcd117db"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "0821de9a84f215132384004bc57543f336bb308d70dc16f654b653767504c5d9",
+        "run": "c9a808516798bc100ab56c846aa10a1d38776f36c5d2de92a5a5da33b6c39fa8"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "82eca0732e95715f506f8177b6522df83ab5246c3737097b5960568bc06db85b",
+        "run": "f17b566109f70be399f365f47c18918c35b8f0969617677aeb28304805ea1a76"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "b28a6e1c883ffa6462561ea51899cdc6058454c1284d7041cb69a68e98bda7e2",
+        "run": "0446293eec5ef99f35e15589eb38c8e30588d2566be8ce3b0c044fd4e2c8c1e2"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "baabc2045789e8904d069851f790bcc2d476310ed8eba521a0002ef77426a6a1",
+        "run": "c5781c785e4c34ad22dd1fa8d1f1b5437b4cfbcdebd4ef8ad0b2bc2fd8cb608c"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "fcf553afcc20ba36a6d2e07662fff82a6812ac83e3d5383176676915946003d1",
+        "run": "d5aeb3f1d1518e2f934c99b5430027c2f121ef8b3d376326cb85a28b6ad728f5"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "f7c052c91eaee3225d412868b94fca80b91065e72191e3308d8081ab7caaaf43",
+        "run": "81a28e02c134daae347aeddd4089ae49817a1779f26a39f4e74025d94f39f59e"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "1d909f03cef5eb3fb74ffbd736fae02526150cf1ea32b0e0fd51327883d433a2",
+        "run": "12355a2282b2944b7877f3e3678b77f90906b0e98526d3a2c7c48a5ec28cec1e"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "a921dc927e8f00a77254ade131533c407553c088062fa4332623dc9e7a8c3159",
+        "run": "9702ca41f3c2e0afd55e9c4e52cba45cc9d94ab5df2985cdf7e84c69c8285bfd"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "8d18d600b77ea7586c85a3e2adcbab33ee327bb96621571e2bf864065a1b5467",
+        "run": "ebeb2957ad436d849864b9170330388ef9465cc0f39f23fcdd0dd5cae8834417"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "78b3f5027de31a059e75d120213812ecb36c57f45c3a77d7d8069b0dd006e7e7",
+        "run": "99aee8eb32e37ebefce8abf0f26fffceca8046f1f194709ec4429a5506880e8f"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "df1197385b07379170f84e33b31bda0ee253a065ee2caa203100c97a738951b4",
+        "run": "5beb83361dc5b3b04f6400b51185dd75b514d4cfd04e61eeeb4217c0c7b3fdef"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "cb8add920090769652640bc15e3e0015e72984e0f1ec7edea5e53424ed3cf434",
+        "run": "3c11fb85b098238d460f21582f85db988f34ddb4e7d15b074342c3d52d109f39"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "2c5cbbb1a32c00d319e8f494671251d77871c915c60d42da97877ad816c9bc75",
+        "run": "4d3652e6b247dd9a4c5556ba83c516e57731b1cafa5a32d4e6a6a0ff964de1c6"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "0e928750273f4198cb5a79757905d65f5b520c133d5ddd48652d358955ead103",
+        "run": "2bef5e36d1992a9c0ae6f60375b0f6deb63f3b9bf1e4ccb8b6567abab579772e"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 10,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "5208c0df2532112b0cdb3dd0796ecd659530ac476842525fb45858011b5bceb2",
+        "run": "c09868dbd0f24a6b6e6d744a140ccd3c8cf660d89a7deb79d3b0e15d50064049"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "7351c270a2884a7ca96d8e5534bf02cff192ff21957109a9edcd55d9991cb201",
+        "run": "cd37893add83593ee0954f1e7f3e9e4798bcd940915e5c5652f5f4912b580522"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "ea5081a7331952339d78d6fec972a4d2e3c0dd9c81154584166a1391a9a985a4",
+        "run": "070320732a972f7dcc8f0fb5f21990c6e8ee20ddad11b33cbc34297a05f6f056"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "8b5b109135547e9a68ab05837f61741ce4a6769e8c9e167f7e94bf8dff474d1f",
+        "run": "a2fd3b7b1232037fdb697a62ba49356284afd728a72c92150b30ec933d7b6791"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "0a8de6e73fd7d1d783153639eabe8c356d85902ce593c934452fb7ac3d1c18d7",
+        "run": "d0b7ced982f0549f1df06b6165fb7f02bacd9e5876c0c0dea8211b31e0d12ce1"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "25a0d73a995c6545f0dfa2b03a708fc2acc49678c8ec589f54eaf6e67dabb9ee",
+        "run": "c5309b19368f11aba315dc276ef9363cc5a581fa23d9d608cfb185a648903fed"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "4ec98f36789ae19d41dc9577d8e33fd52738b27e6a762d1fc489eabcf2dbf8c6",
+        "run": "9f8a6d050f90e13be053ce074b5fffb78a5c910a14d22ddcb366fd79cb0d0703"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "bd06b3e2e0fb6a0a7dd8b8f770a7cb00eaceb2e7d2d333dbc24af1bf60f0cf29",
+        "run": "d10a590f3498040aec90fd839d01c5b89ee314e9c8beeea4b303167ac1c4d814"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "bf578212ad222e1fb9b4501a9265fc04d18ea88284c76270b7ad183c6a0643f6",
+        "run": "185f8078b69ac8effde40791ae5dbb82921db1a49627b67326bc4f4899ada286"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "6d20be40e374a37a470a31d0fbf7ef9bf2c1d61494ec8cca59db86fc5b4fc6a7",
+        "run": "c18a1a721eb0d983657a5dfab892620b666bd3a20434fe1cc77ee42f8c58c40d"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "c6addb1bbe7713676f4a1cd31e678cddccfe19884b7088c52cf711ab02449ef2",
+        "run": "71d4f6b47ce2053b306ac967ec6087e0038b5b9ae709d22f82515f196004b899"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "57cfc6013179efa961b77b6bcad44273953c8d8b6ab8592ec851501e4e1393f4",
+        "run": "4675aa96b63b8d69eb7cb9eac711bf9ba60b7150b38b46f271011c39dd838dd6"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "4c96f4de773f2232843dafe58b559de5089e18fc5ae34128a333f293591b6d6c",
+        "run": "32ffb29a9a2ed53f625be60d1f17ae823ae5cf6845b33c352f9783bc0fd3341a"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "c7659ad0e2b5aac88b8ddd2458c87c72458336734c593fe571c4840666be68e2",
+        "run": "28c83e966d0fbbdb07d0b4de64fe21c9053e51e0ac55b0ef5bc3f90e34b487f7"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "10043cfe32893b21ef7fe0e9ac5747cdab1901a7c4c4414ad1ca71a6906b8d96",
+        "run": "b3b9d744ee4284f6fed8f5f4da166d0db0a086bc5f254e0a34981911db160d34"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "b452f9d183e212290c740f0b929fdfc63b07a6332d6a4ad461d06a80b9d73431",
+        "run": "e12bc3c1cc0dd48dec09d51403d9386e75944be299329ee0c367ee0b7b8c26a0"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 15,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "78d99e9545087c8aeed3460a0916f813e22259a7e7847d02b0568c0629ac2d35",
+        "run": "f82bbd158850e9bfeda7769c06149ff8aeb70462a9c436fc98fea538f3fbbe1e"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "cc1fe515350a9a1b7fe4ecff16b787fab40a9996448751a54cd31d2e00dff62c",
+        "run": "519f43757e9272743f1975fa3a50b85aaff9d7d5cca3d6d0cbd21a53e7eed3e0"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "554711f7287080133111afd82b5600d6a1d7aeab0d7ed3fb09fd9a1ef4824cff",
+        "run": "f98f48430f1461a0cf8a63fc49a4d39d434a93aeb9713b0d5ea8ae4ebd23c4a5"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "2afa8f3bc1724b1b082875b0a88de6b8eaf49ca0a4c546872f58a8a76e824f54",
+        "run": "8b1c0a4f758cd8b10dfa0cfe6315f95369e608aa0087aee5a1e387084882dd35"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "ce62f3cc86b7e5eca1e6487575c2473d651fdd27addad7fe1697df38717470ad",
+        "run": "f0dbcd9897c60b81ebd69c66f205f1798d89efd0e805196f1877753d321b31ca"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "5ad5b768802e2f3df5a2a244d2ad38521f6114487475cbd432240e44c7a8bbde",
+        "run": "fbfc987fe1ae97229c61dc4cad7586e0ee9f62e80f2381d17639426e13d540d2"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "1996d52312eb8f6604f618acc6203ecbac064efcc1041c7666f598aefa702148",
+        "run": "c51304aaf0736235e5077fc739db96df8e8a3b54268d5ea25427a8c43a1766da"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "91ec486bfa228b1a7a3131a1892fe13d7bf45ec5b30150ec331edaefb56f1a56",
+        "run": "e63a2f64f3c452f2279dd81397c012e02d834377158ddc6b39f67a4ad545ed84"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "8108165b7c6210ce9916e7cdb00d63d50faed132baf8ce405bfb5f321730b810",
+        "run": "fd4eaf160f5da9a24937861e663244eda0945e7dc5c2f969cf7d0f9ce14c622e"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "bc5b2aedf9613d26cff1e50d8aa3dc6f1da1b097ab2151d421bbe01f17072cfe",
+        "run": "aff77815ffa4d6939edc705adaf3340c7bb874275d3902e82527211a0f6315a9"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "f75a4cb2dbd553cfc457af72dcd139a133d9e27b64cde632d74fddfd610be307",
+        "run": "1a5545ad1010db5a76e0974608e9dd73224985569808cce59f3bba5b724c9d53"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "3d9d390919da856e61ee19867f59085118b5f563e1fe43191ccc6b890d2d3f3a",
+        "run": "3087b0c73d70a6284758718a02da509cfb402608761e7f789ef0747dc01fc7ea"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "e43dc8fdfa9e35a17c0be749e0d479fd276556dc6dcf297ca4e84cc421874d98",
+        "run": "44da19128f9ae90a52699eb629800cb9321f372c0f8dd369b5575f60952b82c1"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "81592ea2bdbecce2661848692e7d9cb268e171fa65d8e4665a1aa08ee3b3470b",
+        "run": "c257f009572261099af5cede1f22e5418c18d4678901229c6ffa5d2253bcd739"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "f8762922396310ccf907a1a098298a8dbfc6a67fe006efa84f76c89c623608ce",
+        "run": "6e4a8522698e9304ae23b5c97ef7daf3e7d3424b290e74292b42d4ed8bdd4aed"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "871833208575efedcb123b14172fbd0785731b511c61b8595cafe8411cc164c7",
+        "run": "166b8b38fceacbb884816fa35f542d2646f887e8d05b59d3f34539dfee71e339"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 20,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "8f2524dd06a54fc42ff415076d8b54bc6a9fc350a6d9c7fd869267a0ef633279",
+        "run": "381b3542cde76689c1bcd56c85e9e1d865ec759661d5679125564b698aadf17d"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "6fd929f57c132cdc3f0ec27e37fbc0a6fbbadd055138b98d25d7472badc0a88a",
+        "run": "066c05924aae60e05651eaa7b002aaed1a4bb9bd223cf5ebd23f72e483c4f45f"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "65aa3dc0a2a6d5e364424973cadd3e7ca69931ca453952ad6533b87fd8b0cdea",
+        "run": "daba995654c21eeb74f3aab4a07a711f942e03842af25b0875d6b4cf020bbd4f"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "c4f715979b2788d218fbc07696f7b26e829093487f78a3451cacf775f6f8d34c",
+        "run": "43506cdb505147b764cf503d0fd93130d3d513cb72c0081989e4be583d6d970c"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 8,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "eea1465eaf76cfa979d10b98fb22435333b8fe831e529c5543e2eec3f8082286",
+        "run": "a9b21e154c68ee6a4bbec158a839f15289febcff82c2f95ee41b2a59a2d6d1b8"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "2672d6a602368873735897b195cb1b60ac4d7e7704c73e385baf9d7fed3171ab",
+        "run": "2da2d2eee56248986803205d19c12520bf15191a0cf7361b7b4400ea7e029d9a"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "920684843bd8ee26cff82349138324b772a14726ef63d098feaf0ec210a1f625",
+        "run": "39dbd4357586959c6b12513c928c40b1d0697795318b48ebb6d7e111f6f2aaf8"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "bcd327037d50264b5cdb5487f8340ef2aaa463231a47903eab8098f1abddb25f",
+        "run": "077df74f089e4196842036ab0e0429fd1ad96817e610ba0e0541d0801c6cc8e6"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 14,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "8472267c1b6164098645bb7db5614f80f072381916933aa7284c318c97afce7b",
+        "run": "cbe6c3ceffd1ec343d8552373337ca7f78fdde30b5e7a5b3dca29a5a4c8d9f20"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "9935edaacf07620a28adcba5953439c34b0cc384bebd1cb5e80bdc245ba4d8a9",
+        "run": "47b8224a88d9e653108a0e33e3cca657a096a300c9764fe4542bb01d1e9be9fc"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "7593834c0b9bf4c984ade6b40b658d872eab02fc77995f24d6ad705ebeaee227",
+        "run": "df438093931ff46ba952bb215da1cb7bf0936a93efae05ac5bc79c119172dd13"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "d7d39f74fcf166cfb7b3088534c5895257a77e64393c9fcdc140b8fbd3f5e4c3",
+        "run": "577f9cd01c8683cfa0b6f197fcd7755b53a49a306f527b02c8eebf9fd694d180"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 17,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "42e9b03fba9a6a003a0b78d393a2900e69c3dad3773c42a0ab84233aef8e0681",
+        "run": "4cfebc77c157989bddbff1f57fbe36f8595899ef0eb57acccb0c6fd5db52da14"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "64459dd2c8f7c6d88fcdf891abd0bff6d322e52a6b77d1087c566a41b7ef9f2e",
+        "run": "1eacd2ad6d70dc8646d23d520c2b5498bfd6c5429858d1efda1056f69a1fcc3e"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 8,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "27aec6b3fbf78004637d3c963f4e83e88939c40809aab9c5fef7ca719c7e6c8a",
+        "run": "40aba347ab8b90806b765b13f25ccb27b0dcba0bfb38d63422aa0b6fd6541793"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 5
+      },
+      "rgbaHashes": {
+        "idle": "2a5b65e30e0ced0b73e985b0f8dc409be4a3f25c876ecdcb5c83a09fcd5bec2e",
+        "run": "25f80f6163774f55068c1a59c68def81294f6116b9ab0237458db83071a1f1d6"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    },
+    {
+      "person": {
+        "skin": 4,
+        "hair": 24,
+        "eyes": 3
+      },
+      "outfit": {
+        "tops": 28,
+        "bottoms": 13,
+        "shoes": 9
+      },
+      "rgbaHashes": {
+        "idle": "31b3957519e0679aa0b838b21a26af41027b00bf6df98499d242ba01ab91c357",
+        "run": "859060013200d9d06b71b327cb8ebaed3db930139c363e5e36ec395a9c86122f"
+      },
+      "minimumLabelGapAtLegacyOffset": 3
+    }
+  ]
+}

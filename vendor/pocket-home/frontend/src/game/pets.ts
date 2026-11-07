@@ -92,6 +92,8 @@ export type PetSim = {
   play: number;
   /** Loved pets sometimes start a little game of their own while they wander. */
   playful: boolean;
+  /** Holding a caught ball on the way back to the person who threw it. */
+  carrying: boolean;
 };
 
 /** How long a pat or a catch keeps the pet playing. */
@@ -108,6 +110,7 @@ export const newPetSim = (id: string, at: Tile): PetSim => ({
   wait: 0.5,
   play: 0,
   playful: false,
+  carrying: false,
 });
 
 /** Pick a random reachable floor tile within `radius` tiles. */
@@ -173,6 +176,11 @@ export function stepPet(p: PetSim, dt: number, grid: number[][], rng: () => numb
     return;
   }
   p.anim = 'idle';
+  // A pet holding a ball waits for its route back instead of wandering off or curling up.
+  if (p.carrying) {
+    p.sleeping = false;
+    return;
+  }
   p.wait -= dt;
   if (p.wait > 0) return;
   p.sleeping = false;
@@ -198,12 +206,14 @@ export function startChase(p: PetSim, grid: number[][], target: Tile): boolean {
   if (here.x === target.x && here.y === target.y) {
     p.path = [];
     p.sleeping = false;
+    p.carrying = false;
     return true;
   }
   const path = findPath(grid, here, target);
   if (!path || path.length < 2) return false;
   p.path = path.slice(1);
   p.sleeping = false;
+  p.carrying = false;
   p.play = 0;
   p.wait = 0;
   return true;

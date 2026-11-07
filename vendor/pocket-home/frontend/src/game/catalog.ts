@@ -15,6 +15,9 @@ export type Rect = { x: number; y: number; w: number; h: number };
 export type Rotation = 0 | 90 | 180 | 270;
 export type ItemFacing = { sprite: Rect; spriteSheet?: ItemSheetKey };
 
+/** Tapping a placed copy of this item does something. Only launching the Games screen exists so far. */
+export type Interaction = { type: 'launch'; target: 'games' };
+
 export type CatalogEntry = {
   key: string;
   kind: Kind;
@@ -32,6 +35,7 @@ export type CatalogEntry = {
   /** Given (already placed) to every new room, top-left tile. */
   starter?: { x: number; y: number };
   foodValue?: number; // fullness restored when fed to a pet
+  interaction?: Interaction;
 };
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -135,6 +139,11 @@ const roomItem = (
   footprint: { w, h },
   blocksWalking: placement === 'floor',
   ...preparedSprite(key),
+});
+
+const withGamesLaunch = (entry: CatalogEntry): CatalogEntry => ({
+  ...entry,
+  interaction: { type: 'launch', target: 'games' },
 });
 
 export const CATALOG: CatalogEntry[] = [
@@ -242,9 +251,14 @@ export const CATALOG: CatalogEntry[] = [
   roomItem('kitchen_counter_wide', 'furniture', 'Wide cream counter', 85, 'floor', 4, 1),
   roomItem('kitchen_cupboard_olive', 'decor', 'Olive wall cupboard', 45, 'wall', 2, 2),
   roomItem('kitchen_cupboard_cream', 'decor', 'Cream wall cupboard', 40, 'wall', 2, 2),
-  roomItem('dining_table_oak', 'furniture', 'Oak dining table', 80, 'floor', 3, 2),
-  roomItem('dining_table_rustic', 'furniture', 'Rustic dining table', 80, 'floor', 3, 2),
-  roomItem('dining_table_round', 'furniture', 'Round cream table', 65, 'floor', 2, 2),
+  // The sit-down tables are the house's card tables: tap one to open Mini-games (#24).
+  withGamesLaunch(roomItem('dining_table_oak', 'furniture', 'Oak dining table', 80, 'floor', 3, 2)),
+  withGamesLaunch(
+    roomItem('dining_table_rustic', 'furniture', 'Rustic dining table', 80, 'floor', 3, 2),
+  ),
+  withGamesLaunch(
+    roomItem('dining_table_round', 'furniture', 'Round cream table', 65, 'floor', 2, 2),
+  ),
   roomItem('dining_chair_oak', 'furniture', 'Oak dining chair', 25, 'floor', 1, 1),
   roomItem('dining_chair_cream', 'furniture', 'Cream dining chair', 30, 'floor', 1, 1),
   roomItem('dining_bench_oak', 'furniture', 'Oak dining bench', 45, 'floor', 2, 1),
