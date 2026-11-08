@@ -355,3 +355,18 @@ def test_last_ran_iteration_counts_deadline_cut_rounds(journal):
     journal.finish_iteration(b, analyzed=8, skipped=2, duration_s=1, completed=False)      # cut by deadline: ran
     journal.start_iteration(False)                                                          # killed: never finished
     assert str(journal.last_ran_iteration()["_id"]) == b
+
+
+def test_finish_iteration_records_peak_memory(journal):
+    it = journal.start_iteration(dry_run=True)
+    journal.finish_iteration(it, analyzed=1, skipped=0, duration_s=1.0, completed=True)
+    assert journal.db.iterations.find_one()["peak_rss_mb"] > 0
+
+
+def test_iteration_check_flag_imports_the_heavy_stack(monkeypatch, capsys):
+    from lab import iteration, qh_adapter
+
+    called = []
+    monkeypatch.setattr(qh_adapter, "_import_quantharness", lambda: called.append(1))
+    assert iteration.main(["--check"]) == 0
+    assert called and "imports ok" in capsys.readouterr().out

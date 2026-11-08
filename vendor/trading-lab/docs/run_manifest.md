@@ -42,4 +42,8 @@ each one gets a line under "Changes during the run" with its date, commit and re
 
 ## Changes during the run
 
-(none yet)
+- 2026-10-27 (deployed 22:58 ET, after the close; trading-bot `af87b19`, ai-digest `f657cb0`): reliability fix, no strategy
+  change. The Tue 09:31 round stalled with no output for about 20 min, then again after the AMZN decision, and was
+  killed at 55 min (alerts `iteration_failed`, `heartbeat_missing`; 9 of 10 tickers were done, AMZN's intent was lost).
+  Cause: alpaca-py's requests session has no timeout, so a stalled socket blocks forever. Every alpaca-py client now
+  sends a 20 s timeout; a timeout raises like any other error and costs one ticker, not the round.

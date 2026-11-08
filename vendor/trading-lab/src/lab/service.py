@@ -78,6 +78,7 @@ async def health():
 
 
 def _health_status(ops) -> tuple[dict, int]:
+    from lab.journal import peak_rss_mb
     from lab.telegram_bot import digests as dg
     from lab.telegram_bot.monitor import heartbeat_problem
 
@@ -87,7 +88,7 @@ def _health_status(ops) -> tuple[dict, int]:
     problem = heartbeat_problem(now, dg.market_session(now.date()), now, finished,
                                 running=_state["child"] is not None, started_at=_state["started_at"])
     body = {"status": "degraded" if problem else "ok", "problem": problem, "paused": ops.journal.is_paused(),
-            "dry_run": ops.broker.dry_run, "iteration_running": _state["child"] is not None,
+            "dry_run": ops.broker.dry_run, "iteration_running": _state["child"] is not None, "service_rss_mb": peak_rss_mb(),
             "last_completed_iteration": finished.isoformat() if finished else None, "mode": _state["mode"]}
     return body, (503 if problem else 200)
 
@@ -146,6 +147,34 @@ async def iteration_job(context) -> None:
     if not session or not (session.open <= now < session.close):
         return
     await run_iteration_child("scheduled")
+
+
+async def preflight_job(context) -> None:
+    """After a (re)start with the market closed, import the child's heavy stack once. A rebuild that drops a
+    dependency (2026-11-02: python-dateutil 4.0 no longer pulled in `six` for mplfinance) otherwise surfaces only
+    when the next round crashes. Skipped in session: a live round would hit the same error, and memory is tight."""
+    from lab.telegram_bot import digests as dg
+
+    ops, now = _state["ops"], datetime.now(NY)
+    session = await asyncio.to_thread(dg.market_session, now.date())
+    if (session and session.open - timedelta(minutes=5) <= now < session.close) or _state["child"] is not None:
+        return
+    src_dir = str(Path(__file__).resolve().parents[1])
+    env = {**os.environ, **CHILD_ENV, "PYTHONPATH": os.pathsep.join(p for p in (src_dir, os.environ.get("PYTHONPATH", "")) if p)}
+    proc = await asyncio.create_subprocess_exec(sys.executable, "-m", "lab.iteration", "--check", env=env,
+                                                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=180)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        out = b"timed out after 180 s"
+    if proc.returncode != 0:
+        tail = "\n".join(out.decode(errors="replace").strip().splitlines()[-6:])
+        alerts.raise_alert(ops.journal, "preflight_failed", f"The iteration child cannot start (exit {proc.returncode}); "
+                           f"rounds will fail until fixed.\n{tail}")
+    else:
+        log.info("preflight ok: iteration child imports load")
 
 
 async def earnings_job(context) -> None:
@@ -220,6 +249,7 @@ async def start() -> None:
     jq.run_custom(earnings_job, job_kwargs={"trigger": CronTrigger(day_of_week="mon-fri", hour=8, minute=0, timezone=NY),
                                             "coalesce": True, "misfire_grace_time": 3600}, name="trading_earnings")
     jq.run_once(earnings_job, when=90, name="trading_earnings_start")
+    jq.run_once(preflight_job, when=30, name="trading_preflight")
     # Retried for 10 min: right after a deploy the old instance may still hold the iteration lock.
     jq.run_repeating(catch_up_job, interval=120, first=60, last=660, name="trading_catch_up")
 

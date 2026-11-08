@@ -22,6 +22,7 @@ THROTTLE_MINUTES = {
     "trader_stopped": None,
     "flatten": None,
     "earnings_unavailable": 24 * 60,
+    "preflight_failed": 60,
 }
 
 
