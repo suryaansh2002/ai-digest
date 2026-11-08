@@ -18,6 +18,7 @@ from lab.broker import CLOSE_PREFIX, ENTRY_PREFIX, client_order_id
 from lab.config import NY
 from lab.decision import OrderIntent, map_decision, reanchor_long_levels
 from lab.earnings import Report, sessions_until
+from lab.journal import release_memory
 from lab.risk_guards import AccountSnapshot
 from lab.sizing import size_long
 
@@ -126,6 +127,8 @@ class TradingCore:
             skipped += not did_analyze
             if did_analyze:
                 durations.append(time.monotonic() - t_ticker)
+            release_memory()
+            j.note_memory(it)
 
         j.finish_iteration(it, analyzed=analyzed, skipped=skipped, duration_s=time.monotonic() - t0, completed=completed)
         j.heartbeat("trader_iteration")

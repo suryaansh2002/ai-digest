@@ -57,6 +57,18 @@ def peak_rss_mb() -> float:
     return round(peak / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
 
 
+def release_memory() -> None:
+    """Collect garbage and hand freed heap back to the OS (glibc); the child lives under a 512 MB container limit."""
+    import ctypes
+    import gc
+
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass                                # not glibc (macOS dev machines): nothing to trim
+
+
 class Journal:
     def __init__(self, db: Database):
         self.db = db
@@ -112,6 +124,12 @@ class Journal:
         self.db.iterations.update_one({"_id": ObjectId(iteration_id)}, {"$set": {
             "tickers_analyzed": analyzed, "tickers_skipped": skipped, "duration_s": round(duration_s, 1),
             "completed": completed, "note": note, "finished_ts": now_ny(), "peak_rss_mb": peak_rss_mb()}})
+
+    def note_memory(self, iteration_id: str) -> None:
+        """Record the child's peak memory so far; a round killed for memory still shows how far it got."""
+        from bson import ObjectId
+
+        self.db.iterations.update_one({"_id": ObjectId(iteration_id)}, {"$max": {"peak_rss_mb": peak_rss_mb()}})
 
     def last_ran_iteration(self) -> dict | None:
         """Last iteration that finished having analyzed at least one ticker (complete or cut by its deadline)."""

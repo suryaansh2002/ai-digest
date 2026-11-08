@@ -370,3 +370,12 @@ def test_iteration_check_flag_imports_the_heavy_stack(monkeypatch, capsys):
     monkeypatch.setattr(qh_adapter, "_import_quantharness", lambda: called.append(1))
     assert iteration.main(["--check"]) == 0
     assert called and "imports ok" in capsys.readouterr().out
+
+
+def test_note_memory_records_peak_and_release_memory_runs(journal):
+    from lab.journal import release_memory
+
+    it = journal.start_iteration(dry_run=True)
+    journal.note_memory(it)
+    assert journal.db.iterations.find_one()["peak_rss_mb"] > 0
+    release_memory()
