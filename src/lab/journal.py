@@ -48,6 +48,15 @@ def connect(uri: str | None = None, db_name: str | None = None) -> Database:
     return client[db_name or os.environ.get("TRADING_MONGO_DB", "").strip() or DEFAULT_DB]
 
 
+def peak_rss_mb() -> float:
+    """This process's peak resident memory (Render's 512 MB limit kills the child with SIGKILL, leaving no trace)."""
+    import resource
+    import sys
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss      # KB on Linux, bytes on macOS
+    return round(peak / (1024 * 1024 if sys.platform == "darwin" else 1024), 1)
+
+
 class Journal:
     def __init__(self, db: Database):
         self.db = db
@@ -102,7 +111,7 @@ class Journal:
 
         self.db.iterations.update_one({"_id": ObjectId(iteration_id)}, {"$set": {
             "tickers_analyzed": analyzed, "tickers_skipped": skipped, "duration_s": round(duration_s, 1),
-            "completed": completed, "note": note, "finished_ts": now_ny()}})
+            "completed": completed, "note": note, "finished_ts": now_ny(), "peak_rss_mb": peak_rss_mb()}})
 
     def last_ran_iteration(self) -> dict | None:
         """Last iteration that finished having analyzed at least one ticker (complete or cut by its deadline)."""
