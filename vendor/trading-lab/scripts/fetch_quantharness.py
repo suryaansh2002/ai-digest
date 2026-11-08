@@ -16,12 +16,36 @@ import io
 import shutil
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+BACKOFF_S = (5, 15, 30, 60)       # a GitHub 504 failed a Render build on 2026-11-08; retry before giving up
+
+
+def download(repo: str, sha: str) -> bytes:
+    """Try GitHub's archive, codeload and API tarball URLs (all addressed by SHA), with backoff between rounds."""
+    owner_repo = repo.split("github.com/", 1)[-1]
+    urls = [f"{repo}/archive/{sha}.tar.gz", f"https://codeload.github.com/{owner_repo}/tar.gz/{sha}",
+            f"https://api.github.com/repos/{owner_repo}/tarball/{sha}"]
+    last: Exception | None = None
+    for attempt in range(len(BACKOFF_S) + 1):
+        for url in urls:
+            print(f"Downloading {url}", flush=True)
+            try:
+                with urllib.request.urlopen(url, timeout=120) as resp:
+                    return resp.read()
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+                last = exc
+                print(f"  failed: {exc}", flush=True)
+        if attempt < len(BACKOFF_S):
+            print(f"Retrying in {BACKOFF_S[attempt]} s", flush=True)
+            time.sleep(BACKOFF_S[attempt])
+    raise SystemExit(f"Could not download QuantHarness {sha[:7]}: {last}")
 
 
 def main() -> int:
@@ -37,15 +61,13 @@ def main() -> int:
         print(f"QuantHarness {sha[:7]} already at {dest}")
         return 0
 
-    url = f"{repo}/archive/{sha}.tar.gz"
-    print(f"Downloading {url}")
-    with urllib.request.urlopen(url, timeout=120) as resp:
-        data = resp.read()
+    data = download(repo, sha)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         roots = {m.name.split("/", 1)[0] for m in tar.getmembers()}
-        expected = f"{repo.rsplit('/', 1)[-1]}-{sha}"
-        if roots != {expected}:
-            raise SystemExit(f"Unexpected archive layout {roots}; expected {expected}")
+        # archive/codeload name the root <repo>-<full sha>; the API tarball names it <owner>-<repo>-<short sha>.
+        if len(roots) != 1 or not (root := next(iter(roots))).endswith((sha, sha[:7])):
+            raise SystemExit(f"Unexpected archive layout {roots}; expected a root ending in {sha[:7]}")
+        expected = root
         tmp = dest.parent / f".qh_tmp_{sha[:7]}"
         shutil.rmtree(tmp, ignore_errors=True)
         tar.extractall(tmp, filter="data")
