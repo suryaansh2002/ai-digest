@@ -1,5 +1,69 @@
 # Release notes
 
+## 11 November 2026
+
+A wooden floor, selling furniture back to the store, and rotating for dining tables and chairs, desks, shelves, cabinets, armchairs and rugs. One pull request (#91), one database migration (0023) and a catalogue update, no server change.
+
+### A wooden floor (#88)
+
+- **Wooden parquet** joins the free floors in the Shop's Floors tab: a warm herringbone wood. It uses artwork already in the project (an unused block of the room-tile sheet), so there is no new artwork or licence.
+
+### Sell furniture back (#89)
+
+- Open **Edit room → Inventory**. Each stored piece you bought has a **Sell** button showing what it pays. Tap it, check the amount, tap **Sell**: the coins go to your shared wallet and the piece disappears for both of you straight away.
+- **Full price in the first week** after buying, then **1 coin less for every further full week** you have owned it, but never less than **half of what you paid**. With several copies, Sell sells the one worth the most.
+- Walls, floors, food and eggs can't be sold, and a piece placed in the room has to be stored first. (The free starter furniture can be sold too, see below.) If you both sell the same piece, it is paid once. You need a connection.
+- Behind the scenes each item now remembers what was paid, so a refund can never be more than you paid and a later price change does not alter it.
+
+### Default furniture can be sold, and bought (#95)
+
+- The four pieces every house starts with, the **Cozy bed, Little sofa, Small table and Leafy plant**, are now in the Shop (70, 60, 40 and 20 coins) and can be **sold back for their full Shop price**, from Inventory like any other piece (store it first if it is placed). They are still free and already placed in a brand-new house.
+- Because they cost nothing to start with, selling all four is a one-time 190 coins. Changing that is one line in the server's `sell_item` if you want a different rule.
+
+### Your partner hears when you come home (#98)
+
+- When you open the app and your partner is **not** there, they get a notification: "Suryaansh is in the Living room. Come and say hi." The room name is the one you are in.
+- **At most once an hour per person**, however often you open and close the app, and none if your partner is already in the house. The app waits a few seconds after opening to be sure they haven't just arrived too.
+- It is kept in the Notification history like the other notifications.
+- **Turn it off** in Settings → Notifications → "Tell my partner when I come home" (on by default, per device).
+- The server decides who is told, what it says and whether the hour has passed (the cooldown is claimed atomically, so two phones can't both send); the hour can be changed with the server setting `POCKET_ARRIVAL_COOLDOWN_MINUTES`.
+
+### More furniture you can rotate (#90, first part)
+
+- Until now only the two cosy sofas could turn. Now **Rotate** also works on the **oak and cream dining chairs** (all four directions), the **oak and rustic dining tables** (a second orientation, so a wide table can stand the other way), and the **three oak bookshelves, the cream display cabinet, the cookbook hutch and the two writing desks** (front and back).
+- These are real drawings from the same free pack the sofas came from, so they look right. A turn must still fit around furniture and walking paths, as before.
+- **Rugs and armchairs turn too.** Every **rug and bath mat** (for example the Blue and gold rug) turns to its other orientation, and the **cream and grey cosy armchairs** turn to face right or left. These use the same picture turned a quarter turn, which is exact for flat rugs and looks right for the armchairs drawn from above. It is a deliberate exception to using only real drawings, recorded in `docs/ASSETS.md`.
+- **Still not rotatable:** beds, the other sofas and everything drawn straight on, because turning those looks wrong and no real drawings of them have been found yet (tracked in #10). #90 stays open for those.
+
+### Fix: new artwork now reaches phones that already had the app (#93)
+
+- **What went wrong:** right after the rotation release, rotating the cream cosy armchair drew chopped pieces of a sofa, the blue and gold rug disappeared when rotated, and the sofas broke too. Nothing was lost; the saved furniture was fine. The app on the phone kept using the old, shorter artwork sheet it had saved earlier, while the new code looked for the new pieces in a taller one.
+- **Why:** the saved-copy cache treated everything in the app's `assets` folder as "never changes", so an updated picture or sound was never downloaded again by a device that already had it. This applied to all the copied artwork and audio, not only furniture.
+- **Fix:** only the app's own generated files are treated as unchanging now; pictures and sounds are re-downloaded when they change. Tests check this in the built app.
+- **What you do:** open the app and accept the update banner when it appears. If rotating still looks wrong, clear the site data for the app once (or remove and re-add it to your home screen) and reopen it.
+
+### Deployment notes
+
+1. **Frontend:** deployed by Vercel from main.
+2. **Database, applied on 11 November 2026:**
+   - `backend/supabase/migrations/0023_sell_back.sql` was applied to the hosted database by hand. Before and after, the items fingerprint (10 items) and the shared coins (62) were identical. Six bought items now carry their catalogue price as price paid and the four free starter pieces carry 0. `buy_item` records the price, `sell_item` and the refund function exist, and items now send full rows on delete.
+   - `backend/supabase/seed_catalog.sql` was then run: 164 catalogue rows (the wooden floor added) and 29 pieces that may rotate (the two cosy sofas, the 11 real-view pieces, the two armchairs and the 14 rugs and mats).
+   - The frontend deployed from main when #91 merged, so selling, the wooden floor and the new turns work together.
+3. **No server update.**
+4. **Default furniture (#95), applied on 11 November 2026:** `backend/supabase/migrations/0024_sell_starter_pieces.sql` and then `backend/supabase/seed_catalog.sql` were applied to the hosted database by hand. Before and after, the items fingerprint (10 items, including price paid) and the shared coins (62) were identical. The four starter pieces now have Shop prices (bed 70, sofa 60, table 40, plant 20) and are purchasable, the catalogue has 164 rows and 29 rotatable pieces, and `sell_item` pays a free starter piece its full Shop price.
+5. **Arrival notifications (#98), not yet applied:** needs the `ai-digest` server updated (the new `/v1/presence/arrived` endpoint) **and** `backend/supabase/migrations/0025_arrival_notifications.sql` applied to the hosted database. Order: the migration first, then the server push, then the frontend (which deploys by itself on merge). Until the server is updated the app's request gets a not-found answer and is ignored; nothing breaks.
+
+### Known limits and follow-ups
+
+- **Not tried on a real iPhone,** only in browser engines.
+- **Existing furniture:** everything bought before this update is treated as bought at today's catalogue price, so older pieces already have a little depreciation. The free starter pieces are recognised by being created with the house.
+
+| PR | Title | Closes |
+|---|---|---|
+| #91 | A wooden floor, selling furniture back and more rotatable furniture | #88, #89, part of #90 |
+
+---
+
 ## 7 November 2026
 
 Pets now bring the ball back, each kind of pet shows delight in its own way, you can look back at every nudge and notification, and the in-app guide is brought up to date. Two pull requests (#82 and #86). #86 adds one database migration (0022) and a server update, which are not live until applied (see Deployment notes).
@@ -28,7 +92,11 @@ Pets now bring the ball back, each kind of pet shows delight in its own way, you
 ### Deployment notes
 
 1. **Pets (#82), frontend only:** deployed by Vercel from main. Older apps ignore the new "carrying" hint, so a mixed pair of phones still works.
-2. **History (#86), three steps, in this order:** apply `backend/supabase/migrations/0022_notification_history.sql` to the hosted database; push the updated server to the `ai-digest` repo so Render redeploys it; the frontend deploys by itself. Until the migration is applied the history screen shows "Couldn't load your history", and until the server is updated nothing new is recorded. Nothing else breaks: sending a nudge or notification never depends on the history. **Status when this was written: none of these has been done on the hosted services.**
+2. **History (#86), applied on 7 November 2026:**
+   - **Database:** migration `0022_notification_history.sql` was applied to the hosted database by hand (the table did not exist beforehand; afterwards it has row-level security on, one read policy, read-only access for signed-in users, none for anonymous, and no rows). No existing table or data was touched.
+   - **Server:** the updated server was pulled into the `ai-digest` repo (its 97 tests pass with the vendored copy) and pushed to its `main`, so Render rebuilds it. Render keeps the old version serving while it builds, so the health check cannot show which version is live.
+   - **Not yet confirmed:** that the new server is live and records a message. The first nudge sent after the rebuild is the real test; it should appear in both people's Notification history.
+   - Until the new server is live, nothing new is recorded and the screen simply shows "Nothing here yet". Sending nudges and notifications never depends on the history.
 
 ### Known limits and follow-ups
 

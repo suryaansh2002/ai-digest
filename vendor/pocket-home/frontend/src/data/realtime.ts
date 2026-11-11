@@ -26,6 +26,7 @@ import { supabase } from './supabase';
 import type { Room } from './types';
 import { loadAreas, useAreas } from './areas';
 import { reconcileAreaPurchase } from './areaPurchases';
+import { scheduleArrival } from './arrival';
 
 /**
  * One channel per room: presence (who's online), broadcast `move` (avatar positions) and
@@ -37,6 +38,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
   let stopped = false;
   let retries = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelArrival: (() => void) | undefined;
   const scope = () =>
     !stopped &&
     useSession.getState().room?.id === roomId &&
@@ -271,6 +273,9 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
           retries = 0;
           useLive.setState({ connection: 'connected' });
           void ch.track(presence());
+          // Tell my partner I am home, after presence has had a moment to show whether they already are.
+          cancelArrival?.();
+          cancelArrival = scheduleArrival(current);
           void refreshRoom(roomId).then(() => {
             if (current()) void resyncAreas();
           });
@@ -322,6 +327,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
   connect();
   return () => {
     stopped = true;
+    cancelArrival?.();
     offMove();
     offPets();
     offPetFx();

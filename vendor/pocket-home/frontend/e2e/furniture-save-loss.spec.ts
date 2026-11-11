@@ -22,7 +22,7 @@ test('a committed pose with a lost acknowledgement is reconciled without another
   await page.getByRole('button', { name: 'Room', exact: true }).click();
   await page.getByRole('button', { name: 'Edit room' }).click();
   await page.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await page.getByRole('button', { name: /Rose cosy sofa/ }).click();
+  await page.getByRole('button', { name: /^Rose cosy sofa/ }).click();
   const point = await canvasTile(page, { x: 4, y: 8 });
   await page.mouse.click(point.x, point.y);
   await page.getByRole('button', { name: 'Place item', exact: true }).click();

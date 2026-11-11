@@ -20,7 +20,7 @@ test('purchases, placement constraints, decorating and themes sync to the partne
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Round stool/ }).click();
+  await a.getByRole('button', { name: /^Round stool/ }).click();
   const blocked = await tileScreen(a, { x: 10, y: 5 });
   await a.mouse.click(blocked.x, blocked.y);
   await expect(a.getByRole('button', { name: 'Place item' })).toBeDisabled();

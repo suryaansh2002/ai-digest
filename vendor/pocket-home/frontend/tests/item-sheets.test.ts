@@ -10,7 +10,7 @@ import { ITEM_SHEETS, itemSheetKey, loadItemSheets, preparedSprite } from '../sr
 describe('prepared room artwork', () => {
   it('retains old-sheet defaults and maps all selected artwork to real bounded images', () => {
     const original = CATALOG.filter((entry) => !(entry.key in art.frames));
-    expect(original).toHaveLength(50);
+    expect(original).toHaveLength(51); // 50 + the wooden parquet floor (#88)
     expect(original.every((entry) => itemSheetKey(entry) === 'interiors')).toBe(true);
     expect(Object.keys(art.frames)).toHaveLength(113);
     const counts = { interiors: 0, room_furniture: 0 };
@@ -35,7 +35,7 @@ describe('prepared room artwork', () => {
       const png = readFileSync(new URL(`../public${metadata.sheet.url}`, import.meta.url));
       expect(createHash('sha256').update(png).digest('hex')).toBe(metadata.sheet.sha256);
     }
-    expect(Object.keys(facings.frames)).toHaveLength(6);
+    expect(Object.keys(facings.frames)).toHaveLength(39); // 6 sofa views + 15 native + 18 turned (#90)
   });
 
   it('queues only uncached sheets', () => {

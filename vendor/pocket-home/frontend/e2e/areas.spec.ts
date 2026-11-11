@@ -47,16 +47,45 @@ test('room purchases, rename, local presence and furniture stay in their own roo
     true,
   );
 
+  // Buying needs the house's room list loaded. Right after the room purchase it reloads for a moment; the Shop
+  // button can look ready a frame before the action is, and an action in that moment is refused with no request.
+  await expect
+    .poll(() =>
+      a.evaluate(() => {
+        const s = window.__pocket.areas.getState();
+        return s.status === 'ready' && s.complete && !!s.activeAreaId;
+      }),
+    )
+    .toBe(true);
   await a.getByRole('button', { name: 'Shop', exact: true }).click();
-  await a
+  const buy = a
     .getByRole('listitem')
     .filter({ hasText: 'Round stool' })
-    .getByRole('button', { name: 'Buy' })
-    .click();
+    .getByRole('button', { name: 'Buy' });
+  const bought = a.getByText('Bought Round stool');
+  const refused = a.getByText('Reconnect and load your house');
+  await buy.click();
+  // Normally this is bought at once. If the house was still settling, the app says so and does nothing; tap
+  // again once it is ready, as a person would. Anything else (neither message) fails here with that reason.
+  await expect(bought.or(refused), 'the purchase was neither made nor refused').toBeVisible();
+  if (await refused.isVisible()) {
+    await expect
+      .poll(() =>
+        a.evaluate(() => {
+          const s = window.__pocket.areas.getState();
+          return s.status === 'ready' && s.complete && !!s.activeAreaId;
+        }),
+      )
+      .toBe(true);
+    await expect(refused).toHaveCount(0);
+    await buy.click();
+  }
+  // Wait for the purchase to finish before leaving the Shop: the stool only reaches the Inventory once it has.
+  await expect(bought).toBeVisible();
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Round stool/ }).click();
+  await a.getByRole('button', { name: /^Round stool/ }).click();
   const free = await tileScreen(a, { x: 3, y: 9 });
   await a.mouse.click(free.x, free.y);
   await a.getByRole('button', { name: 'Place item' }).click();

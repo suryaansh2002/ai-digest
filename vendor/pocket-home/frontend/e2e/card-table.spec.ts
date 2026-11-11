@@ -24,7 +24,7 @@ test('tapping a card table in the room opens Mini-games; the starter table and b
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Round cream table/ }).click();
+  await a.getByRole('button', { name: /^Round cream table/ }).click();
   const spot = await tileScreen(a, { x: 11, y: 8 });
   await a.mouse.click(spot.x, spot.y);
   await a.getByRole('button', { name: 'Place item', exact: true }).click();

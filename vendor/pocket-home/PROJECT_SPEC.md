@@ -855,7 +855,7 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 
 ### 10.3 Decorating, inventory and shop
 - **Shop sheet** (tabs: Furniture, Decor, Walls, Floors, Food, Eggs). Cards show sprite, name, price in coins, and a Buy button (disabled with reason if not enough coins). Buying calls `buy_item` / `buy_egg`.
-- **Inventory sheet:** unplaced items (grouped by item key with counts). Tap to place.
+- **Inventory sheet:** unplaced items (grouped by item key with counts). Tap to place. Bought furniture and decor also has a **Sell** button: `sell_item` deletes the stored item and returns its refund atomically (full `purchase_price` in the first week, then 1 coin less per full week, minimum half of it rounded up; a free starter piece, with `purchase_price` 0, sells for its full Shop price (migration 0024)).
 - Wall and floor selectors apply immediately for both players.
 - Starter state: 200 coins and a few free starter pieces already placed (bed/sofa/table/plant-style items, depending on the pack).
 

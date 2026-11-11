@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import scout from '../../docs/issue-3/scout-facing-candidates.json';
 import recipe from '../art/room-furniture.json';
+import production from '../art/furniture-facings.json';
 import { CATALOG, CATALOG_BY_KEY } from '../src/game/catalog';
 
 describe('native facing scouting integrity', () => {
@@ -49,5 +50,36 @@ describe('native facing scouting integrity', () => {
     );
     expect(csv).toContain('no matching extra native view verified');
     expect(csv).toContain('no separate Flip drawing needed');
+  });
+
+  it('exports every scouted extra view with exactly the recorded crop and source', () => {
+    for (const item of scout.items)
+      for (const view of item.views.filter((v) => v.rotation !== 0)) {
+        const row = production.items.find((r) => r.key === `${item.key}_${view.rotation}`);
+        expect(row, `${item.key} ${view.rotation}`).toBeDefined();
+        expect(row!.crop).toEqual(view.crop);
+        expect(row!.source).toBe(item.source);
+        expect(row!.file).toBe(item.file);
+        expect(CATALOG_BY_KEY[item.key].facings?.[view.rotation as 90 | 180 | 270]).toBeDefined();
+      }
+  });
+
+  it('only turns pictures that stay true when turned: flat rugs and the two cosy armchairs', () => {
+    const turned = production.items.filter((row) => 'rotate' in row);
+    const allowed = new Set([
+      ...CATALOG.filter((entry) => entry.placement === 'rug').map((entry) => entry.key),
+      'armchair_cozy_cream',
+      'armchair_cozy_grey',
+    ]);
+    expect(turned.length).toBeGreaterThan(0);
+    for (const row of turned) {
+      const key = row.key.replace(/_(90|180|270)$/, '');
+      expect(allowed.has(key), `${row.key} must not be a turned picture`).toBe(true);
+    }
+    // A rug turns once, an armchair to each side, and never all the way round.
+    expect(
+      turned.filter((row) => row.key.startsWith('armchair_cozy_cream')).map((r) => r.rotate),
+    ).toEqual([90, 270]);
+    expect(turned.every((row) => [90, 270].includes(row.rotate as number))).toBe(true);
   });
 });

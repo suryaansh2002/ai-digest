@@ -56,7 +56,8 @@ describe('shop controls', () => {
     render(<ShopPanel />);
     expect(screen.getByRole('tab', { name: 'Furniture' })).toHaveAttribute('aria-selected', 'true');
     expect(card('Round stool').getByText(/own 2/)).toBeInTheDocument();
-    expect(screen.queryByText('Cozy bed')).not.toBeInTheDocument();
+    // The starter pieces are for sale too (#95), at their Shop price.
+    expect(card('Cozy bed').getByText(/70/)).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Food' }));
     expect(screen.getByRole('tab', { name: 'Food' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Berry treat')).toBeInTheDocument();

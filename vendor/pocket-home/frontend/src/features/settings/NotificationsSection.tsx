@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { disablePush, enablePush, getPushState, type PushState } from '../../lib/push';
+import { useSession } from '../../data/session';
 import { OFFLINE_HINT, useOnline } from '../../lib/online';
+import { setTellPartnerWhenHome, useSettings } from '../../lib/settings';
 
 const COPY: Record<Exclude<PushState, 'off' | 'on'>, string> = {
   unavailable: 'Notifications are not set up on this server yet.',
@@ -13,6 +15,10 @@ const COPY: Record<Exclude<PushState, 'off' | 'on'>, string> = {
 
 export function NotificationsSection({ onHistory }: { onHistory?: () => void }) {
   const online = useOnline((s) => s.online);
+  const tellPartner = useSettings((s) => s.tellPartnerWhenHome);
+  const partnerName = useSession(
+    (s) => s.members.find((m) => m.id !== s.profile?.id)?.display_name,
+  );
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -62,6 +68,21 @@ export function NotificationsSection({ onHistory }: { onHistory?: () => void }) 
           </p>
         </>
       )}
+      <label className="flex min-h-11 items-center justify-between gap-3">
+        <span>
+          Tell {partnerName ?? 'my partner'} when I come home
+          <span className="block text-xs opacity-80">
+            A notification when you open the app and they are away, at most once an hour.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={tellPartner}
+          className="h-6 w-6 shrink-0 accent-berry-strong"
+          onChange={(e) => setTellPartnerWhenHome(e.target.checked)}
+        />
+      </label>
       {onHistory && (
         <button className="pixel-btn w-full" onClick={onHistory}>
           Notification history

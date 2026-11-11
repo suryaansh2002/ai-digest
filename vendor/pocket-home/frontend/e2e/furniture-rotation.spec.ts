@@ -40,7 +40,7 @@ test('draft poses, rotation, storage, stale partner writes and paused rollout pr
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Rose cosy sofa/ }).click();
+  await a.getByRole('button', { name: /^Rose cosy sofa/ }).click();
   await a.getByRole('button', { name: 'Rotate', exact: true }).click();
   await a.getByRole('button', { name: 'Flip', exact: true }).click();
   expect(await latest()).toMatchObject({
@@ -90,12 +90,12 @@ test('draft poses, rotation, storage, stale partner writes and paused rollout pr
     area_id: null,
   });
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Rose cosy sofa/ }).click();
+  await a.getByRole('button', { name: /^Rose cosy sofa/ }).click();
   await a.getByRole('button', { name: 'Rotate', exact: true }).click();
   await a.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await latest()).toMatchObject({ rotation: 270, placement_version: 4 });
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Rose cosy sofa/ }).click();
+  await a.getByRole('button', { name: /^Rose cosy sofa/ }).click();
   await pick(a);
   await a.getByRole('button', { name: 'Place item', exact: true }).click();
   await expect.poll(latest).toMatchObject({ rotation: 270, flipped: true, placement_version: 5 });

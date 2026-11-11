@@ -18,6 +18,7 @@ const FLOORS: Record<string, FloorTheme> = {
   floor_brick: { row: 5 },
   floor_teal: { row: 9 },
   floor_grey: { row: 11 },
+  floor_wood: { row: 13 }, // the herringbone parquet block
 };
 
 /** Unknown keys fall back to the default so a bad value never breaks the room. */

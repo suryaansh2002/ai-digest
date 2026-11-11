@@ -6,6 +6,7 @@ import {
   preparedSprite,
   preparedFacing,
   type ItemSheetKey,
+  type PreparedFacingKey,
   type PreparedArtKey,
 } from './itemSheets';
 
@@ -146,7 +147,41 @@ const withGamesLaunch = (entry: CatalogEntry): CatalogEntry => ({
   interaction: { type: 'launch', target: 'games' },
 });
 
-export const CATALOG: CatalogEntry[] = [
+/**
+ * Genuine extra views, cropped from the same free Bitglow pack (see docs/issue-3/scout-facing-candidates.json).
+ * Chairs have four directions; the tables a second orientation; shelves, cabinets and desks a rear view.
+ * The two cosy armchairs and every rug use quarter-turned pictures instead (flat or plan-view art only, see
+ * docs/ASSETS.md): a rug turns once, to the other orientation; an armchair to its right and left sides.
+ */
+const NATIVE_VIEWS: Record<string, readonly Exclude<Rotation, 0>[]> = {
+  dining_chair_oak: [90, 180, 270],
+  dining_chair_cream: [90, 180, 270],
+  dining_table_oak: [90],
+  dining_table_rustic: [90],
+  bookshelf_oak_wide: [180],
+  bookshelf_oak_low: [180],
+  bookshelf_oak_narrow: [180],
+  cabinet_display_cream: [180],
+  kitchen_cookbook_hutch: [180],
+  desk_writing_oak: [180],
+  desk_writing_cream: [180],
+  armchair_cozy_cream: [90, 270],
+  armchair_cozy_grey: [90, 270],
+};
+
+const withNativeViews = (entry: CatalogEntry): CatalogEntry => {
+  const angles =
+    NATIVE_VIEWS[entry.key] ?? (entry.placement === 'rug' ? ([90] as const) : undefined);
+  if (!angles) return entry;
+  return {
+    ...entry,
+    facings: Object.fromEntries(
+      angles.map((angle) => [angle, preparedFacing(`${entry.key}_${angle}` as PreparedFacingKey)]),
+    ),
+  };
+};
+
+const BASE_CATALOG: CatalogEntry[] = [
   // --- walls and floors (free, switch any time)
   theme('wall_default', 'wall', 'Terracotta wall'),
   theme('wall_yellow', 'wall', 'Sunny wall'),
@@ -156,22 +191,20 @@ export const CATALOG: CatalogEntry[] = [
   theme('floor_brick', 'floor', 'Red brick'),
   theme('floor_teal', 'floor', 'Teal tiles'),
   theme('floor_grey', 'floor', 'Grey stone'),
+  theme('floor_wood', 'floor', 'Wooden parquet'),
 
-  // --- starter pieces (free, already placed in a new room)
-  floorItem('bed_basic', 'furniture', 'Cozy bed', 0, r(92, 16, 42, 33), 3, 2, {
-    purchasable: false,
+  // --- starter pieces: free and already placed in a new room, but also for sale in the Shop. A free starter
+  // piece sells back for its full Shop price (see sell_item in migration 0024).
+  floorItem('bed_basic', 'furniture', 'Cozy bed', 70, r(92, 16, 42, 33), 3, 2, {
     starter: { x: 2, y: 4 },
   }),
-  floorItem('sofa_basic', 'furniture', 'Little sofa', 0, r(17, 1156, 47, 28), 3, 2, {
-    purchasable: false,
+  floorItem('sofa_basic', 'furniture', 'Little sofa', 60, r(17, 1156, 47, 28), 3, 2, {
     starter: { x: 9, y: 5 },
   }),
-  floorItem('table_basic', 'furniture', 'Small table', 0, r(12, 160, 40, 36), 3, 2, {
-    purchasable: false,
+  floorItem('table_basic', 'furniture', 'Small table', 40, r(12, 160, 40, 36), 3, 2, {
     starter: { x: 6, y: 8 },
   }),
-  floorItem('plant_basic', 'decor', 'Leafy plant', 0, r(167, 713, 18, 31), 1, 1, {
-    purchasable: false,
+  floorItem('plant_basic', 'decor', 'Leafy plant', 20, r(167, 713, 18, 31), 1, 1, {
     starter: { x: 13, y: 4 },
   }),
 
@@ -373,6 +406,8 @@ export const CATALOG: CatalogEntry[] = [
   roomItem('stool_round_oak', 'furniture', 'Round oak stool', 20, 'floor', 1, 1),
   roomItem('mirror_square', 'decor', 'Square wall mirror', 25, 'wall', 1, 1),
 ];
+
+export const CATALOG: CatalogEntry[] = BASE_CATALOG.map(withNativeViews);
 
 export const CATALOG_BY_KEY: Record<string, CatalogEntry> = Object.fromEntries(
   CATALOG.map((c) => [c.key, c]),

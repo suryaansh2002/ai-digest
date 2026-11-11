@@ -44,7 +44,7 @@ rooms, but changes wait until the house has reconnected.
 | **Feed** | Browse every photo, react with ❤️ 😂 😮 🥹 🔥, view full-screen | Feed tab |
 | **Pets** | Hatch eggs, name pets, feed them, pat them, throw them a ball and watch them wander | Pets tab, and tap a pet in the living room |
 | **Mini-games** | Play Memory match, Tic-tac-toe and Word guess on your own time and compare with your partner | Room tab, Games button, or tap a card table |
-| **Notifications** | Get a notice when your partner posts, a nudge, a game turn or a daily reminder, and look back at all of them | Settings |
+| **Notifications** | Get a notice when your partner posts, a nudge, a game turn, a daily reminder, or that they have come home, and look back at all of them | Settings |
 | **Nudge** | Send your partner a sweet preset message like "thinking of you" or "good morning" | Room tab, Nudge button |
 | **Make it yours** | Name, accent colour, character, sound, animations | Settings |
 | **Offline** | Open a saved copy of your room with no signal | Automatic |
@@ -95,6 +95,7 @@ Every new room starts with **200 coins**.
 | Every 7th day in a row that you both post | +50 extra on top of that |
 | Play a mini-game round (see below) | +5 for each round you play, up to 20 a day each |
 | Buy furniture, decor, food or an egg | spend the item's price |
+| Sell stored furniture or decor back | get coins back (see **Selling furniture back**) |
 | Change a wall or floor | free |
 | Move, flip, rotate or store furniture | free |
 
@@ -178,7 +179,7 @@ The shop includes kitchen appliances and counters, beds and bedroom storage,
 bathroom fixtures, study desks and chairs, and extra living-room furniture.
 Browse **Furniture** for the main pieces and **Decor** for lamps, plants, rugs
 and wall pieces. These are optional coin purchases; your four free starter
-pieces stay the same. You can place purchased furniture in any available room.
+pieces stay free and can also be bought or sold back. You can place purchased furniture in any available room.
 To make a study, rename a bedroom and furnish it with a desk and shelves.
 
 1. Tap **Edit room** (bottom right of the Room tab). Walking is switched off while you edit.
@@ -188,8 +189,16 @@ To make a study, rename a bedroom and furnish it with a desk and shelves.
 5. Tap **Done** when you've finished.
 
 **Rotate** turns supported furniture to its next prepared view while keeping the
-same top-left floor tile. Currently the rose and grey cosy sofas have four views;
-other pieces keep Flip/Store. Rotation is available only in enabled houses, so a
+same top-left floor tile. These pieces can turn today:
+
+- **Four views:** the rose and grey cosy sofas, and the oak and cream dining chairs.
+- **Two views (a second orientation):** the oak and rustic dining tables.
+- **Front and back:** the three oak bookshelves, the cream display cabinet, the cookbook hutch and the oak and cream writing desks.
+
+- **Turn to the other orientation:** every rug and bath mat (a 4-by-2 rug becomes 2-by-4).
+- **Turn to its right and left side:** the cream and grey cosy armchairs.
+
+Other pieces keep Flip/Store, because turning needs a drawing of each view. Rotation is available only in enabled houses, so a
 missing Rotate button does not mean you need to buy another copy. Turning is free.
 
 When placing from inventory, Rotate and Flip change the preview. **Place item**
@@ -215,7 +224,14 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 
 - Each card shows the price. **Buy** is greyed out if you can't afford it and says why.
 - Bought furniture and decor goes into your **Inventory** (open it from Edit room). Food goes into the **Fridge** (Pets tab).
-- Four starter pieces (a bed, a sofa, a table and a plant) are already in your room for free.
+
+**Selling furniture back:** open **Edit room → Inventory**. Each piece you bought, and each of your four free starting pieces, has a **Sell** button when it is in storage, showing what it pays. Tap it, check the amount and tap **Sell**; the coins go to your shared wallet and the piece disappears for both of you. A piece placed in the room has to be stored first.
+
+- **Full price in the first week** after you bought it. After that it is worth **1 coin less for every further full week** you have owned it, but **never less than half of what you paid** (rounded up). A 100-coin piece stops falling at 50.
+- If you have several of the same piece, **Sell** sells the one that pays the most, so you keep the older ones.
+- **The four free starting pieces** (Cozy bed, Little sofa, Small table, Leafy plant) sell for their **full Shop price**, a fixed amount that does not fall with age. They are also in the Shop, so you can buy more. Walls, floors, food and eggs can't be sold back.
+- You need a connection to sell, and if your partner sells the same piece first yours is simply gone: nothing is paid twice.
+- Four starter pieces (a bed, a sofa, a table and a plant) are already in your room for free. They are also for sale in the Shop, and you can sell yours back.
 
 <!-- CATALOG:START -->
 ## Everything you can buy
@@ -224,6 +240,9 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 
 | Item | Price | Size (tiles) |
 |---|---|---|
+| Cozy bed | 70 | 3x2 |
+| Little sofa | 60 | 3x2 |
+| Small table | 40 | 3x2 |
 | Cream bed | 90 | 3x2 |
 | Red daybed | 80 | 2x2 |
 | Tall cream bed | 110 | 2x3 |
@@ -314,6 +333,7 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 
 | Item | Price | Size (tiles) |
 |---|---|---|
+| Leafy plant | 20 | 1x1 |
 | Small plant | 20 | 1x1 |
 | Palm | 35 | 1x1 |
 | Cream lamp | 25 | 1x1 |
@@ -405,7 +425,7 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 
 Walls: Terracotta wall, Sunny wall, Mint wall, Wood panel wall.
 
-Floors: Cream tiles, Red brick, Teal tiles, Grey stone.
+Floors: Cream tiles, Red brick, Teal tiles, Grey stone, Wooden parquet.
 
 Starter pieces (free, already in your room): Cozy bed, Little sofa, Small table, Leafy plant.
 <!-- CATALOG:END -->
@@ -481,10 +501,13 @@ Pocket Home can send you these kinds of notification:
 - **A hungry pet:** when one of your pets drops below 30% fullness, **both of you** get one gentle message ("Mochi is getting a little hungry. A snack would be lovely."). If several pets get hungry at the same time you get a single message ("Two of your pets are getting hungry"). You won't be reminded again for the same pet until it has been fed and later gets hungry again. Pets never die or run away. Tapping it opens the Pets tab.
 - **Little surprises:** every so often, at no fixed time, one of you gets a short warm message such as "Mochi misses you! Come say hi." or "Your streak says hello." Messages that mention a pet or your partner use their real names, and the same message never arrives twice in a row.
 - **Daily reminder:** once a day at **11pm** (in your house's time zone), **only if you haven't posted yet**. Tapping it opens the Quests tab. If you've already posted, you won't get one.
+- **Your partner is home:** when your partner opens the app and you are not there, you get "Ada is in the Living room. Come and say hi." (or "Ada is home." if the room isn't known). You only get one of these per person **per hour**, however often they open and close the app, and none if you are already in the house. Tapping it opens the room. Your partner can turn this off for themselves (see below).
 - **A nudge from your partner:** a short sweet message they chose on purpose (see below). Tapping it opens the room.
 - **Game turns:** when your partner has played a round ("Ada played. Your turn to beat it."), made a move in Tic-tac-toe, or a round has finished.
 
 **Sending a nudge:** on the Room tab, tap **Nudge** (bottom left) and pick one of ten messages, grouped as *Affection* (Thinking of you, Miss you, Hug, Kiss, Love you), *Support* (You've got this, Drink some water) and *Through the day* (No photo yet?, Good morning, Goodnight). The last three you sent appear first under *Recent*. You can't type your own. Tapping *No photo yet?* opens your partner's quest screen. Your partner gets it as a notification, so only if they have notifications on.
+
+**Telling your partner you're home:** under **Settings → Notifications**, **Tell <partner> when I come home** is on by default. When you open the app and they are away, they get a notification, at most once an hour. It waits a few seconds after you open the app to check your partner hasn't just arrived too, sends nothing while the page is hidden or you are offline, and never blocks anything. Switch it off if you'd rather not announce yourself; it is per device.
 
 **Notification history:** go to **Settings → Notifications → Notification history** to see every nudge and notification you sent or received, newest first and grouped by day (Today, Yesterday, then dates). Each line shows when it happened, what it said and who it was from or to. Things you sent also say how it went: **Delivered to their phone**, or that your partner has notifications off or it couldn't be delivered (they can still read it in their own history). Tap **Show older** to go further back. History only has messages from after it was added, only the two of you can see it, and it needs a connection to load. Your photos are never part of it, only the words.
 
@@ -538,6 +561,7 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 | Reach a 7-day streak (and every 7th day) | +50 extra |
 | Miss a day | the streak shows 0 until you both post again |
 | Buy an item | coins drop at once; it goes to your Inventory or Fridge |
+| Sell a stored piece back | the coins come back at once (full price in the first week, then 1 less per week, never below half; a free starter piece pays its full Shop price); the piece is gone for both of you |
 | Place an item somewhere invalid | it won't place, and the reason appears |
 | Buy an egg | a 30 minute timer starts in the Nursery |
 | Hatch an egg | the server picks a pet by the odds above |
@@ -547,6 +571,7 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 | A pet drops below 30% fullness | you both get one notification, once until it is fed |
 | Finish a mini-game round (Memory match, Tic-tac-toe, Word guess) | +5 coins for the house (up to 20 a day each) |
 | Turn notifications on | your partner's posts, nudges and a daily reminder reach this device |
+| Open the app while your partner is away | they get "<you> is in the Living room", at most once an hour; none if they are already there or you turned it off |
 | Tap Nudge and pick a message | your partner gets that message as a notification, and it is kept in both of your notification histories |
 | Tap a card table | the Mini-games screen opens |
 | Settings → Notifications → Notification history | every nudge and notification you sent or received, by day |
@@ -560,7 +585,7 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 
 **Do coins ever expire?** No.
 
-**Can I get coins back from something I bought?** Not currently. Choose carefully, but furniture can always be stored again for free.
+**Can I get coins back from something I bought?** Furniture and decor yes: store it, then sell it back from your Inventory (full price in the first week, then 1 coin less per week, down to half of what you paid). Food and eggs no. Furniture can also always be stored again for free.
 
 **What if the day rolls over while I'm posting?** The app tells you the day changed. Reload and post again.
 
