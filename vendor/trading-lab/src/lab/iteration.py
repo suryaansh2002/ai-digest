@@ -50,7 +50,14 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="force DRY_RUN regardless of TRADING_DRY_RUN")
+    parser.add_argument("--check", action="store_true", help="only import the heavy stack (QuantHarness, charts) and exit")
     args = parser.parse_args(argv)
+    if args.check:
+        from lab.qh_adapter import _import_quantharness
+
+        _import_quantharness()
+        print("imports ok", flush=True)
+        return 0
 
     load_env()
     cfg = load_config()

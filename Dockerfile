@@ -21,7 +21,10 @@ RUN pip install --no-cache-dir --no-deps ./vendor/autoapply-bot
 # stays light (~30 MB on top of what this app already loads). QuantHarness is
 # downloaded at the commit pinned in vendor/trading-lab/config.yaml.
 RUN pip install --no-cache-dir ./vendor/trading-lab \
- && python vendor/trading-lab/scripts/fetch_quantharness.py
+ && python vendor/trading-lab/scripts/fetch_quantharness.py \
+ && TRADING_HOME=/app/vendor/trading-lab python -m lab.iteration --check
+# ^ fails the build (Render keeps the previous deploy) if the trading child can't import its stack;
+#   a rebuild once dropped `six` and every round crashed unnoticed for a week.
 # Pocket Home server (push notifications; mounted at /pocket) — vendored from
 # github.com/suryaansh2002/pocket-home with git subtree (only backend/ is installed). Its one
 # extra dependency (pywebpush) is in requirements.txt, so no deps here.

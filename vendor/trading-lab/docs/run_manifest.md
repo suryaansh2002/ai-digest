@@ -42,4 +42,23 @@ each one gets a line under "Changes during the run" with its date, commit and re
 
 ## Changes during the run
 
-(none yet)
+- 2026-10-27 (deployed 22:58 ET, after the close; trading-bot `af87b19`, ai-digest `f657cb0`): reliability fix, no strategy
+  change. The Tue 09:31 round stalled with no output for about 20 min, then again after the AMZN decision, and was
+  killed at 55 min (alerts `iteration_failed`, `heartbeat_missing`; 9 of 10 tickers were done, AMZN's intent was lost).
+  Cause: alpaca-py's requests session has no timeout, so a stalled socket blocks forever. Every alpaca-py client now
+  sends a 20 s timeout; a timeout raises like any other error and costs one ticker, not the round.
+- 2026-10-29: the iteration child was killed by SIGKILL (the 512 MB container limit, most likely) in 6 of 7 rounds, each
+  after 8-9 of the 10 tickers had been decided and ordered, so trading went on but the round was never marked finished and
+  the last ticker or two were lost (alerts `iteration_failed`, `heartbeat_missing`). The 15:31 round finished. Memory grows
+  during a round and that day crossed the limit near its end; the cause is not established.
+  From 2026-11-08 the child frees memory after every ticker (`gc.collect()` plus `malloc_trim`) and records `peak_rss_mb` on
+  its iteration after each one, so a killed round still shows how far it got; `/health` shows `service_rss_mb`.
+- 2026-11-02 to 2026-11-06: **no rounds ran, the whole week.** A rebuild on 2026-11-01 installed python-dateutil 4.0, which no
+  longer depends on `six`; mplfinance imports `six` without declaring it, so every iteration child died at import
+  (`ModuleNotFoundError: six`). Bracket stops and take-profits managed the open positions, and the account was flat
+  and all cash ($9,949.48) by 2026-11-08. The run window is **not extended** (still ends 2026-11-25); that week is a gap.
+- 2026-11-08 (deployed 09:07 ET, market closed; trading-bot `74f7d08`, ai-digest `9f753d0`): reliability fixes, no strategy change.
+  `six` declared in pyproject; the Docker build now fails if the child cannot import its stack (`python -m lab.iteration --check`);
+  the service runs the same import check after any start outside market hours and raises `preflight_failed`;
+  `fetch_quantharness.py` retries with backoff and falls back to codeload/API URLs (a GitHub 504 failed the first
+  rebuild attempt, and Render kept the old deploy).
