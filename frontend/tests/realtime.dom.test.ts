@@ -59,6 +59,8 @@ const fake = vi.hoisted(() => {
 });
 
 vi.mock('../src/data/supabase', () => ({ supabase: fake.supabase }));
+// The arrival check (issue #98) has its own tests; here it must not leave a timer behind.
+vi.mock('../src/data/arrival', () => ({ scheduleArrival: () => () => undefined }));
 vi.mock('../src/data/items', () => ({
   applyItemChange: () => undefined,
   fetchItems: () => Promise.resolve(),

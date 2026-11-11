@@ -36,7 +36,7 @@ test('new artwork can be bought, placed in the kitchen and loaded by both partne
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Cream fridge/ }).click();
+  await a.getByRole('button', { name: /^Cream fridge/ }).click();
   const spot = await tileScreen(a, { x: 3, y: 8 });
   await a.mouse.click(spot.x, spot.y);
   await a.getByRole('button', { name: 'Place item', exact: true }).click();

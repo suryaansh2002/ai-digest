@@ -163,6 +163,55 @@ class RoomArtTests(unittest.TestCase):
             self.assertEqual(atlas.getpixel((f["x"] + 1, f["y"] + 1))[3], 192)
             self.assertEqual(atlas.getpixel((f["x"] + 2, f["y"])), (0, 0, 0, 0))
 
+    def test_quarter_turns_are_exact_clockwise_and_only_when_asked(self):
+        recipe = copy.deepcopy(self.recipe)
+        base = {
+            "source": "new",
+            "file": "sprite.png",
+            "crop": [0, 0, 2, 3] if self.original.height >= 3 else [0, 0, 2, 2],
+        }
+        recipe["items"] += [
+            {**base, "key": "turn_0"},
+            {**base, "key": "turn_90", "rotate": 90},
+            {**base, "key": "turn_180", "rotate": 180},
+            {**base, "key": "turn_270", "rotate": 270},
+        ]
+        outputs = self.prepare(recipe)
+        frames = json.loads(outputs["roomArt.generated.json"])["frames"]
+        with Image.open(BytesIO(outputs["furniture.png"])) as atlas:
+
+            def cut(key):
+                f = frames[key]
+                return atlas.crop((f["x"], f["y"], f["x"] + f["w"], f["y"] + f["h"]))
+
+            source = cut("turn_0")
+            self.assertEqual(
+                cut("turn_90").tobytes(),
+                source.transpose(Image.Transpose.ROTATE_270).tobytes(),
+            )  # 90 degrees clockwise
+            self.assertEqual(
+                cut("turn_180").tobytes(),
+                source.transpose(Image.Transpose.ROTATE_180).tobytes(),
+            )
+            self.assertEqual(
+                cut("turn_270").tobytes(),
+                source.transpose(Image.Transpose.ROTATE_90).tobytes(),
+            )
+            self.assertEqual(
+                (cut("turn_90").width, cut("turn_90").height),
+                (source.height, source.width),
+            )
+            self.assertEqual(
+                sorted(cut("turn_90").tobytes()), sorted(source.tobytes())
+            )  # the same pixels, only moved
+
+    def test_an_invalid_quarter_turn_is_rejected(self):
+        for bad in (45, 0, "90", 360, None):
+            recipe = copy.deepcopy(self.recipe)
+            recipe["items"][0]["rotate"] = bad
+            with self.assertRaisesRegex(ValueError, "Invalid rotation"):
+                self.prepare(recipe)
+
     def test_missing_or_modified_sources_fail_before_writes(self):
         outputs = self.prepare()
         paths = {name: self.root / "output" / name for name in outputs}

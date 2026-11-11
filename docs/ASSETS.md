@@ -137,6 +137,26 @@ test; these are not production downloads or newly wired game interactions.
 types (26 native drawings including unchanged bases), without replacing item
 IDs/prices or registering unreviewed facings. Two modular LimeZu sofa strips
 remain unverified and are excluded. The full 150-item coverage CSV records gaps.
+**Adopted for production (issue #90, 2026-11-11):** the 15 additional native views of those 11 scouted items
+(four-direction dining chairs, a second orientation for the oak and rustic dining tables, and a rear view for the
+three oak bookshelves, the cream display cabinet, the cookbook hutch and the two writing desks) are now exported by
+the existing facings pipeline from the same pinned Bitglow kitchen archive (`bitglow-kitchen.zip`, SHA-256
+`d3ac2b71…f42`) into `facings.png`, with exactly the crops recorded in
+[the scouting manifest](issue-3/scout-facing-candidates.json). They are native crops only, no turned or
+recoloured bitmaps, so the existing Bitglow permission record and notice cover them unchanged. Beds, other sofas
+and the rest still have no verified extra views (see the [coverage CSV](issue-3/facing-coverage.csv)).
+
+**Deliberate exception: turned pictures for flat or plan-view art (issue #90, owner decision 2026-11-11).** Issues
+#3 and #10 prefer genuine alternate views over transformed bitmaps. For two kinds of piece a turned picture is
+still a true view, because the art is drawn flat or from directly above: **every rug and mat (14)** and the **two
+cosy armchairs**. They are exported by the same pipeline with an exact clockwise quarter turn (`rotate` in
+`frontend/art/furniture-facings.json`: pixels are moved, never resampled or recoloured), taken from the committed
+atlas and the committed LimeZu sheet, so their original creators' notices carry over (Bitglow and LimeZu, with the
+"changes" line saying so). A rug turns once to its other orientation; an armchair turns to its right and left
+sides. Tables, shelves, wardrobes, beds and the like are drawn straight on, so turning them looks wrong; they must
+keep waiting for genuine native views, and a unit test limits turned pictures to this list. If better native views
+for these pieces turn up (#10), they replace the turned ones.
+
 The user-approved 69-clip direction is expanded to 90 review choices with
 17 Kenney alternatives and four original pat/ball-play cues.
 

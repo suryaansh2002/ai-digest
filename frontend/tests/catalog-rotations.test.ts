@@ -28,11 +28,10 @@ describe('server facing capability generation', () => {
   });
 
   it('does not activate angles for review-only art that is not registered for rendering', () => {
+    // Only art that is registered with the catalogue (the sofas and the #90 adoption) opens an angle.
     for (const entry of CATALOG)
       expect(rotationSeed([entry])).toContain(
-        ['sofa_cozy_rose', 'sofa_cozy_grey'].includes(entry.key)
-          ? 'array[0,90,180,270]::smallint[]'
-          : 'array[0]::smallint[]',
+        `array[${['0', ...Object.keys(entry.facings ?? {})].join(',')}]::smallint[]`,
       );
     const generated = readFileSync(
       new URL('../../backend/supabase/seed_catalog.sql', import.meta.url),

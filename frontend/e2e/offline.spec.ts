@@ -124,3 +124,20 @@ test('a production update prompts before reloading into the new service-worker b
   await a.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(a.getByText(`Pocket Home version ${version}`, { exact: true })).toBeVisible();
 });
+
+test('the service worker gives copied artwork a content revision, so a changed picture reaches saved copies', async ({
+  request,
+}) => {
+  // Without a revision a device that cached an old facings.png keeps it for ever while the new code draws from
+  // positions in the new one: furniture looks broken or vanishes. Vite's own hashed files need none.
+  const sw = await (await request.get('/sw.js')).text();
+  const revisioned = (url: string) =>
+    new RegExp(`\\{url:"${url.replaceAll('.', '\\.')}",revision:"[0-9a-f]{32}"\\}`).test(sw);
+  expect(revisioned('assets/rooms/facings.png')).toBe(true);
+  expect(revisioned('assets/rooms/furniture.png')).toBe(true);
+  expect(revisioned('assets/limezu/interiors.png')).toBe(true);
+  expect(sw).toMatch(/\{url:"assets\/index-[A-Za-z0-9_-]{8}\.js",revision:null\}/);
+  expect(sw).not.toMatch(
+    /\{url:"assets\/(rooms|pets|audio|characters|limezu)\/[^"]*",revision:null\}/,
+  );
+});

@@ -20,6 +20,9 @@ export type Item = {
   /** Missing only on pre-0021 schema rows; modern boundaries validate both fields. */
   rotation?: Rotation;
   placement_version?: number;
+  /** Bought at (and, for pieces bought after 0023, what was paid). Absent on older schemas. */
+  created_at?: string;
+  purchase_price?: number;
 };
 
 type ItemsState = {
@@ -54,6 +57,9 @@ export function explainError(message: string) {
     return 'Refresh the app before editing this house.';
   if (message.includes('furniture_rotation_not_enabled'))
     return 'Turning furniture is paused for this house.';
+  if (message.includes('item_not_found')) return 'That piece was already sold or removed.';
+  if (message.includes('item_not_sellable')) return "That piece can't be sold back.";
+  if (message.includes('item_must_be_stored')) return 'Store it in your inventory first.';
   if (message.includes('not enough coins')) return "You don't have enough coins.";
   if (message.includes('item not available')) return "That item isn't for sale.";
   if (message.includes('not a member')) return "You're not in this room.";
@@ -170,6 +176,50 @@ export async function buyItem(roomId: string, key: string): Promise<string | nul
   applyItemChange('INSERT', data as Item);
   void refreshRoom(roomId); // coins also arrive via realtime; this just makes it instant
   return null;
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * What the store pays for a stored piece: the full price in the first week after buying, then 1 coin less
+ * for every further full week, but never less than half of what was paid (rounded up). Mirrors `item_sell_value` (migration 0023), which is the
+ * one that counts. Null when the piece cannot be sold back (placed, or free with no Shop price, or not furniture).
+ */
+export function sellValue(item: Item, now = Date.now()): number | null {
+  const entry = CATALOG_BY_KEY[item.item_key];
+  if (entry?.kind !== 'furniture' && entry?.kind !== 'decor') return null;
+  if (item.is_placed) return null;
+  // A free starter piece has no price paid: it sells for its full Shop price, with no depreciation.
+  if (!item.purchase_price) return entry.starter && entry.price > 0 ? entry.price : null;
+  if (!item.created_at) return null;
+  const weeks = Math.floor((now - Date.parse(item.created_at)) / WEEK_MS);
+  if (!Number.isFinite(weeks)) return null;
+  return Math.max(Math.ceil(item.purchase_price / 2), item.purchase_price - Math.max(0, weeks));
+}
+
+/** Sells a stored piece back through the server (one atomic step). Returns an error message or the refund. */
+export async function sellItem(
+  roomId: string,
+  itemId: string,
+): Promise<{ error: string; refund?: undefined } | { error: null; refund: number }> {
+  if (!canMutateHouse(roomId)) return { error: READ_ONLY_HINT };
+  const userId = useSession.getState().profile?.id;
+  const scope = houseScope();
+  const { data, error } = await supabase.rpc('sell_item', { p_room: roomId, p_item: itemId });
+  if (error) {
+    // The other person may have sold it already: look again rather than leave a ghost in the list.
+    if (error.message.includes('item_not_found')) void fetchItems(roomId);
+    return { error: explainError(error.message) };
+  }
+  if (
+    houseScope() !== scope ||
+    useSession.getState().room?.id !== roomId ||
+    useSession.getState().profile?.id !== userId
+  )
+    return { error: READ_ONLY_HINT };
+  applyItemChange('DELETE', { id: itemId });
+  void refreshRoom(roomId); // the refund also arrives via realtime; this just makes it instant
+  return { error: null, refund: Number(data) };
 }
 
 /**

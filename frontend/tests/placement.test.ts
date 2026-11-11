@@ -33,12 +33,13 @@ describe('catalog', () => {
       expect(s.y + s.h, c.key).toBeLessThanOrEqual(sheet.height);
     }
   });
-  it('starter pieces are free, valid and do not overlap', () => {
+  it('starter pieces are valid, do not overlap, and are for sale in the Shop (free only in a new house)', () => {
     const starters = CATALOG.filter((c) => c.starter);
     expect(starters.length).toBeGreaterThan(0);
     const placed: PlacedItem[] = [];
     for (const c of starters) {
-      expect(c.price).toBe(0);
+      expect(c.price).toBeGreaterThan(0);
+      expect(c.purchasable, c.key).toBe(true);
       const cand = { id: c.key, key: c.key, x: c.starter!.x, y: c.starter!.y };
       expect(validatePlacement(placed, cand), c.key).toEqual({ ok: true });
       placed.push(item(c.key, c.key, cand.x, cand.y));

@@ -15,6 +15,7 @@ describe('audio preference migration', () => {
         motion: 'reduce',
         effectsVolume: 0.3,
         footsteps: false,
+        tellPartnerWhenHome: true,
       });
     },
   );
@@ -39,6 +40,7 @@ describe('audio preference migration', () => {
       effectsVolume: 0.65,
       footsteps: true,
       motion: 'full',
+      tellPartnerWhenHome: true,
     });
     setEffectsVolume(NaN);
     expect(useSettings.getState().effectsVolume).toBe(0.3);

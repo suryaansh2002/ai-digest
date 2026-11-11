@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
+import { ALREADY_VERSIONED } from './pwa-precache';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
@@ -34,6 +35,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,wav}'],
+        // See pwa-precache.ts: only Vite's hashed files go without a revision.
+        dontCacheBustURLsMatching: ALREADY_VERSIONED,
         // Push + notification-click handlers (public/push-sw.js).
         importScripts: ['push-sw.js'],
         // Never cache Supabase / API calls.

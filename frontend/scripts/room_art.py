@@ -89,7 +89,24 @@ def crop_sprite(images, sprite, key):
     return crop
 
 
+def turn_item(image, item):
+    """Optional clockwise quarter turns, exact for 90-degree multiples (no resampling, no new pixels).
+
+    Only for pieces whose picture stays true when turned (flat rugs, mats and plan-view seating); see
+    docs/ASSETS.md. Everything else must use a genuine native view.
+    """
+    if "rotate" not in item:
+        return image
+    if item["rotate"] not in (90, 180, 270):
+        raise ValueError(f"Invalid rotation: {item['key']}")
+    return image.rotate(-item["rotate"], resample=Image.NEAREST, expand=True)
+
+
 def render_item(images, item):
+    return turn_item(draw_item(images, item), item)
+
+
+def draw_item(images, item):
     if "layers" not in item:
         return crop_sprite(images, item, item["key"])
     size = item["canvas"]

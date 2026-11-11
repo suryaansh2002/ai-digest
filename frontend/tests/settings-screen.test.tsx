@@ -157,6 +157,7 @@ describe('settings form and device preferences', () => {
       motion: 'reduce',
       effectsVolume: 0.3,
       footsteps: false,
+      tellPartnerWhenHome: true,
     });
     expect(document.documentElement).toHaveAttribute('data-motion', 'reduce');
     expect(JSON.parse(localStorage.getItem('pocket-home.settings')!)).toEqual({
@@ -164,6 +165,7 @@ describe('settings form and device preferences', () => {
       motion: 'reduce',
       effectsVolume: 0.3,
       footsteps: false,
+      tellPartnerWhenHome: true,
     });
     act(() => useOnline.setState({ online: true }));
     expect(save).toBeEnabled();
@@ -184,6 +186,20 @@ describe('settings form and device preferences', () => {
     await showSettings();
     await user.click(screen.getByRole('button', { name: 'Copy' }));
     expect(screen.getByRole('status')).toHaveTextContent(`Your code is ${home.room.invite_code}`);
+  });
+
+  it('lets me stop telling my partner when I come home, and remembers it', async () => {
+    const user = userEvent.setup();
+    await showSettings();
+    const toggle = screen.getByRole('switch', { name: /Tell Ben when I come home/ });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(JSON.parse(localStorage.getItem('pocket-home.settings')!).tellPartnerWhenHome).toBe(
+      false,
+    );
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
   });
 
   it('opens the notification history from Notifications and comes back to settings', async () => {

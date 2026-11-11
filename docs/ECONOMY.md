@@ -45,6 +45,23 @@ Mini-games supply about 46% of a devoted couple's income at the cap, so the cap 
 
 Guardrails the tests enforce: a casual couple can furnish one room within three weeks, a devoted couple needs at least a month for the whole house, a typical couple at least two, and a casual couple at most about 200 days. Mini-games must stay below photo income for a typical couple, and owning the whole catalogue takes a devoted couple at least two months, a typical couple at least four, and a casual couple at most about fifteen months. If you change prices or rewards and a guardrail fails, that is the model telling you the pace is off; retune rather than loosening the test.
 
+## Selling furniture back (issue #89)
+
+Stored furniture and decor can be sold back through `sell_item`. The refund is the price **paid** (recorded per
+item in `purchase_price`, so later catalogue price changes do not alter it): the full price in the first week
+after buying, then 1 coin less for every further full week owned, but never less than half of what was paid
+(rounded up, in the player's favour).
+
+- **No coin source:** you can never get back more than you paid, so buying and selling cannot make coins. The
+  Walls, floors, food and eggs are not sold back. The four free starter pieces (Cozy bed 70, Little sofa 60, Small table 40,
+  Leafy plant 20, also now for sale in the Shop) have `purchase_price` 0 and sell for their **full Shop price**, a fixed
+  refund with no depreciation (issue #95). That is a one-off 190 coins per house at most, from pieces that were free, and
+  it is the owner's decision; it can be changed in `sell_item`.
+- **A cost of changing your mind:** none in the first week, then a small and growing one that stops at half the price. Prices were set before
+  this, so the earn-and-spend model above is unchanged: selling only returns spent coins.
+- **Atomic:** the item is removed and the coins added in one step under the usual house-then-item lock order, so
+  two people selling the same piece, or a retried request, pay out once.
+
 ## Pricing a new item
 
 1. Pick the class: furniture, floor decor, rug, wall decor, food or egg (`priceClass` in `economy.ts`).

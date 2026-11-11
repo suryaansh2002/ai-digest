@@ -18,11 +18,15 @@ test('profile, device preferences and guide remain usable and synchronize correc
     'Actual application fonts load from the linked dependencies',
   ).toBe(true);
   await a.getByRole('button', { name: 'Settings', exact: true }).click();
+  // The Setup check asks the server who you are. Let it finish before the reload below: a request cut off
+  // by a reload is reported by WebKit as an access-control page error, which this journey must not hide.
+  await expect(a.getByText('Checking...')).toHaveCount(0);
   await a.getByRole('switch', { name: 'Sound effects' }).uncheck();
   await a.getByLabel('Animations').selectOption('reduce');
   await expect(a.locator('html')).toHaveAttribute('data-motion', 'reduce');
   await a.reload();
   await a.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(a.getByText('Checking...')).toHaveCount(0);
   await expect(a.getByRole('switch', { name: 'Sound effects' })).not.toBeChecked();
   await expect(a.getByLabel('Animations')).toHaveValue('reduce');
   await a.getByRole('radio', { name: 'Ella' }).click();

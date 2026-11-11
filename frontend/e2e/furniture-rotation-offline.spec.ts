@@ -26,7 +26,7 @@ test('v3 native sofa poses and adopted audio reopen from a saved production copy
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Grey cosy sofa/ }).click();
+  await a.getByRole('button', { name: /^Grey cosy sofa/ }).click();
   for (let turn = 0; turn < 3; turn++)
     await a.getByRole('button', { name: 'Rotate', exact: true }).click();
   await a.getByRole('button', { name: 'Flip', exact: true }).click();

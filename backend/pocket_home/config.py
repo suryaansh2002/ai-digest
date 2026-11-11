@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     vapid_subject: str = "mailto:pocket-home@example.com"
     # The hour of the day (0 to 23, in each house's own time zone) when the daily photo reminder goes out.
     reminder_hour: int = Field(default=23, ge=0, le=23)
+    # How long after telling your partner you are home before another arrival notification can go (issue #98).
+    arrival_cooldown_minutes: int = Field(default=60, ge=1, le=1440)
 
     @property
     def cors_list(self) -> list[str]:

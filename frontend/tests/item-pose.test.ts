@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG, type CatalogEntry, type Rotation } from '../src/game/catalog';
+import { CATALOG, CATALOG_BY_KEY, type CatalogEntry, type Rotation } from '../src/game/catalog';
 import { itemSheetKey } from '../src/game/itemSheets';
 import {
   nextItemRotation,
@@ -39,10 +39,40 @@ describe('shared item pose foundation', () => {
       }
     }
   });
-  it('registers only the two approved sofas for native turning', () => {
+  it('registers exactly the pieces with genuine extra views for native turning', () => {
+    const expected: Record<string, Rotation[]> = {
+      sofa_cozy_grey: [0, 90, 180, 270],
+      sofa_cozy_rose: [0, 90, 180, 270],
+      dining_chair_oak: [0, 90, 180, 270],
+      dining_chair_cream: [0, 90, 180, 270],
+      dining_table_oak: [0, 90],
+      dining_table_rustic: [0, 90],
+      bookshelf_oak_wide: [0, 180],
+      bookshelf_oak_low: [0, 180],
+      bookshelf_oak_narrow: [0, 180],
+      cabinet_display_cream: [0, 180],
+      kitchen_cookbook_hutch: [0, 180],
+      desk_writing_oak: [0, 180],
+      desk_writing_cream: [0, 180],
+      armchair_cozy_cream: [0, 90, 270],
+      armchair_cozy_grey: [0, 90, 270],
+    };
+    // Every rug turns once, to its other orientation.
+    for (const entry of CATALOG.filter((e) => e.placement === 'rug')) expected[entry.key] = [0, 90];
     const entries = CATALOG.filter((entry) => supportedRotations(entry).length > 1);
-    expect(entries.map((entry) => entry.key).sort()).toEqual(['sofa_cozy_grey', 'sofa_cozy_rose']);
-    for (const entry of entries) expect(supportedRotations(entry)).toEqual([0, 90, 180, 270]);
+    expect(entries.map((entry) => entry.key).sort()).toEqual(Object.keys(expected).sort());
+    for (const entry of entries)
+      expect(supportedRotations(entry), entry.key).toEqual(expected[entry.key]);
+  });
+
+  it('turns a table to its other orientation with the footprint swapped, and a shelf to its rear view', () => {
+    const table = CATALOG_BY_KEY.dining_table_oak;
+    expect(resolveItemPose(table, 90).footprint).toEqual({ w: 2, h: 3 });
+    expect(resolveItemPose(table, 90).sprite).not.toEqual(resolveItemPose(table, 0).sprite);
+    const shelf = CATALOG_BY_KEY.bookshelf_oak_wide;
+    expect(resolveItemPose(shelf, 180).footprint).toEqual(shelf.footprint);
+    expect(resolveItemPose(shelf, 180).spriteSheet).toBe('furniture_facings');
+    expect(() => resolveItemPose(shelf, 90)).toThrow('unsupported rotation');
   });
 
   it('cycles native views and wraps to base without mutating catalogue metadata', () => {

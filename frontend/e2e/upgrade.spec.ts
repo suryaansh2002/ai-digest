@@ -80,7 +80,7 @@ test('recorded PATCH client is read-compatible, cannot bypass versioned saves, a
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await a.getByRole('button', { name: /Round stool/ }).click();
+  await a.getByRole('button', { name: /^Round stool/ }).click();
   const refused = a.waitForResponse(
     (response) =>
       response.request().method() === 'PATCH' &&
@@ -96,7 +96,7 @@ test('recorded PATCH client is read-compatible, cannot bypass versioned saves, a
   // The current client uses v2 even in a not-yet-enabled contract-1 house.
   await b.getByRole('button', { name: 'Edit room' }).click();
   await b.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await b.getByRole('button', { name: /Round stool/ }).click();
+  await b.getByRole('button', { name: /^Round stool/ }).click();
   await b.getByRole('button', { name: 'Place item' }).click();
   await expect
     .poll(async () => (await people.state()).items.find((i) => i.item_key === 'stool')?.is_placed)
@@ -121,7 +121,7 @@ test('recorded PATCH client is read-compatible, cannot bypass versioned saves, a
     .poll(async () => (await people.state()).items.find((i) => i.id === stool.id))
     .toMatchObject({ is_placed: false, area_id: null });
   await b.getByRole('button', { name: 'Inventory', exact: true }).click();
-  await b.getByRole('button', { name: /Round stool/ }).click();
+  await b.getByRole('button', { name: /^Round stool/ }).click();
   await b.getByRole('button', { name: 'Place item' }).click();
   await b.getByRole('button', { name: 'Done', exact: true }).click();
   await a.getByRole('button', { name: 'Shop', exact: true }).click();
