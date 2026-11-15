@@ -3,6 +3,16 @@
 Ordinary application builds use the committed PNG and generated frame metadata.
 They do not need Python, source packs, downloads or a running database.
 
+Issue #21's approved sit/sleep package is reproduced separately with
+`npm.cmd run art:poses` and checked with `npm.cmd run art:poses -- --check`.
+It reads the pinned committed Phase 2 `poses.png`, `proof.json` and evidence,
+not ignored raw packs. Generated runtime files live in `src/game/` and
+`public/assets/characters/poses/v1/`; `character-poses.json` records provenance.
+Exporter tests verify reproducibility, changed-input refusal, all eight looks
+and complete bounded entry/hold/exit sequences. To change the art, update the
+source recipes, review a new proof, then explicitly update its approved hashes.
+Do not regenerate historical proof checkpoints against later runtime code.
+
 The user selected all 113 pieces in issue #2 Phase 1. `room-furniture.json` is the
 production crop recipe: source fingerprints, native crop/layer coordinates and
 notices. It contains no coin prices or purchase rules. `src/game/catalog.ts`
@@ -116,3 +126,46 @@ data and no backend). The latter disables real-time audio and checks footstep
 requests rather than audible output. Its explicit dummy Supabase SDK client
 configuration never points to a real project; request guards reject backend or
 external traffic. See [Phase 4 evidence](../../docs/ISSUE_3_PHASE_4_SCENE.md).
+
+## Issue #21 pose drawing references
+
+The [Phase 1 audit](../../docs/ISSUE_21_PHASE_1_AUDIT.md) and
+[drawing guide](../../docs/ISSUE_21_DRAWING_GUIDE.md) cover sitting/sleeping in the
+current styles. `docs/issue-21/phase-1/index.html` is a local-file review gallery,
+not a game server. Its Play/Step controls inspect existing source sitting art.
+Copy Luke/Ari transparent starter sheets into `art/original/character-poses/`
+before drawing; regeneration replaces the review outputs. Preserve native scale,
+palette, identity and separate source layers. No new runtime poses are adopted yet.
+
+From the repo root, use the pinned Node and existing Pillow 13 environment:
+
+```powershell
+frontend/node_modules/.bin/tsx.cmd frontend/scripts/review_furniture_interactions.ts
+art/raw/.venv-art/Scripts/python.exe frontend/scripts/build_sit_sleep_audit.py
+```
+
+Append `--check` to each command to compare without writing. The generator uses
+the already-ignored LimeZu/Bumblebee research ZIPs; it never edits game assets.
+Review the small two-character proof before expanding to every character/view.
+
+The user then requested a full furniture-view audition. The
+[rotation review](../../docs/ISSUE_21_ROTATION_REVIEW.md) adds an explicit
+default-deny item/view recipe, paired layouts and four-LimeZu pose candidates.
+It does not complete the two-family proof or adopt runtime art. Generate with
+`art/raw/.venv-art/Scripts/python.exe frontend/scripts/build_furniture_pose_review.py`
+from the root; append `--check` to compare. The self-contained output is
+`docs/issue-21/rotation-review/index.html`. The separate browser check script starts
+temporary Chromium/WebKit sequentially and requires the user's process permission.
+
+## Issue #21 two-style action proof
+
+[Phase 2](../../docs/ISSUE_21_PHASE_2_ART_PROOF.md) adds eight-look native pose
+recipes, three-frame entry/exit and shared gallery/Phaser choreography. From the
+repo root, run `frontend/node_modules/.bin/tsx.cmd frontend/scripts/export_pose_style_runtime.ts`
+then `art/raw/.venv-art/Scripts/python.exe frontend/scripts/build_pose_style_proof.py`.
+Append `--check` to compare without writing. The offline preview is
+`docs/issue-21/phase-2/index.html`; the source/native-art contact sheet is beside it.
+`frontend/scripts/check_pose_style_proof.ts` starts an owned temporary artwork
+server and browsers sequentially; ask for permission first. No backend, Docker,
+personal dotenv, speaker output or production feature is involved. Review new
+poses before Phase 3 adoption; the fixture does not implement real seat ownership.

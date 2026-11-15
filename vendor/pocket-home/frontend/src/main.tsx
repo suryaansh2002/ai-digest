@@ -9,6 +9,9 @@ import { useQuests } from './data/quests';
 import { usePets } from './data/pets';
 import { supabase } from './data/supabase';
 import { useAreas } from './data/areas';
+import { useTogether } from './data/together';
+import { audioStats } from './lib/sound';
+import { busListenerCounts } from './game/bus';
 
 // Dev-only handles so end-to-end tests can read app state.
 if (import.meta.env.DEV)
@@ -18,7 +21,9 @@ if (import.meta.env.DEV)
     quests: useQuests,
     pets: usePets,
     areas: useAreas,
+    together: useTogether,
     supabase,
+    diagnostics: { audio: audioStats, bus: busListenerCounts },
   };
 
 createRoot(document.getElementById('root')!).render(

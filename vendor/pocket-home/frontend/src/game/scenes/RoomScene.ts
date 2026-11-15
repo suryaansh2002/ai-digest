@@ -31,12 +31,14 @@ import { createPetAnims, PetsLayer } from '../entities/PetsLayer';
 import { isPetHost, petMeta } from '../pets';
 import { usePets } from '../../data/pets';
 import { hidePetActions, showPetActions, stopThrow, usePetUi } from '../../features/pets/petUi';
+import { hidePartnerActions, showPartnerActions } from '../../features/room/partnerUi';
 import { interactWithPet } from '../../data/pets';
 import { beginInteraction } from '../../lib/interaction';
 import { captureAudioScope, playInteractionSound, resetAudioScope } from '../../lib/sound';
 import { BALL_CLIPS } from '../../lib/audioClips';
 import { registerPlacementGuard } from '../placementGuard';
-import { useSettings } from '../../lib/settings';
+import { reducedMotion, useSettings } from '../../lib/settings';
+import { sceneRandom } from '../../lib/testSeed';
 import { isTyping } from '../../lib/typing';
 import { FootstepTracker } from '../footsteps';
 import { itemRotation, resolveOwnedItemPose, itemDragGrab } from '../itemPose';
@@ -49,6 +51,15 @@ import { areaItems } from '../areaItems';
 import { canMutateHouse } from '../../data/readiness';
 import { acceptsAreaMove } from '../areaPresence';
 import { loadItemSheets } from '../itemSheets';
+import { loadFurniturePoseArt, FURNITURE_POSE_TEXTURE } from '../furniturePoseArt';
+import { FurniturePoseLayer } from '../entities/FurniturePoseLayer';
+import { FurnitureInteractionController } from '../furnitureController';
+import { useFurniturePoses } from '../../data/furniturePoses';
+import { useTogether } from '../../data/together';
+import { TogetherFx } from '../entities/TogetherFx';
+import { useFurnitureUi } from '../../features/room/furnitureUi';
+import { MediaEffectsLayer } from '../entities/MediaEffectsLayer';
+import { ObjectEffectsLayer } from '../entities/ObjectEffectsLayer';
 
 export type RoomSceneData = {
   onReady?: () => void;
@@ -59,6 +70,7 @@ export type RoomSceneData = {
   viewEpoch: string;
   livingAreaId: string | null;
   legacy: boolean;
+  viewActive?: boolean;
 };
 
 const ASSET_BASE = '/assets/limezu';
@@ -69,6 +81,7 @@ export class RoomScene extends Phaser.Scene {
   private tiles: Phaser.GameObjects.Image[] = [];
   private mine!: Avatar;
   private theirs: Avatar | null = null;
+  private togetherFx: TogetherFx | null = null;
   private theirTarget: MovePacket | null = null;
   private theirLastT = 0;
   private peerEpoch: string | undefined;
@@ -85,12 +98,18 @@ export class RoomScene extends Phaser.Scene {
   private cleanups: Array<() => void> = [];
   private furniture!: FurnitureLayer;
   private pets!: PetsLayer;
+  private rest: FurnitureInteractionController | null = null;
+  private restLayer: FurniturePoseLayer | null = null;
+  private media: MediaEffectsLayer | null = null;
+  private objects: ObjectEffectsLayer | null = null;
+  private objectsDrag: string | null = null;
   private dragId: string | null = null; // placed item being dragged
   private dragOrigin: Tile | null = null;
   private dragPose: { rotation: Rotation; flipped: boolean; version?: number } | null = null;
   private dragGrab: Tile = { x: 0, y: 0 }; // which tile of the item the finger grabbed
   private pointerDown = false;
   private disposed = false;
+  private viewActive = true;
 
   constructor() {
     super('room');
@@ -102,6 +121,7 @@ export class RoomScene extends Phaser.Scene {
     this.path = [];
     this.pathIsLocal = false;
     this.cfg = data;
+    this.viewActive = data.viewActive !== false;
   }
 
   preload() {
@@ -112,6 +132,7 @@ export class RoomScene extends Phaser.Scene {
       });
     }
     loadItemSheets(this);
+    loadFurniturePoseArt(this);
     this.load.spritesheet('room_builder', `${ASSET_BASE}/room_builder.png`, {
       frameWidth: TILE_SIZE,
       frameHeight: TILE_SIZE,
@@ -150,7 +171,37 @@ export class RoomScene extends Phaser.Scene {
     // the arrows) in every text field while the room was on screen. Walking only needs to read the keys.
     this.keys = kb.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT', false) as typeof this.keys;
     this.furniture = new FurnitureLayer(this);
-    this.pets = new PetsLayer(this);
+    this.objects = new ObjectEffectsLayer(this);
+    this.media = new MediaEffectsLayer(this);
+    this.cleanups.push(
+      bus.on('objectNoteFx', ({ item, epoch, note }) => {
+        if (epoch === this.cfg.viewEpoch && this.viewActive && !useEdit.getState().editing)
+          this.media?.note(item, note);
+      }),
+    );
+    this.pets = new PetsLayer(this, sceneRandom());
+    this.togetherFx = new TogetherFx(this);
+    this.restLayer = new FurniturePoseLayer(this);
+    this.rest = new FurnitureInteractionController({
+      mine: this.mine,
+      partner: () => this.theirs,
+      items: () => this.visibleItems(),
+      grid: () => this.grid,
+      epoch: () => this.cfg.viewEpoch,
+      area: () => this.cfg.areaId,
+      walk: (path) => {
+        this.path = path;
+        this.pathIsLocal = true;
+      },
+      pathEmpty: () => this.path.length === 0,
+      stopWalk: () => {
+        this.path = [];
+        this.pathIsLocal = false;
+        this.footsteps.reset();
+      },
+      safeFloor: () => this.keepAvatarOnFloor(),
+      message: toast,
+    });
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointermove', this.onPointerMove, this);
     this.input.on('pointerup', this.onPointerUp, this);
@@ -164,6 +215,7 @@ export class RoomScene extends Phaser.Scene {
       usePetUi.subscribe((next, old) => {
         this.syncReadyBall();
         if (next.openPetId || next.actionPetId || next.throwFor) {
+          this.rest?.cancel(true);
           this.path = [];
           this.pathIsLocal = false;
         }
@@ -175,6 +227,7 @@ export class RoomScene extends Phaser.Scene {
           this.footsteps.reset();
       }),
       useSettings.subscribe((settings, old) => {
+        if (settings.motion !== old.motion) this.syncObjectEffects();
         if (
           settings.sound !== old.sound ||
           settings.effectsVolume !== old.effectsVolume ||
@@ -186,8 +239,19 @@ export class RoomScene extends Phaser.Scene {
         if (s.partner !== prev.partner) this.syncPartner(s.partner);
       }),
       bus.on('remoteMove', (p) => this.onRemoteMove(p)),
+      bus.on('furnitureRequest', ({ item, epoch }) => {
+        if (!this.disposed && epoch === this.cfg.viewEpoch) {
+          hidePetActions();
+          this.rest?.request(item);
+        }
+      }),
+      bus.on('furnitureLeave', ({ epoch }) => {
+        if (!this.disposed && epoch === this.cfg.viewEpoch) this.rest?.cancel();
+      }),
       bus.on('remotePets', (p) => this.pets.applyRemote(p)),
       bus.on('remotePetFx', (fx) => this.onPetFx(fx)),
+      bus.on('welcome', () => this.onWelcome()),
+      bus.on('requestWave', ({ epoch }) => this.onWave(epoch)),
       usePets.subscribe((s, prev) => {
         if (s.pets !== prev.pets) this.pets.sync(s.pets);
       }),
@@ -195,6 +259,8 @@ export class RoomScene extends Phaser.Scene {
         if (s.items !== prev.items || s.pending !== prev.pending) this.onItemsChanged();
       }),
       useEdit.subscribe((s, prev) => {
+        if ((s.editing && !prev.editing) || (s.inventoryOpen && !prev.inventoryOpen))
+          this.rest?.cancel(true);
         if (s.editing !== prev.editing || s.inventoryOpen !== prev.inventoryOpen)
           this.footsteps.reset();
         if (
@@ -233,11 +299,24 @@ export class RoomScene extends Phaser.Scene {
       }),
     );
     this.onItemsChanged();
-    const resetSteps = () => this.footsteps.reset();
+    const resetSteps = () => {
+      this.footsteps.reset();
+      this.syncObjectEffects();
+      if (document.visibilityState === 'hidden') this.rest?.cancel(true);
+    };
     document.addEventListener('visibilitychange', resetSteps);
     this.cleanups.push(() => document.removeEventListener('visibilitychange', resetSteps));
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const motionChanged = () => this.syncObjectEffects();
+    motion?.addEventListener('change', motionChanged);
+    this.cleanups.push(() => motion?.removeEventListener('change', motionChanged));
     this.pets.sync(usePets.getState().pets);
+    // The host's pet has reached the arriver: the other phone shows the same pat reaction (heart and play).
+    this.pets.onGreeted = (petId, point) =>
+      this.emitPetFx({ kind: 'pet', pet_id: petId, from: point });
     this.pets.setVisible(this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId);
+    this.input.enabled = this.viewActive;
+    this.sys.setVisible(this.viewActive);
     this.cfg.onReady?.();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.dispose());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.dispose());
@@ -247,6 +326,14 @@ export class RoomScene extends Phaser.Scene {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.rest?.dispose();
+    this.rest = null;
+    this.restLayer?.destroy();
+    this.restLayer = null;
+    this.media?.destroy();
+    this.media = null;
+    this.objects?.destroy();
+    this.objects = null;
     this.cleanups.forEach((fn) => fn());
     this.cleanups = [];
     this.footsteps.reset();
@@ -254,6 +341,8 @@ export class RoomScene extends Phaser.Scene {
     this.scale?.off('resize', this.fit, this);
     this.furniture?.destroy();
     this.pets?.destroy();
+    this.togetherFx?.destroy();
+    this.togetherFx = null;
   }
 
   /** Dev/test hook (exposed on window in dev builds only): positions and tile -> screen mapping. */
@@ -283,12 +372,35 @@ export class RoomScene extends Phaser.Scene {
       },
       footstepRequests: this.footstepRequests,
       readyBall: this.pets.debugReadyBall(),
-      theirs: this.theirs && this.theirTarget ? this.theirs.debug() : null,
+      theirs:
+        this.theirs && (this.theirTarget || this.theirs.furniturePose())
+          ? this.theirs.debug()
+          : null,
+      furniture: useFurniturePoses.getState(),
+      together: { ...useTogether.getState(), fx: this.togetherFx?.debug() ?? null },
+      furnitureActivity: useFurnitureUi.getState().activity,
+      objects: this.objects?.debug(),
+      media: this.media?.debug(),
+      furniturePoseSprites: this.children.list.filter(
+        (object) =>
+          object instanceof Phaser.GameObjects.Image &&
+          object.texture.key === FURNITURE_POSE_TEXTURE,
+      ).length,
+      renderResources: {
+        children: this.children.length,
+        textures: this.textures.getTextureKeys().length,
+        frames: this.textures
+          .getTextureKeys()
+          .reduce((sum, key) => sum + this.textures.get(key).frameTotal, 0),
+      },
       tileToScreen: toScreen,
       pets: this.cfg.legacy || this.cfg.areaId === this.cfg.livingAreaId ? this.pets.debug() : [],
       simulatedPets: this.pets.debug(),
       petSimulationSeconds: this.pets.simulatedSeconds,
       areaId: this.cfg.areaId,
+      wallKey: this.cfg.wallKey,
+      floorKey: this.cfg.floorKey,
+      tileCount: this.tiles.length,
       visibleItemIds: this.visibleItems().map((item) => item.id),
       walkable: (tile: Tile) => isWalkable(this.grid, tile.x, tile.y),
       worldToScreen: (wx: number, wy: number) => {
@@ -304,8 +416,25 @@ export class RoomScene extends Phaser.Scene {
   /** Called from React when the room's wall/floor change. */
   setThemes(wallKey: string, floorKey: string) {
     if (!this.sys.isActive()) return;
+    if (this.cfg.wallKey === wallKey && this.cfg.floorKey === floorKey) return;
     this.cfg = { ...this.cfg, wallKey, floorKey };
     this.drawRoom(wallKey, floorKey);
+  }
+
+  /** Shop reuses this game without letting its hidden canvas accept walking input. */
+  setViewActive(active: boolean) {
+    this.viewActive = active;
+    this.syncObjectEffects();
+    this.sys.setVisible(active);
+    if (this.input) this.input.enabled = active;
+    if (!active) {
+      hidePetActions();
+      hidePartnerActions();
+      this.path = [];
+      this.pathIsLocal = false;
+      this.pointerDown = false;
+      this.footsteps.reset();
+    }
   }
 
   setMe(me: PresenceMeta) {
@@ -320,6 +449,8 @@ export class RoomScene extends Phaser.Scene {
     legacy: boolean,
   ) {
     if (!this.mine || this.disposed) return;
+    this.rest?.cancel(true);
+    this.theirs?.setFurniturePose(null, true);
     hidePetActions();
     this.furniture.setHidden(this.dragId, false);
     this.dragId = null;
@@ -347,6 +478,25 @@ export class RoomScene extends Phaser.Scene {
 
   private visibleItems() {
     return areaItems(useItems.getState().items, this.cfg.areaId, this.cfg.legacy);
+  }
+
+  private syncObjectEffects() {
+    this.objectsDrag = this.dragId;
+    this.media?.sync(
+      this.visibleItems().filter((item) => item.id !== this.dragId),
+      {
+        active: this.viewActive && document.visibilityState !== 'hidden',
+        reduced: reducedMotion() || useSession.getState().fromSnapshot,
+      },
+    );
+    this.objects?.sync(
+      this.visibleItems().filter((item) => item.id !== this.dragId),
+      {
+        active: this.viewActive && document.visibilityState !== 'hidden',
+        reduced: reducedMotion() || useSession.getState().fromSnapshot,
+        hints: !useEdit.getState().editing,
+      },
+    );
   }
 
   private drawRoom(wallKey: string, floorKey: string) {
@@ -451,14 +601,51 @@ export class RoomScene extends Phaser.Scene {
       else stopThrow();
       return;
     }
+    // Tapping your partner offers a wave (the same bar style as tapping a pet).
+    const them = this.theirs;
+    if (
+      them &&
+      this.theirTarget &&
+      // Only the tile they stand on (a little above its centre for the body): a tap on the tile beside or behind
+      // them is still a walk, and must not be taken by the wave bar.
+      Math.abs(target.wx - them.x) <= 8 &&
+      target.wy >= them.y - 10 &&
+      target.wy <= them.y + 8
+    ) {
+      hidePetActions();
+      showPartnerActions(this.cfg.viewEpoch);
+      return;
+    }
     hidePetActions();
+    hidePartnerActions();
     // Furniture that opens something (a card table opens Mini-games): the tap is for it, not for walking.
     const launch = launchAt(this.placedItems(), target);
     if (launch) {
+      this.rest?.cancel(true);
       bus.emit('launch', { target: launch });
       return;
     }
+    const furnitureId = this.furniture.hit(target.wx, target.wy),
+      item = this.itemById(furnitureId);
+    const interaction = item && CATALOG_BY_KEY[item.item_key]?.interaction;
+    if (item && interaction?.type === 'toggle') {
+      bus.emit('objectToggle', { item: item.id, epoch: this.cfg.viewEpoch });
+      return;
+    }
+    if (item && interaction?.type === 'play') {
+      bus.emit('objectNote', {
+        item: item.id,
+        epoch: this.cfg.viewEpoch,
+        note: Math.floor(Math.random() * 3),
+      });
+      return;
+    }
+    if (item && (interaction?.type === 'sit' || interaction?.type === 'sleep')) {
+      this.rest?.request(item.id, { x: target.wx, y: target.wy });
+      return;
+    }
     if (!isWalkable(this.grid, target.x, target.y)) return;
+    this.rest?.cancel(true);
     const found = findPath(this.grid, pxToTile(this.mine.x, this.mine.y), target);
     if (found) {
       this.path = found.slice(1);
@@ -470,6 +657,7 @@ export class RoomScene extends Phaser.Scene {
 
   /** You patted a pet: it reacts here and on your partner's phone, and the action bar offers more. */
   private petTapped(petId: string) {
+    this.rest?.cancel(true);
     const from = { x: this.mine.x, y: this.mine.y };
     if (!this.pets.react(petId, from)) return;
     playInteractionSound('pet.pat');
@@ -513,8 +701,38 @@ export class RoomScene extends Phaser.Scene {
   /** Your partner patted a pet or threw it a ball. */
   private onPetFx(fx: PetFx) {
     if (fx.kind === 'pet') this.pets.react(fx.pet_id, fx.from);
+    else if (fx.kind === 'greet') {
+      // Until their position packets say otherwise, walk to where they said they were standing.
+      this.pets.requestGreeting(
+        fx.by,
+        () => this.throwerPoint('partner') ?? (Date.now() - fx.t < 2500 ? (fx.from ?? null) : null),
+      );
+    } else if (fx.kind === 'wave') this.theirs?.wave();
     else if (fx.tile)
       this.pets.addBall(fx.pet_id, fx.tile, undefined, fx.from, () => this.throwerPoint('partner'));
+  }
+
+  /**
+   * I have just arrived and my partner is already here in this room: a pet walks up to me, on both phones.
+   * Only a person standing in the pets' room can be greeted, and only while my partner can see this room.
+   */
+  private onWelcome() {
+    if (this.disposed || !this.viewActive || !this.theirs || !this.theirTarget) return;
+    const point = this.throwerPoint('me');
+    if (!point) return;
+    this.pets.requestGreeting(this.cfg.me.user_id, () => this.throwerPoint('me'));
+    this.emitPetFx({ kind: 'greet', pet_id: '', from: point });
+  }
+
+  private lastWaveAt = 0;
+  /** Wave to my partner: a 👋 over me here and over me on their phone. At most one every three seconds. */
+  private onWave(epoch: string) {
+    const now = Date.now();
+    if (this.disposed || epoch !== this.cfg.viewEpoch || !this.theirs || !this.theirTarget) return;
+    if (now - this.lastWaveAt < 3000) return;
+    this.lastWaveAt = now;
+    this.mine.wave();
+    this.emitPetFx({ kind: 'wave', pet_id: '' });
   }
 
   /** Where a thrower is right now, for the pet bringing their ball back; null if they are not in the pets' room. */
@@ -636,6 +854,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   private onEditChanged() {
+    this.syncObjectEffects();
     const { editing, selectedId, placingId } = useEdit.getState();
     if (!editing) {
       if (this.dragId) this.endDrag();
@@ -695,6 +914,7 @@ export class RoomScene extends Phaser.Scene {
     }
     const items = this.visibleItems();
     this.furniture.sync(items);
+    this.syncObjectEffects();
     this.grid = buildWalkGrid(ROOM_COLS, ROOM_ROWS, WALL_ROWS, blockedTiles(this.placedItems()));
     const livingItems = areaItems(useItems.getState().items, this.cfg.livingAreaId, this.cfg.legacy)
       .filter((i) => i.tile_x !== null && i.tile_y !== null)
@@ -730,12 +950,14 @@ export class RoomScene extends Phaser.Scene {
       this.pathIsLocal = false;
       this.footsteps.reset();
     }
+    this.rest?.update();
     this.keepAvatarOnFloor();
     this.mine?.refresh();
   }
 
   /** If we spawned on top of the partner, step to a nearby free tile so both are visible. */
   private stepAsideFrom(x: number, y: number) {
+    if (this.mine.furniturePose() || useFurnitureUi.getState().activity) return;
     const me = this.mine;
     if (Math.hypot(me.x - x, me.y - y) > 8 || this.path.length) return;
     const here = pxToTile(me.x, me.y);
@@ -842,10 +1064,43 @@ export class RoomScene extends Phaser.Scene {
   update(_time: number, deltaMs: number) {
     if (this.disposed) return;
     const dt = Math.min(deltaMs, 100) / 1000;
+    if (this.objectsDrag !== this.dragId) this.syncObjectEffects();
+    this.objects?.update(deltaMs, this.mine);
+    this.media?.update(deltaMs);
     this.updateMine(dt);
     this.updateTheirs(dt);
+    this.rest?.update();
+    const occupied = new Set(
+      [this.mine, this.theirs]
+        .filter((avatar): avatar is Avatar => !!avatar && avatar.furnitureAnchored())
+        .map((avatar) => avatar.furniturePose()!.item),
+    );
+    const approaching = useFurniturePoses.getState().local;
+    this.restLayer?.sync(
+      this.visibleItems(),
+      occupied,
+      useFurniturePoses.getState().ready && !useEdit.getState().editing,
+      approaching?.phase === 'approach' ? approaching : undefined,
+    );
     this.updatePets(dt);
+    this.updateTogether(dt);
     this.sendMove(false);
+  }
+
+  /** Hearts above the pair while we are both on the same piece, and only while this room is the one on screen. */
+  private updateTogether(dt: number) {
+    const together = useTogether.getState().together;
+    const them = this.theirs;
+    const both =
+      !!together &&
+      this.viewActive &&
+      !!them &&
+      this.mine.furnitureAnchored() &&
+      them.furnitureAnchored();
+    this.togetherFx?.update(
+      dt,
+      both ? { x: (this.mine.x + them!.x) / 2, y: Math.min(this.mine.y, them!.y) - 26 } : null,
+    );
   }
 
   private updatePets(dt: number) {
@@ -861,6 +1116,7 @@ export class RoomScene extends Phaser.Scene {
     const here =
       this.cfg.legacy || (this.cfg.areaId !== null && this.cfg.areaId === this.cfg.livingAreaId);
     const armed =
+      this.viewActive &&
       ui.throwFor &&
       ui.actionViewEpoch === this.cfg.viewEpoch &&
       here &&
@@ -872,8 +1128,19 @@ export class RoomScene extends Phaser.Scene {
 
   private updateMine(dt: number) {
     const k = this.keys;
-    const inputBlocked =
-      useEdit.getState().editing || !!usePetUi.getState().openPetId || isTyping();
+    const hardBlocked =
+      !this.viewActive || useEdit.getState().editing || !!usePetUi.getState().openPetId;
+    const modal = !!document.querySelector('[role="dialog"], dialog[open]');
+    const unsafeModal = !!document.querySelector(
+      '[role="dialog"]:not([data-preserve-furniture]), dialog[open]:not([data-preserve-furniture])',
+    );
+    const inputBlocked = hardBlocked || isTyping() || modal;
+    const activity = useFurnitureUi.getState().activity;
+    if (
+      activity &&
+      (hardBlocked || isTyping() || unsafeModal || (modal && activity.status !== 'posed'))
+    )
+      this.rest?.cancel(true);
     if (inputBlocked) {
       this.path = [];
       this.pathIsLocal = false;
@@ -890,6 +1157,7 @@ export class RoomScene extends Phaser.Scene {
     let dy = 0;
 
     if (kx || ky) {
+      this.rest?.cancel(true);
       // Keyboard takes over from tap-to-walk. Free movement, blocked tile by tile.
       this.path = [];
       const len = Math.hypot(kx, ky);

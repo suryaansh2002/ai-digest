@@ -1,5 +1,5 @@
 import type { Item } from '../../src/data/items';
-import type { Snapshot } from '../../src/data/offline';
+import type { FurnitureSnapshot } from '../../src/data/offline';
 import type { Egg, Pet } from '../../src/data/pets';
 import type { QuestPost } from '../../src/data/quests';
 import { makeProfile, makeRoom } from './room';
@@ -60,7 +60,7 @@ export function makePost(overrides: Partial<QuestPost> = {}): QuestPost {
   };
 }
 
-export function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
+export function makeSnapshot(overrides: Partial<FurnitureSnapshot> = {}): FurnitureSnapshot {
   const profile = makeProfile();
   return {
     v: 3,

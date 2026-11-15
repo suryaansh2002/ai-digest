@@ -1,4 +1,5 @@
 import type { SoundName } from './soundPalette';
+import type { ObjectClip } from './objectClips';
 
 /** Adopted original cues from the accepted audition; never import review tooling into the app. */
 export const SOUND_CLIPS = {
@@ -55,6 +56,6 @@ export const AUDIO_CLIPS: readonly AudioClip[] = [
   ]),
 ];
 
-export function clipUrl(clip: AudioClip): string {
+export function clipUrl(clip: AudioClip | ObjectClip): string {
   return `${import.meta.env.BASE_URL}assets/audio/${clip}.wav`;
 }

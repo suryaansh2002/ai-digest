@@ -2,10 +2,12 @@
 
 import json
 import os
+import random
 import re
 import shutil
 import socket
 import subprocess
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,18 +31,66 @@ CLI = BACKEND.parent / "frontend/node_modules/supabase/dist/supabase.js"
 EXCLUDED = "realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
 
 
+# Below the ranges that operating systems hand out to outgoing connections (Linux from 32768, macOS and Windows from
+# 49152): a port chosen there is much less likely to be taken between choosing it and Docker publishing it.
+PORT_RANGE = (20000, 32000)
+
+
 def unused_ports(count: int) -> list[int]:
-    # Reserve different ports together, then release them immediately before startup.
-    sockets = []
+    """Reserve different free ports together on every interface (as Docker publishes them), then release them
+    immediately before startup. Falls back to operating-system assigned ports if the range is exhausted."""
+    held: list[socket.socket] = []
     try:
-        for _ in range(count):
-            listener = socket.socket()
-            listener.bind(("127.0.0.1", 0))
-            sockets.append(listener)
-        return [listener.getsockname()[1] for listener in sockets]
+        for port in random.sample(range(*PORT_RANGE), 400):
+            if len(held) == count:
+                break
+            candidate = socket.socket()
+            try:
+                candidate.bind(("0.0.0.0", port))
+            except OSError:
+                candidate.close()
+                continue
+            held.append(candidate)
+        if len(held) < count:
+            for listener in held:
+                listener.close()
+            held = []
+            for _ in range(count):
+                listener = socket.socket()
+                listener.bind(("127.0.0.1", 0))
+                held.append(listener)
+        return [listener.getsockname()[1] for listener in held]
     finally:
-        for listener in sockets:
+        for listener in held:
             listener.close()
+
+
+def wait_for_containers_gone(
+    project_id: str,
+    timeout: float = 20,
+    run=subprocess.run,
+    sleep=time.sleep,
+    now=time.monotonic,
+) -> bool:
+    """After a stop, wait until no container of this disposable project remains, so its ports are really free
+    before the next stack starts. Never raises: a slow Docker only costs the wait."""
+    deadline = now() + timeout
+    while True:
+        try:
+            listed = run(
+                ["docker", "ps", "-aq", "--filter", f"name={project_id}"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if listed.returncode == 0 and not listed.stdout.strip():
+            return True
+        if now() >= deadline:
+            return False
+        sleep(1)
 
 
 def redact(text: str) -> str:
@@ -251,3 +301,4 @@ def _owned_stack(*, realtime: bool, migration_through: str | None):
         finally:
             print(f"Stopping only disposable project {project_id}.", flush=True)
             run_cli(workdir, stop_arguments(project_id), timeout=90)
+            wait_for_containers_gone(project_id)

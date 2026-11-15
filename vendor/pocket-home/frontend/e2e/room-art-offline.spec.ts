@@ -1,5 +1,5 @@
 import { test, expect, ready } from './helpers';
-import { savedCopy, readSavedSnapshot, canvasTile } from './offline-helpers';
+import { savedCopy, readSavedSnapshot, canvasTile, openSavedOffline } from './offline-helpers';
 import { CATALOG_BY_KEY } from '../src/game/catalog';
 import art from '../src/game/roomArt.generated.json' with { type: 'json' };
 
@@ -11,15 +11,22 @@ test('new floor, wall and rug artwork survives a production offline reload witho
   test.setTimeout(150_000);
   const a = home.a.page,
     b = home.b.page;
+  let stage = 'fixture setup';
+  a.on('pageerror', (error) =>
+    test
+      .info()
+      .annotations.push({ type: 'offline-stage', description: `${stage}: ${error.message}` }),
+  );
   expect(await a.evaluate(() => '__pocket' in window || '__roomScene' in window)).toBe(false);
   await home.arrange({ action: 'expansion', coins: 400 });
   await expect.poll(async () => (await home.state()).rooms[0].area_expansion_enabled).toBe(true);
-  // Load the administered fixture fully before interacting; live expansion changes have their own tests.
-  await a.reload();
-  await ready(a);
-  await b.reload();
-  await ready(b);
+  // Wait for actual client readiness rather than reloading during the
+  // administered expansion's asynchronous metadata refresh.
+  stage = 'live artwork edits';
   await a.getByRole('button', { name: 'Rooms', exact: true }).click();
+  await expect(
+    a.getByRole('button', { name: 'Enter Kitchen (Kitchen 1)', exact: true }),
+  ).toBeEnabled();
   await a.getByRole('button', { name: 'Enter Kitchen (Kitchen 1)', exact: true }).click();
   const pieces = [
     { key: 'kitchen_fridge', x: 1, y: 6 },
@@ -79,6 +86,16 @@ test('new floor, wall and rug artwork survives a production offline reload witho
     )
     .toBe(true);
   await a.getByRole('button', { name: 'Done', exact: true }).click();
+  stage = 'saved-copy reload';
+  // Item count alone also matches the earlier unflipped fridge. Establish the
+  // exact debounced confirmed copy before asking the service worker to reload.
+  await expect
+    .poll(
+      async () =>
+        (await readSavedSnapshot(a))?.items.find((item) => item.item_key === 'kitchen_fridge')
+          ?.flipped,
+    )
+    .toBe(true);
   await savedCopy(a, 7);
   const state = await home.state();
   const kitchen = state.areas.find((area) => area.template_key === 'kitchen')!;
@@ -135,15 +152,15 @@ test('new floor, wall and rug artwork survives a production offline reload witho
     )
       writes.push(request.url());
   });
-  await a.waitForLoadState('networkidle');
-  await home.a.context.setOffline(true);
-  await a.reload();
+  stage = 'offline cold start';
+  await openSavedOffline(home.a);
+  stage = 'offline assertions';
   await expect(
     a.getByRole('status').filter({ hasText: /Showing your last saved copy/ }),
   ).toBeVisible({ timeout: 25_000 });
   await ready(a);
   await expect(a.getByRole('button', { name: 'Edit room' })).toBeDisabled();
-  await expect(a.getByRole('button', { name: 'Rooms', exact: true })).toContainText('Kitchen');
+  await expect(a.getByLabel('Current room', { exact: true })).toHaveText('Kitchen');
   expect((await readSavedSnapshot(a))?.areaContext.activeAreaId).toBe(kitchen.id);
   expect((await readSavedSnapshot(a))?.items.filter((item) => ids.includes(item.id))).toHaveLength(
     3,
@@ -160,6 +177,8 @@ test('new floor, wall and rug artwork survives a production offline reload witho
   await a.getByRole('button', { name: 'Shop', exact: true }).click();
   await expect(a.getByRole('button', { name: 'Offline', exact: true }).first()).toBeDisabled();
   expect(writes).toEqual([]);
+  stage = 'reconnect';
+  home.a.resumeRealtime();
   await home.a.context.setOffline(false);
   await expect(
     a.getByRole('status').filter({ hasText: /Showing your last saved copy/ }),

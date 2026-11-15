@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { disablePush, enablePush, getPushState, type PushState } from '../../lib/push';
 import { useSession } from '../../data/session';
 import { OFFLINE_HINT, useOnline } from '../../lib/online';
-import { setTellPartnerWhenHome, useSettings } from '../../lib/settings';
+import {
+  setTellPartnerWhenHome,
+  setTellPartnerWhenSleeping,
+  useSettings,
+} from '../../lib/settings';
 
 const COPY: Record<Exclude<PushState, 'off' | 'on'>, string> = {
   unavailable: 'Notifications are not set up on this server yet.',
@@ -16,6 +20,7 @@ const COPY: Record<Exclude<PushState, 'off' | 'on'>, string> = {
 export function NotificationsSection({ onHistory }: { onHistory?: () => void }) {
   const online = useOnline((s) => s.online);
   const tellPartner = useSettings((s) => s.tellPartnerWhenHome);
+  const tellSleeping = useSettings((s) => s.tellPartnerWhenSleeping);
   const partnerName = useSession(
     (s) => s.members.find((m) => m.id !== s.profile?.id)?.display_name,
   );
@@ -81,6 +86,21 @@ export function NotificationsSection({ onHistory }: { onHistory?: () => void }) 
           checked={tellPartner}
           className="h-6 w-6 shrink-0 accent-berry-strong"
           onChange={(e) => setTellPartnerWhenHome(e.target.checked)}
+        />
+      </label>
+      <label className="flex min-h-11 items-center justify-between gap-3">
+        <span>
+          Tell {partnerName ?? 'my partner'} when I go to bed
+          <span className="block text-xs opacity-80">
+            A goodnight notification when you go to sleep in a bed, at most once every few hours.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={tellSleeping}
+          className="h-6 w-6 shrink-0 accent-berry-strong"
+          onChange={(e) => setTellPartnerWhenSleeping(e.target.checked)}
         />
       </label>
       {onHistory && (

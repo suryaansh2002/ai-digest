@@ -5,15 +5,22 @@ import { useEdit } from '../src/features/decorate/editStore';
 import { RoomView } from '../src/features/room/RoomView';
 import { componentHome } from './support/components';
 import { captureAudioScope } from '../src/lib/sound';
+import { chooseAreaStyle } from '../src/data/areaStyles';
+import { seedModernStyles } from './fixtures/styles';
+import { useAreas } from '../src/data/areas';
+import { deferred } from './support/http';
+
+const boundary = vi.hoisted(() => ({ boot: vi.fn(), themes: vi.fn(), active: vi.fn() }));
 
 // Phaser is a browser boundary: replace the game factory, keep RoomView and its overlays real.
 vi.mock('../src/game/createGame', () => ({
   createRoomGame: (_host: HTMLElement, options: { onReady: () => void }) => {
+    boundary.boot(options);
     queueMicrotask(options.onReady);
     return {
       destroy: () => undefined,
       fps: () => 60,
-      scene: { setThemes: () => undefined, setMe: () => undefined },
+      scene: { setThemes: boundary.themes, setMe: () => undefined, setViewActive: boundary.active },
     };
   },
 }));
@@ -28,6 +35,44 @@ beforeEach(() => {
 });
 
 describe('room overlays', () => {
+  it('reuses the game when styles change and pauses it while Shop is visible', async () => {
+    seedModernStyles();
+    const view = render(<RoomView />);
+    await screen.findByRole('button', { name: 'Edit room' });
+    act(() => {
+      chooseAreaStyle({ wall_key: 'wall_mint', floor_key: 'floor_grey' });
+    });
+    await screen.findByRole('region', { name: 'Style preview' });
+    expect(boundary.themes).toHaveBeenLastCalledWith('wall_mint', 'floor_grey');
+    expect(screen.queryByRole('button', { name: 'Edit room' })).not.toBeInTheDocument();
+    view.rerender(<RoomView active={false} />);
+    expect(boundary.active).toHaveBeenLastCalledWith(false);
+    view.rerender(<RoomView />);
+    expect(boundary.active).toHaveBeenLastCalledWith(true);
+    expect(boundary.boot).toHaveBeenCalledOnce();
+  });
+
+  it('boots with the latest confirmed style when loading the game was delayed', async () => {
+    seedModernStyles();
+    const fonts = deferred<never[]>();
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { load: () => fonts.promise },
+    });
+    render(<RoomView />);
+    act(() =>
+      useAreas.setState({
+        areas: useAreas
+          .getState()
+          .areas.map((area) => ({ ...area, wall_key: 'wall_wood', theme_revision: 1 })),
+      }),
+    );
+    await act(async () => fonts.resolve([]));
+    await screen.findByRole('button', { name: 'Edit room' });
+    expect(boundary.boot).toHaveBeenCalledWith(expect.objectContaining({ wallKey: 'wall_wood' }));
+    expect(boundary.themes).toHaveBeenLastCalledWith('wall_wood', 'floor_default');
+  });
+
   it('invalidates late action sounds when the canvas host is destroyed', async () => {
     const { unmount } = render(<RoomView />);
     await screen.findByRole('button', { name: 'Edit room' });

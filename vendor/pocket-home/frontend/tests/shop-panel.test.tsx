@@ -31,7 +31,9 @@ describe('shop controls', () => {
         : jsonResponse({ ...home.room, coins: 0 }),
     );
     render(<ShopPanel />);
-    expect(card('Cream fridge').getByRole('button')).toBeDisabled();
+    expect(
+      card('Cream fridge').getByRole('button', { name: /^(Buy|Not enough coins|Offline)$/ }),
+    ).toBeDisabled();
     const icon = screen
       .getByText('Cream fridge')
       .closest('li')!
@@ -68,7 +70,9 @@ describe('shop controls', () => {
     const user = userEvent.setup();
     useSession.setState({ room: { ...home.room, coins: 14 } });
     render(<ShopPanel />);
-    const buy = card('Round stool').getByRole('button');
+    const buy = card('Round stool').getByRole('button', {
+      name: /^(Buy|Not enough coins|Offline)$/,
+    });
     expect(buy).toBeDisabled();
     await user.click(buy);
     expect(fetch).not.toHaveBeenCalled();

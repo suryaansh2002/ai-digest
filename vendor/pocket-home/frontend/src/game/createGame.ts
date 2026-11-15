@@ -23,6 +23,8 @@ export function createRoomGame(parent: HTMLElement, data: RoomSceneData): RoomGa
       height: parent.clientHeight || 192,
     },
     input: { touch: { capture: true } },
+    // All sound uses the app's gesture-scoped engine; Phaser must not allocate another context.
+    audio: { noAudio: true },
     scene: [],
   });
   game.scene.add('room', scene, true, data);

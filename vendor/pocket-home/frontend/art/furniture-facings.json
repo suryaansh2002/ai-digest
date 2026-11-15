@@ -495,6 +495,198 @@
         32
       ],
       "rotate": 90
+    },
+    {
+      "key": "bed_basic_90",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        92,
+        16,
+        42,
+        33
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_basic_270",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        92,
+        16,
+        42,
+        33
+      ],
+      "rotate": 270
+    },
+    {
+      "key": "bed_cream_90",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        92,
+        48,
+        42,
+        33
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_cream_270",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        92,
+        48,
+        42,
+        33
+      ],
+      "rotate": 270
+    },
+    {
+      "key": "bed_red_90",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        128,
+        288,
+        32,
+        26
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_red_270",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        128,
+        288,
+        32,
+        26
+      ],
+      "rotate": 270
+    },
+    {
+      "key": "bed_tall_cream_90",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        144,
+        80,
+        32,
+        49
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_tall_cream_270",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        144,
+        80,
+        32,
+        49
+      ],
+      "rotate": 270
+    },
+    {
+      "key": "bed_tall_blue_90",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        188,
+        80,
+        40,
+        49
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_tall_blue_270",
+      "source": "existing",
+      "file": "frontend/public/assets/limezu/interiors.png",
+      "crop": [
+        188,
+        80,
+        40,
+        49
+      ],
+      "rotate": 270
+    },
+    {
+      "key": "bed_double_blue_90",
+      "source": "room-furniture-atlas",
+      "file": "frontend/public/assets/rooms/furniture.png",
+      "crop": [
+        2,
+        102,
+        48,
+        56
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_double_blue_270",
+      "source": "room-furniture-atlas",
+      "file": "frontend/public/assets/rooms/furniture.png",
+      "crop": [
+        2,
+        102,
+        48,
+        56
+      ],
+      "rotate": 270
+    },
+    {
+      "key": "bed_double_olive_90",
+      "source": "room-furniture-atlas",
+      "file": "frontend/public/assets/rooms/furniture.png",
+      "crop": [
+        54,
+        102,
+        48,
+        56
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_double_olive_270",
+      "source": "room-furniture-atlas",
+      "file": "frontend/public/assets/rooms/furniture.png",
+      "crop": [
+        54,
+        102,
+        48,
+        56
+      ],
+      "rotate": 270
+    },
+    {
+      "key": "bed_single_grey_90",
+      "source": "room-furniture-atlas",
+      "file": "frontend/public/assets/rooms/furniture.png",
+      "crop": [
+        106,
+        102,
+        32,
+        55
+      ],
+      "rotate": 90
+    },
+    {
+      "key": "bed_single_grey_270",
+      "source": "room-furniture-atlas",
+      "file": "frontend/public/assets/rooms/furniture.png",
+      "crop": [
+        106,
+        102,
+        32,
+        55
+      ],
+      "rotate": 270
     }
   ]
 }

@@ -4,8 +4,8 @@
     "key": "furniture_facings",
     "url": "/assets/rooms/facings.png",
     "width": 256,
-    "height": 416,
-    "sha256": "43803ae74bca396d8bb1904d1a9d7454a7a0c1e866b53819fee2e0951180c9bd"
+    "height": 576,
+    "sha256": "fdd348e96a77a7d467a1f95a01812245a0a35984fc84e781010d8f29c40f2434"
   },
   "frames": {
     "armchair_cozy_cream_270": {
@@ -78,206 +78,318 @@
       "w": 16,
       "h": 32
     },
-    "bookshelf_oak_low_180": {
+    "bed_basic_270": {
       "sheet": "furniture_facings",
       "x": 74,
       "y": 70,
+      "w": 33,
+      "h": 42
+    },
+    "bed_basic_90": {
+      "sheet": "furniture_facings",
+      "x": 111,
+      "y": 70,
+      "w": 33,
+      "h": 42
+    },
+    "bed_cream_270": {
+      "sheet": "furniture_facings",
+      "x": 148,
+      "y": 70,
+      "w": 33,
+      "h": 42
+    },
+    "bed_cream_90": {
+      "sheet": "furniture_facings",
+      "x": 185,
+      "y": 70,
+      "w": 33,
+      "h": 42
+    },
+    "bed_double_blue_270": {
+      "sheet": "furniture_facings",
+      "x": 2,
+      "y": 138,
+      "w": 56,
+      "h": 48
+    },
+    "bed_double_blue_90": {
+      "sheet": "furniture_facings",
+      "x": 62,
+      "y": 138,
+      "w": 56,
+      "h": 48
+    },
+    "bed_double_olive_270": {
+      "sheet": "furniture_facings",
+      "x": 122,
+      "y": 138,
+      "w": 56,
+      "h": 48
+    },
+    "bed_double_olive_90": {
+      "sheet": "furniture_facings",
+      "x": 182,
+      "y": 138,
+      "w": 56,
+      "h": 48
+    },
+    "bed_red_270": {
+      "sheet": "furniture_facings",
+      "x": 2,
+      "y": 190,
+      "w": 26,
+      "h": 32
+    },
+    "bed_red_90": {
+      "sheet": "furniture_facings",
+      "x": 32,
+      "y": 190,
+      "w": 26,
+      "h": 32
+    },
+    "bed_single_grey_270": {
+      "sheet": "furniture_facings",
+      "x": 62,
+      "y": 190,
+      "w": 55,
+      "h": 32
+    },
+    "bed_single_grey_90": {
+      "sheet": "furniture_facings",
+      "x": 121,
+      "y": 190,
+      "w": 55,
+      "h": 32
+    },
+    "bed_tall_blue_270": {
+      "sheet": "furniture_facings",
+      "x": 180,
+      "y": 190,
+      "w": 49,
+      "h": 40
+    },
+    "bed_tall_blue_90": {
+      "sheet": "furniture_facings",
+      "x": 2,
+      "y": 234,
+      "w": 49,
+      "h": 40
+    },
+    "bed_tall_cream_270": {
+      "sheet": "furniture_facings",
+      "x": 55,
+      "y": 234,
+      "w": 49,
+      "h": 32
+    },
+    "bed_tall_cream_90": {
+      "sheet": "furniture_facings",
+      "x": 108,
+      "y": 234,
+      "w": 49,
+      "h": 32
+    },
+    "bookshelf_oak_low_180": {
+      "sheet": "furniture_facings",
+      "x": 161,
+      "y": 234,
       "w": 48,
       "h": 32
     },
     "bookshelf_oak_narrow_180": {
       "sheet": "furniture_facings",
-      "x": 126,
-      "y": 70,
+      "x": 213,
+      "y": 234,
       "w": 16,
       "h": 34
     },
     "bookshelf_oak_wide_180": {
       "sheet": "furniture_facings",
-      "x": 146,
-      "y": 70,
+      "x": 2,
+      "y": 278,
       "w": 48,
       "h": 48
     },
     "cabinet_display_cream_180": {
       "sheet": "furniture_facings",
-      "x": 198,
-      "y": 70,
+      "x": 54,
+      "y": 278,
       "w": 48,
       "h": 32
     },
     "desk_writing_cream_180": {
       "sheet": "furniture_facings",
-      "x": 2,
-      "y": 138,
+      "x": 106,
+      "y": 278,
       "w": 48,
       "h": 32
     },
     "desk_writing_oak_180": {
       "sheet": "furniture_facings",
-      "x": 54,
-      "y": 138,
+      "x": 158,
+      "y": 278,
       "w": 48,
       "h": 32
     },
     "dining_chair_cream_180": {
       "sheet": "furniture_facings",
-      "x": 106,
-      "y": 138,
+      "x": 210,
+      "y": 278,
       "w": 16,
       "h": 32
     },
     "dining_chair_cream_270": {
       "sheet": "furniture_facings",
-      "x": 126,
-      "y": 138,
+      "x": 230,
+      "y": 278,
       "w": 16,
       "h": 32
     },
     "dining_chair_cream_90": {
       "sheet": "furniture_facings",
-      "x": 146,
-      "y": 138,
+      "x": 2,
+      "y": 330,
       "w": 16,
       "h": 32
     },
     "dining_chair_oak_180": {
       "sheet": "furniture_facings",
-      "x": 166,
-      "y": 138,
+      "x": 22,
+      "y": 330,
       "w": 16,
       "h": 32
     },
     "dining_chair_oak_270": {
       "sheet": "furniture_facings",
-      "x": 186,
-      "y": 138,
+      "x": 42,
+      "y": 330,
       "w": 16,
       "h": 32
     },
     "dining_chair_oak_90": {
       "sheet": "furniture_facings",
-      "x": 206,
-      "y": 138,
+      "x": 62,
+      "y": 330,
       "w": 16,
       "h": 32
     },
     "dining_table_oak_90": {
       "sheet": "furniture_facings",
-      "x": 2,
-      "y": 174,
+      "x": 82,
+      "y": 330,
       "w": 32,
       "h": 48
     },
     "dining_table_rustic_90": {
       "sheet": "furniture_facings",
-      "x": 38,
-      "y": 174,
+      "x": 118,
+      "y": 330,
       "w": 32,
       "h": 48
     },
     "kitchen_cookbook_hutch_180": {
       "sheet": "furniture_facings",
-      "x": 74,
-      "y": 174,
+      "x": 154,
+      "y": 330,
       "w": 48,
       "h": 48
     },
     "rug_bedroom_round_90": {
       "sheet": "furniture_facings",
-      "x": 126,
-      "y": 174,
+      "x": 206,
+      "y": 330,
       "w": 48,
       "h": 62
     },
     "rug_blue_gold_90": {
       "sheet": "furniture_facings",
-      "x": 178,
-      "y": 174,
+      "x": 2,
+      "y": 396,
       "w": 60,
       "h": 42
     },
     "rug_midnight_woven_90": {
       "sheet": "furniture_facings",
-      "x": 2,
-      "y": 240,
+      "x": 66,
+      "y": 396,
       "w": 48,
       "h": 68
     },
     "rug_pattern_red_90": {
       "sheet": "furniture_facings",
-      "x": 54,
-      "y": 240,
+      "x": 118,
+      "y": 396,
       "w": 32,
       "h": 64
     },
     "rug_red_gold_90": {
       "sheet": "furniture_facings",
-      "x": 90,
-      "y": 240,
+      "x": 154,
+      "y": 396,
       "w": 41,
       "h": 62
     },
     "rug_round_grey_90": {
       "sheet": "furniture_facings",
-      "x": 135,
-      "y": 240,
+      "x": 199,
+      "y": 396,
       "w": 32,
       "h": 48
     },
     "rug_small_blue_90": {
       "sheet": "furniture_facings",
-      "x": 171,
-      "y": 240,
+      "x": 2,
+      "y": 468,
       "w": 20,
       "h": 26
     },
     "rug_striped_cream_90": {
       "sheet": "furniture_facings",
-      "x": 2,
-      "y": 312,
+      "x": 26,
+      "y": 468,
       "w": 64,
       "h": 32
     },
     "sofa_cozy_grey_180": {
       "sheet": "furniture_facings",
-      "x": 70,
-      "y": 312,
+      "x": 94,
+      "y": 468,
       "w": 48,
       "h": 32
     },
     "sofa_cozy_grey_270": {
       "sheet": "furniture_facings",
-      "x": 122,
-      "y": 312,
+      "x": 146,
+      "y": 468,
       "w": 32,
       "h": 48
     },
     "sofa_cozy_grey_90": {
       "sheet": "furniture_facings",
-      "x": 158,
-      "y": 312,
+      "x": 182,
+      "y": 468,
       "w": 32,
       "h": 48
     },
     "sofa_cozy_rose_180": {
       "sheet": "furniture_facings",
-      "x": 194,
-      "y": 312,
+      "x": 2,
+      "y": 520,
       "w": 48,
       "h": 32
     },
     "sofa_cozy_rose_270": {
       "sheet": "furniture_facings",
-      "x": 2,
-      "y": 364,
+      "x": 54,
+      "y": 520,
       "w": 32,
       "h": 48
     },
     "sofa_cozy_rose_90": {
       "sheet": "furniture_facings",
-      "x": 38,
-      "y": 364,
+      "x": 90,
+      "y": 520,
       "w": 32,
       "h": 48
     }

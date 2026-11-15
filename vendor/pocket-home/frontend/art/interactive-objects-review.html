@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pocket Home · Object review 01</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      color: #473548;
+      background: #f4edfa;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      padding: 24px;
+      max-width: 1120px;
+    }
+    h1 {
+      font-size: clamp(24px, 4vw, 40px);
+      line-height: 1.15;
+      margin: 8px 0 16px;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 8px 0;
+    }
+    p {
+      margin: 8px 0 16px;
+    }
+    .eyebrow {
+      font-weight: 700;
+      letter-spacing: 0.13em;
+      font-size: 12px;
+    }
+    .muted {
+      color: #74627a;
+      font-size: 14px;
+    }
+    .panel {
+      padding: 20px;
+      border: 1px solid #e4d8e7;
+      border-radius: 16px;
+      background: #fff;
+      margin: 18px 0;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 24px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin: 12px 0;
+    }
+    button,
+    select {
+      min-height: 44px;
+      max-width: 100%;
+      border: 1px solid #d8c6d7;
+      border-radius: 9px;
+      padding: 9px 12px;
+      background: #f8f2f8;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'],
+    .primary {
+      background: #825b79;
+      border-color: #825b79;
+      color: #fff;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #a96286;
+      outline-offset: 3px;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+    }
+    input[type='range'] {
+      width: 110px;
+    }
+    canvas {
+      width: 100%;
+      max-width: 384px;
+      aspect-ratio: 4/3;
+      image-rendering: pixelated;
+      border-radius: 8px;
+      background: #ded0df;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      padding: 14px;
+      background: #fff;
+      border: 1px solid #e4d8e7;
+      border-radius: 12px;
+    }
+    .pair {
+      display: flex;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .pair figure {
+      margin: 0;
+      width: 50%;
+    }
+    .pair img {
+      width: 100%;
+      image-rendering: pixelated;
+    }
+    figcaption {
+      font-size: 12px;
+      color: #74627a;
+    }
+    .badge {
+      display: inline-block;
+      background: #f0e7f1;
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-size: 12px;
+    }
+    #hint {
+      min-height: 24px;
+      color: #825b79;
+      font-weight: 600;
+    }
+    #status {
+      min-height: 48px;
+    }
+    @media (max-width: 700px) {
+      body {
+        padding: 14px;
+      }
+      .layout {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .panel {
+        padding: 14px;
+      }
+    }
+  </style>
+  <header>
+    <span class="eyebrow">POCKET HOME / DESIGN REVIEW 01</span>
+    <h1>A little more life at home.</h1>
+    <p>Six lamps, a warm fireplace, three TV channels and a little music corner.</p>
+    <p class="muted">
+      Local candidate gallery. No account, network or database. Shared behaviour below is a labelled
+      simulation, not a multiplayer test. Nothing plays automatically.
+    </p>
+  </header>
+  <section class="panel layout" aria-label="Interactive candidate review">
+    <div>
+      <canvas id="room" width="128" height="96" aria-label="Candidate room scene"></canvas>
+      <div id="hint" aria-live="polite"></div>
+      <div class="controls">
+        <label><input id="flip" type="checkbox" /> Flip</label>
+        <label><input id="motion" type="checkbox" /> Reduce motion</label>
+      </div>
+      <p class="muted">
+        Native front view + horizontal flip only. No invented quarter-turns. The decorative room
+        here is a review backdrop, not the Phaser renderer.
+      </p>
+    </div>
+    <div>
+      <h2 id="objectName"></h2>
+      <label
+        >Object
+        <select id="object"></select
+      ></label>
+      <div class="controls">
+        <button id="power" class="primary">Turn on</button>
+        <button id="animate" aria-pressed="false">Play animation</button>
+      </div>
+      <label id="mediaLabel"
+        >Choice
+        <select id="media"></select
+      ></label>
+      <div class="controls">
+        <label
+          >Character
+          <select id="character"></select
+        ></label>
+        <label><input id="nearby" type="checkbox" checked /> Show nearby hint</label>
+      </div>
+      <p id="shared" class="badge"></p>
+      <p id="partner" class="muted"></p>
+      <p id="price"></p>
+      <div class="controls">
+        <label><input id="sound" type="checkbox" checked /> Sound</label>
+        <label
+          >Volume <input id="volume" type="range" min="0" max="100" value="30" /><output
+            id="volumeValue"
+            >30%</output
+          ></label
+        >
+      </div>
+      <div class="controls">
+        <button id="listen">Listen here</button>
+        <button id="stop">Stop listening</button>
+      </div>
+      <div id="notes" class="controls" aria-label="Piano notes">
+        <button data-note="piano_c">Play C</button><button data-note="piano_e">Play E</button
+        ><button data-note="piano_g">Play G</button>
+      </div>
+      <p id="status" role="status">This phone: silent.</p>
+    </div>
+  </section>
+  <section aria-labelledby="allTitle">
+    <h2 id="allTitle">All candidates · OFF / ON</h2>
+    <p class="muted">
+      Use Review to inspect flips, both character families, TV choices and sound. Prices for new
+      objects are proposals; existing prices are unchanged.
+    </p>
+    <div id="cards" class="cards"></div>
+  </section>
+  <section class="panel">
+    <h2>What to approve</h2>
+    <p>
+      Pixel style, glow strength/colour, hint treatment, fireplace/TV/player motion, the three music
+      loops, piano notes, control wording and proposed prices.
+    </p>
+    <p>
+      <strong>Proposed:</strong> TV 120 coins · record player 90 · piano 160. Each fits the current
+      furniture price band (15–180); no price is enabled by this review.
+    </p>
+    <button id="switchSound">Audition switch cue</button>
+    <p class="muted">
+      Music is original procedural 8-second phrase-loop artwork for audition, not a recording or
+      production mix. Preview uses one HTML audio element. Production will use the existing game
+      audio engine. Close/hide this page to stop it; no processes need shutting down.
+    </p>
+    <p class="muted">
+      Pending: visual approval, actual Phaser rendering, native-browser audio/touch checks,
+      shared-state/database work and physical iPhone/PWA acceptance.
+    </p>
+  </section>
+  <!-- prettier-ignore -->
+  <script id="review-data" type="application/json">__REVIEW_DATA__</script>
+  <script>
+    'use strict';
+    const data = JSON.parse(document.getElementById('review-data').textContent);
+    const $ = (id) => document.getElementById(id);
+    const images = new Map();
+    const options = {
+      aquarium: 'Aquarium',
+      scenery: 'Cosy scenery',
+      programme: 'Fictional programme',
+      calm: 'Calm',
+      playful: 'Playful',
+      evening: 'Evening',
+    };
+    const state = {
+      item: 0,
+      character: 0,
+      on: false,
+      media: 0,
+      frame: 0,
+      animate: false,
+      flipped: false,
+      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    };
+    let timer = null;
+    let audio = null;
+    let audioEpoch = 0;
+    let fadePrevious = null;
+    let fadeStart = 0;
+    let fadeTimer = null;
+    let noteTimer = null;
+    const context = $('room').getContext('2d');
+    context.imageSmoothingEnabled = false;
+    function image(url) {
+      if (!images.has(url)) {
+        const value = new Image();
+        value.onload = () => draw();
+        value.src = url;
+        images.set(url, value);
+      }
+      return images.get(url);
+    }
+    function draw() {
+      const item = data.items[state.item];
+      const view = item.images[String(state.flipped)][state.media];
+      const source = image(state.on ? view.on[state.reduced ? 0 : state.frame % 4] : view.off);
+      context.clearRect(0, 0, 128, 96);
+      if (source.complete && source.naturalWidth) {
+        const progress =
+          state.reduced || !fadePrevious ? 1 : Math.min(1, (performance.now() - fadeStart) / 180);
+        if (fadePrevious?.complete && fadePrevious.naturalWidth)
+          context.drawImage(fadePrevious, 0, 0);
+        context.globalAlpha = progress;
+        context.drawImage(source, 0, 0);
+        context.globalAlpha = 1;
+        if (progress < 1 && fadeTimer === null)
+          fadeTimer = requestAnimationFrame(() => {
+            fadeTimer = null;
+            draw();
+          });
+        if (progress === 1) fadePrevious = null;
+      }
+      const character = image(data.characters[state.character].image);
+      if (character.complete && character.naturalWidth)
+        context.drawImage(character, 25, 79 - character.height);
+      $('hint').textContent = $('nearby').checked
+        ? item.key === 'piano'
+          ? '♪ Play a note'
+          : '◇ Use ' + item.name
+        : '';
+    }
+    function stopAnimation() {
+      clearTimeout(timer);
+      timer = null;
+      state.animate = false;
+      cancelAnimationFrame(fadeTimer);
+      fadeTimer = null;
+      fadePrevious = null;
+      clearTimeout(noteTimer);
+      noteTimer = null;
+      if (data.items[state.item].key === 'piano') state.on = false;
+      $('animate').setAttribute('aria-pressed', 'false');
+      $('animate').textContent = 'Play animation';
+    }
+    function tick() {
+      if (!state.animate || state.reduced || document.hidden) return;
+      state.frame = (state.frame + 1) % 4;
+      draw();
+      timer = setTimeout(tick, 250);
+    }
+    function stopAudio(message = 'This phone: silent.') {
+      audioEpoch++;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
+      $('status').textContent = message;
+    }
+    async function play(key, loop = false) {
+      stopAudio();
+      if (!$('sound').checked || Number($('volume').value) === 0) {
+        $('status').textContent = 'Sound is off or volume is zero.';
+        return;
+      }
+      audio ??= new Audio();
+      const epoch = audioEpoch;
+      audio.src = data.audio.find((clip) => clip.key === key).url;
+      audio.loop = loop;
+      audio.volume = Number($('volume').value) / 100;
+      audio.onended = () => {
+        if (epoch === audioEpoch) $('status').textContent = 'This phone: silent.';
+      };
+      try {
+        await audio.play();
+        if (epoch !== audioEpoch) return;
+        $('status').textContent = loop
+          ? 'This phone: listening to ' + options[key] + '. Partner preview stays silent.'
+          : 'This phone: playing a short cue.';
+      } catch {
+        if (epoch === audioEpoch) stopAudio('Audio could not start. Press Listen or a note again.');
+      }
+    }
+    function refresh() {
+      const item = data.items[state.item];
+      $('objectName').textContent = item.name;
+      $('power').hidden = item.key === 'piano';
+      $('animate').hidden = !['fireplace', 'tv', 'record_player'].includes(item.key);
+      $('animate').disabled = !state.on || state.reduced;
+      $('power').textContent = state.on ? 'Turn off' : 'Turn on';
+      $('power').setAttribute('aria-pressed', String(state.on));
+      $('mediaLabel').hidden = !item.options.length;
+      $('media').replaceChildren(
+        ...item.options.map(
+          (key, index) => new Option(options[key], index, false, index === state.media),
+        ),
+      );
+      $('listen').hidden = $('stop').hidden = item.key !== 'record_player';
+      $('listen').disabled = !state.on;
+      $('notes').hidden = item.key !== 'piano';
+      $('shared').textContent =
+        'Simulated shared state: ' +
+        (item.key === 'piano' ? 'No saved notes' : state.on ? 'ON' : 'OFF') +
+        (item.options.length ? ' · ' + options[item.options[state.media]] : '');
+      $('partner').textContent =
+        'Partner preview: same object setting; no automatic sound. This is not a network test.';
+      $('price').textContent =
+        (item.existing ? 'Existing' : 'Proposed') +
+        ' price: ' +
+        item.price +
+        ' coins. Native front + flip.';
+      draw();
+    }
+    function choose(index) {
+      stopAnimation();
+      stopAudio();
+      Object.assign(state, { item: index, on: false, media: 0, frame: 0 });
+      $('object').value = index;
+      refresh();
+    }
+    data.items.forEach((item, index) => {
+      $('object').add(new Option(item.name, index));
+      const card = document.createElement('article');
+      card.className = 'card';
+      const heading = document.createElement('h2');
+      heading.textContent = item.name;
+      const pair = document.createElement('div');
+      pair.className = 'pair';
+      for (const [name, url] of [
+        ['OFF', item.images.false[0].off],
+        ['ON / action', item.images.false[0].on[0]],
+      ]) {
+        const figure = document.createElement('figure');
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = item.name + ' ' + name;
+        img.loading = 'lazy';
+        const caption = document.createElement('figcaption');
+        caption.textContent = name;
+        figure.append(img, caption);
+        pair.append(figure);
+      }
+      const button = document.createElement('button');
+      button.textContent = 'Review ' + item.name;
+      button.onclick = () => {
+        choose(index);
+        $('object').focus();
+      };
+      card.append(heading, pair, button);
+      $('cards').append(card);
+    });
+    data.characters.forEach((character, index) =>
+      $('character').add(new Option(character.name + ' · ' + character.family, index)),
+    );
+    $('object').onchange = () => choose(Number($('object').value));
+    $('character').onchange = () => {
+      state.character = Number($('character').value);
+      draw();
+    };
+    $('power').onclick = () => {
+      stopAnimation();
+      const old = data.items[state.item].images[String(state.flipped)][state.media];
+      fadePrevious = image(state.on ? old.on[state.frame % 4] : old.off);
+      fadeStart = performance.now();
+      state.on = !state.on;
+      state.frame = 0;
+      if (!state.on) stopAudio();
+      // A visual-only preview: using the power button never starts music.
+      refresh();
+    };
+    $('media').onchange = () => {
+      stopAudio('Selection changed. Press Listen here to audition it.');
+      state.media = Number($('media').value);
+      state.frame = 0;
+      refresh();
+    };
+    $('listen').onclick = () => {
+      if (state.on) void play(data.items[state.item].options[state.media], true);
+    };
+    $('stop').onclick = () => stopAudio();
+    document.querySelectorAll('[data-note]').forEach(
+      (button) =>
+        (button.onclick = () => {
+          clearTimeout(noteTimer);
+          state.on = true;
+          state.frame = (state.frame + 1) % 4;
+          draw();
+          noteTimer = setTimeout(() => {
+            state.on = false;
+            draw();
+          }, 180);
+          void play(button.dataset.note);
+        }),
+    );
+    $('switchSound').onclick = () => void play('switch');
+    $('sound').onchange = () => {
+      if (!$('sound').checked) stopAudio();
+    };
+    $('volume').oninput = () => {
+      const value = Number($('volume').value);
+      $('volumeValue').textContent = value + '%';
+      if (audio) audio.volume = value / 100;
+      if (!value) stopAudio();
+    };
+    $('flip').onchange = () => {
+      state.flipped = $('flip').checked;
+      draw();
+    };
+    $('nearby').onchange = draw;
+    $('motion').checked = state.reduced;
+    $('motion').onchange = () => {
+      state.reduced = $('motion').checked;
+      stopAnimation();
+      state.frame = 0;
+      draw();
+    };
+    $('animate').onclick = () => {
+      if (state.animate) {
+        stopAnimation();
+        return;
+      }
+      if (state.reduced) {
+        $('status').textContent = 'Reduced motion: showing a static action frame.';
+        return;
+      }
+      state.animate = true;
+      $('animate').setAttribute('aria-pressed', 'true');
+      $('animate').textContent = 'Pause animation';
+      tick();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopAnimation();
+        stopAudio();
+      } else draw();
+    });
+    window.addEventListener('pagehide', () => {
+      stopAnimation();
+      stopAudio();
+    });
+    refresh();
+  </script>
+</html>

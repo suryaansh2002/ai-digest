@@ -27,6 +27,8 @@ import type { Room } from './types';
 import { loadAreas, useAreas } from './areas';
 import { reconcileAreaPurchase } from './areaPurchases';
 import { scheduleArrival } from './arrival';
+import { startFurnitureSession } from './furniturePoses';
+import { startTogether } from './together';
 
 /**
  * One channel per room: presence (who's online), broadcast `move` (avatar positions) and
@@ -39,6 +41,10 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
   let retries = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let cancelArrival: (() => void) | undefined;
+  let furniture: ReturnType<typeof startFurnitureSession> | null = null;
+  let stopTogether: (() => void) | null = null;
+  let trackPresence = () => {};
+  let trackTimer: ReturnType<typeof setTimeout> | undefined;
   const scope = () =>
     !stopped &&
     useSession.getState().room?.id === roomId &&
@@ -48,6 +54,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
     ...me,
     area_id: useAreas.getState().activeAreaId,
     view_epoch: useAreas.getState().viewEpoch,
+    ...furniture?.presence(),
   });
   let areaSync: Promise<void> | null = null;
   let areaSyncAgain = false;
@@ -78,6 +85,13 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
 
   function teardown() {
     clearTimeout(retryTimer);
+    clearTimeout(trackTimer);
+    trackTimer = undefined;
+    furniture?.stop();
+    furniture = null;
+    stopTogether?.();
+    stopTogether = null;
+    trackPresence = () => {};
     const old = channel;
     // Detach before removing: removeChannel reports `CLOSED` synchronously when the channel can't
     // push (e.g. iOS suspended the socket), and a channel that is no longer ours must not start
@@ -88,21 +102,73 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
 
   function scheduleReconnect() {
     if (stopped) return;
-    useLive.setState({ connection: 'reconnecting' });
+    useLive.setState({ connection: 'reconnecting', partner: null });
     clearTimeout(retryTimer);
     retryTimer = setTimeout(connect, Math.min(1000 * 2 ** retries++, 15000));
   }
 
   function connect() {
     teardown();
-    if (stopped) return;
+    if (stopped || !scope()) return;
+    useLive.setState({ connection: 'connecting', partner: null });
     const ch = supabase.channel(`room:${roomId}`, {
       config: { presence: { key: me.user_id }, broadcast: { self: false } },
     });
     channel = ch; // current from the start, so only this channel's statuses pass the guard below
     const current = () => scope() && ch === channel;
+    let tracking = false,
+      again = false;
+    let lastTrackAt = -Infinity;
+    let lastTracked = '';
+    let synced = false;
+    trackPresence = () => {
+      if (!current() || !synced || ch.state !== 'joined') return;
+      if (tracking) {
+        again = true;
+        return;
+      }
+      if (trackTimer !== undefined) return;
+      const delay = Math.max(0, 1000 - (Date.now() - lastTrackAt));
+      if (delay) {
+        trackTimer = setTimeout(() => {
+          trackTimer = undefined;
+          trackPresence();
+        }, delay);
+        return;
+      }
+      const next = presence();
+      const signature = JSON.stringify(next);
+      if (signature === lastTracked) return;
+      tracking = true;
+      again = false;
+      lastTrackAt = Date.now();
+      lastTracked = signature;
+      // Presence is a late-join checkpoint, not a movement stream. Coalesce the
+      // latest state to at most once/second; pose broadcasts still leave immediately.
+      void Promise.resolve(ch.track(next))
+        .catch(() => {
+          if (current()) scheduleReconnect();
+        })
+        .finally(() => {
+          tracking = false;
+          if (again && current()) trackPresence();
+        });
+    };
+    furniture = startFurnitureSession({
+      user: me.user_id,
+      house: roomId,
+      current,
+      track: () => trackPresence(),
+      send: (message) => {
+        if (current() && ch.state === 'joined')
+          void ch.send({ type: 'broadcast', event: 'furniture', payload: message });
+      },
+    });
+    stopTogether = startTogether({ user: me.user_id, house: roomId, current });
+    let memberRefresh: Promise<void> | null = null;
     ch.on('presence', { event: 'sync' }, () => {
       if (!current()) return;
+      furniture?.sync(ch.presenceState<PresenceMeta>());
       const others = Object.entries(ch.presenceState<PresenceMeta>())
         .filter(([key]) => key !== me.user_id)
         .flatMap(([, metas]) => metas);
@@ -133,10 +199,22 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
         }
       }
       // Someone we haven't loaded yet (they joined after us): pull the member list again.
-      if (others[0] && !useSession.getState().members.some((m) => m.id === others[0].user_id)) {
-        void useSession.getState().refresh();
+      if (
+        others[0] &&
+        !memberRefresh &&
+        !useSession.getState().members.some((m) => m.id === others[0].user_id)
+      ) {
+        memberRefresh = useSession
+          .getState()
+          .refresh()
+          .finally(() => {
+            memberRefresh = null;
+          });
       }
     })
+      .on('broadcast', { event: 'furniture' }, ({ payload }) => {
+        if (current()) furniture?.receive(payload);
+      })
       .on('broadcast', { event: 'pets' }, ({ payload }) => {
         if (!current()) return;
         const packet = payload as PetsPacket | null;
@@ -272,14 +350,20 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
         if (status === 'SUBSCRIBED') {
           retries = 0;
           useLive.setState({ connection: 'connected' });
-          void ch.track(presence());
           // Tell my partner I am home, after presence has had a moment to show whether they already are.
           cancelArrival?.();
           cancelArrival = scheduleArrival(current);
-          void refreshRoom(roomId).then(() => {
-            if (current()) void resyncAreas();
+          // Do not offer a seat using the previous connection's loaded stores while
+          // the fresh house/area sync is about to invalidate them.
+          void Promise.all([
+            refreshRoom(roomId).then(() => (current() ? resyncAreas() : undefined)),
+            fetchItems(roomId),
+          ]).then(() => {
+            if (current()) {
+              synced = true;
+              furniture?.connected();
+            }
           });
-          void fetchItems(roomId); // (re)sync everything we may have missed while disconnected
           void fetchQuests(roomId);
           void fetchPets(roomId);
           void fetchGames(roomId);
@@ -313,7 +397,7 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
       channel?.state === 'joined' &&
       (state.activeAreaId !== previous.activeAreaId || state.viewEpoch !== previous.viewEpoch)
     )
-      void channel.track(presence());
+      trackPresence();
   });
 
   const onVisible = () => {
@@ -326,6 +410,13 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
 
   connect();
   return () => {
+    if (stopped) return;
+    const session = useSession.getState();
+    // A cached copy/sign-out still owns the departing channel's presence. An
+    // already-switched account does not; its newer presence must survive.
+    const owned =
+      (session.profile?.id === me.user_id && session.room?.id === roomId) ||
+      (!session.profile && !session.room);
     stopped = true;
     cancelArrival?.();
     offMove();
@@ -334,6 +425,6 @@ export function startRealtime(roomId: string, me: PresenceMeta) {
     offArea();
     document.removeEventListener('visibilitychange', onVisible);
     teardown();
-    useLive.setState({ partner: null, connection: 'connecting' });
+    if (owned) useLive.setState({ partner: null, connection: 'connecting' });
   };
 }

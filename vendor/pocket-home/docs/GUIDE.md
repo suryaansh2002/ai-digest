@@ -8,7 +8,19 @@ Your starter house includes one living room, kitchen, bedroom and bathroom. Once
 expansion is available for your house, tap **Rooms** to enter any room or rename
 it. Each person chooses their own room; your partner's avatar appears when you
 are in the same room. Furniture belongs to your shared inventory and stays in
-the room where you place it. Pets and wall/floor changes stay in the living room.
+the room where you place it. Pets stay in the living room. Each room can have its
+own saved walls and floor when room styling is available for your house.
+
+**Rooms** is in the bottom action dock, and remains available while editing
+furniture or trying a style. The name at the top tells you which room you are in.
+Room cards show a quick summary of saved walls, floors and furnishings, with
+**You are here** marking your selected room. Shop's **Change room** opens the
+same list.
+
+While your partner is connected, their selected room has a badge. **Go there**
+opens that room on your device; you still choose rooms independently. Badges
+clear while offline or reconnecting. Room changes have a short fade; reduced
+motion switches immediately, and sound follows your sound settings.
 
 The starter cottage can grow to six rooms total, with limits of one living room,
 one kitchen, three bedrooms and two bathrooms. Renaming a room does not change
@@ -25,6 +37,36 @@ If Rooms says more rooms will be available soon, your house is still in the
 living-room stage. Offline, your saved house is read only; you can browse saved
 rooms, but changes wait until the house has reconnected.
 
+## Using lights
+
+When object controls are available for your house, tap a lamp or fireplace, or
+choose **Interact**, to switch it on or off. Your partner sees the saved change
+too. While seated, use **Rooms → Use objects in this room** to reach the switches;
+**Stand up** remains available. Controls show when a change is saving.
+
+Offline, lights show their last confirmed saved state and switching is disabled.
+If your house needs an update, the controls explain that instead of saving a
+change. Switch sounds follow your sound settings.
+
+## TV, music and piano
+
+The **Walnut TV** has Aquarium, Cosy scenery and Little programme channels. The
+**Oak record player** has Calm, Playful and Evening tracks. Choose a channel or
+track in **Interact**; the selection is shared and saved even while the object is
+OFF. Switching on the record player never starts sound automatically.
+
+Choose **Listen here** to hear the selected track on your phone. A first use may
+prepare its sound and ask you to tap Listen here again. **Stop listening** stops
+only your phone; it leaves the shared player ON. Only a phone already listening
+follows a saved track change. Close Interact to keep listening while you walk.
+Leaving the room, hiding the app, going offline or
+turning sound off stops listening; returning or unmuting never resumes it.
+
+Tap the **Little upright piano**, or choose its C/E/G buttons in Interact, for
+short local notes and key feedback. Piano notes do not change shared power or
+move your character. These objects use your existing sound/volume and reduced
+motion preferences.
+
 ## The big picture
 
 - **One house, two people.** One of you creates the home and gets a 6-character invite code. The other joins with it. A third person can never join.
@@ -38,13 +80,13 @@ rooms, but changes wait until the house has reconnected.
 | Area | What you can do | Where |
 |---|---|---|
 | **Room** | Walk around together, switch/name rooms and buy permitted additions; tap living-room pets | Room tab, Rooms button |
-| **Decorate** | Move, flip, rotate supported furniture and store it; change walls and floors | Room tab, Edit button |
+| **Decorate** | Move, flip, rotate supported furniture and store it; preview and apply walls and floors | Room tab, Edit button; Shop for styles |
 | **Shop** | Buy furniture, decor, food and eggs with coins | Shop tab |
 | **Daily photo** | Post photos from your day (anything goes, up to 5); your first one earns coins and grows your streak | Quests tab |
 | **Feed** | Browse every photo, react with ❤️ 😂 😮 🥹 🔥, view full-screen | Feed tab |
 | **Pets** | Hatch eggs, name pets, feed them, pat them, throw them a ball and watch them wander | Pets tab, and tap a pet in the living room |
 | **Mini-games** | Play Memory match, Tic-tac-toe and Word guess on your own time and compare with your partner | Room tab, Games button, or tap a card table |
-| **Notifications** | Get a notice when your partner posts, a nudge, a game turn, a daily reminder, or that they have come home, and look back at all of them | Settings |
+| **Notifications** | Get a notice when your partner posts, a nudge, a game turn, a daily reminder, that they have come home or gone to bed, and look back at all of them | Settings |
 | **Nudge** | Send your partner a sweet preset message like "thinking of you" or "good morning" | Room tab, Nudge button |
 | **Make it yours** | Name, accent colour, character, sound, animations | Settings |
 | **Offline** | Open a saved copy of your room with no signal | Automatic |
@@ -60,7 +102,7 @@ rooms, but changes wait until the house has reconnected.
 | Sound effects | on / off | **on** | Settings |
 | Animations | follow my device / reduce / always animate | follow my device | Settings |
 | Notifications | on / off, per device | off | Settings |
-| Wall and floor | any you own (free) | the starter ones | Room tab, Edit |
+| Wall and floor | preview and apply free choices per room | the starter ones | Shop, Walls / Floors |
 | Photo caption | up to 200 characters, optional | none | Quests tab |
 
 ## Getting started
@@ -78,10 +120,17 @@ rooms, but changes wait until the house has reconnected.
 - **Your partner** appears as a second character with a name label and a coloured ring (their accent colour) when you visit the same room. If they close the app or visit another room, their character disappears from your room.
 - **Pets** wander around the living room by themselves. Tap one to pat it; the bar that appears offers **Play** (throw it a ball) and its details.
 - **Card tables:** tap a dining table (not while decorating) to open Mini-games.
+- **Wave to your partner:** when they are in the room with you, tap their character and a small bar offers **Wave**. A 👋 shows over you for about two seconds on both phones (still, with reduced motion), the same for every character. You can wave once every few seconds. It is only a gesture: nothing is saved, it costs nothing and it sends no notification.
+- **A warm welcome:** when you open the app and your partner is already home in the living room, a pet that is free walks up to you and does its pat reaction, and your partner sees it too. It happens at most once every ten minutes and only for a real arrival, not when the app reconnects. If every pet is asleep, playing or busy, nothing happens. It never touches your controls, and a thrown ball or a pat takes over at once.
+- **Sit or sleep:** tap a usable seat or bed, or choose it through **Relax**. Your character walks to a free spot, then sits or lies down. **Cancel** stops the walk; **Stand up**, a free-floor tap or the walking keys gets you moving again. Large approved sofas and double beds have two independent places. Narrow seats and single beds have one. Some sideways armchairs have no usable seated drawing yet and cannot be sat on in that view. Tables, counters, baths and toilets are not seats.
+- **Sharing furniture:** both partners see the poses while connected. Leaving the room screen, opening another interaction, editing, going offline or backgrounding stops your pose. Reconnecting starts you standing. If a spot is taken or unreachable, choose another. Duplicate account tabs or a partner using an older app can pause furniture interactions; close the extra tab or refresh. Sitting or sleeping on your own spends and earns no coins; the **together moments** below are the exception.
+- **Together moments:** when you and your partner are both settled on the same sofa, bench or bed, little hearts float up between you on both phones (with reduced motion there is one still heart instead). Stay together for about 30 seconds and the house earns **+2 coins** for each of you, up to **3 times a day each** (so at most 12 coins a day), on the same shared wallet. The day follows your room's time zone. It only counts when you are really settled on the same piece, not while someone is still walking over, and nothing is paid if one of you stands up first.
+- **Sleep mode:** when you lie down in a bed your screen dims to a calm **Zzz** screen. **Tap anywhere** to wake up (the same as **Stand up**); leaving the app or going offline wakes you too. Your partner sees your character asleep in the room, and nothing else on their phone changes. Notifications and messages you need still show on top of the sleep screen.
+- **Goodnight:** when you go to sleep, your partner can get a notification, "**<you> went to bed.**", at most once every six hours. Turn it off under **Settings → Notifications → Tell <partner> when I go to bed** (on by default, per device). It sends nothing if you are offline or your partner has no notifications on.
 - **Top bar:** the house name, a green square when your partner is online, your coins, your streak and the gear for Settings.
 - **Which room you're in:** the **chip** under the top bar (a little house, the room's name and an arrow). Tap it to see your rooms, switch between them and buy more.
-- **Things you can do from the room:** three buttons in a small panel at the bottom, above the tab bar. **Nudge** sends your partner a sweet message, **Games** opens the mini-games, and **Edit** lets you decorate. (Nudge appears once your partner has joined, and Games once there are games.) On a phone held sideways the panel moves to the right edge so it doesn't cover the room.
-- **While you decorate**, the panel is replaced by Inventory and the controls for your selected item. **Rotate** appears for supported furniture when your house has rotation enabled. **Done** is the pink button at the bottom right.
+- **Things you can do from the room:** a small panel sits above the tab bar. **Relax** lists usable seats and beds and becomes **Cancel** or **Stand up** during an interaction. **Nudge** sends your partner a sweet message, **Games** opens the mini-games, and **Edit** lets you decorate. (Nudge appears once your partner has joined, and Games once there are games.) On a phone held sideways the panel moves to the right edge so it doesn't cover the room.
+- **While you decorate**, the panel is replaced by a toolbar of **Rotate**, **Flip**, **Inventory** and **Store** (and **Place** and **Cancel** while placing) over the bottom of the room. The room itself does not move or resize when you start or stop editing. **Rotate** is always there: it is greyed out, with a short reason, when the selected piece can't turn. **Done** is the pink button at the bottom right. The room name at the top left stays in view, and tapping it opens the room list, in Edit too.
 
 ## Coins: how to earn and spend
 
@@ -94,6 +143,7 @@ Every new room starts with **200 coins**.
 | Your partner also posts the same day | +20 extra (paid to whoever posts second, so that post earns 30) |
 | Every 7th day in a row that you both post | +50 extra on top of that |
 | Play a mini-game round (see below) | +5 for each round you play, up to 20 a day each |
+| Stay on the same sofa or bed as your partner for about 30 seconds | +2 for each of you, up to 3 times a day each |
 | Buy furniture, decor, food or an egg | spend the item's price |
 | Sell stored furniture or decor back | get coins back (see **Selling furniture back**) |
 | Change a wall or floor | free |
@@ -196,10 +246,11 @@ same top-left floor tile. These pieces can turn today:
 - **Front and back:** the three oak bookshelves, the cream display cabinet, the cookbook hutch and the oak and cream writing desks.
 
 - **Turn to the other orientation:** every rug and bath mat (a 4-by-2 rug becomes 2-by-4).
-- **Turn to its right and left side:** the cream and grey cosy armchairs.
+- **Turn to its right and left side:** the cream and grey cosy armchairs, which you can sit in when turned too.
+- **Turn to its right and left side:** every bed (the head ends up on the right or left), and you can sleep in it in every direction, alone or two together on a double bed. Beds are drawn from above, so a turned bed shows the same bed from the other way.
 
-Other pieces keep Flip/Store, because turning needs a drawing of each view. Rotation is available only in enabled houses, so a
-missing Rotate button does not mean you need to buy another copy. Turning is free.
+Other pieces keep Flip/Store, because turning needs a drawing of each view; their Rotate button is greyed out. Rotation is available only in enabled houses, so a
+greyed-out Rotate button does not mean you need to buy another copy. Turning is free.
 
 When placing from inventory, Rotate and Flip change the preview. **Place item**
 saves the whole pose; **Cancel** keeps the saved pose. Stored furniture remembers
@@ -216,13 +267,24 @@ Rules the room enforces:
 - You can't put furniture on a character, and you can't seal off part of the floor, so nobody can ever get trapped.
 - If your partner changes the same item first, your older edit is rejected and the latest saved pose is loaded. A stale drag or placement draft cancels. Check the current position before trying again.
 
-**Walls and floors** are changed in the Shop (Walls and Floors tabs). They're free and change for both of you straight away.
+**Walls and floors** are free in the Shop's Walls and Floors tabs. Check the
+**Walls for / Floors for** heading; **Change room** selects the same room you use
+in the Room tab. Choose **Preview**, a ready-made look, or **Copy style from**
+another room. **Try in room** shows it on your own room before saving.
+
+Only **Apply style** shares the full wall/floor pair with your partner. **Cancel**
+shows the latest saved style. Copying changes neither furniture nor the source
+room. A partner's edit pauses your preview: review it before applying yours.
+Leaving Room/Shop, changing rooms, going offline or signing out discards a preview.
+Older houses without room styling keep the living-room **Use** controls.
 
 ## The Shop tab
 
 Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 
 - Each card shows the price. **Buy** is greyed out if you can't afford it and says why.
+- **Finding things (Furniture and Decor):** type in the **search box** to find a piece by name, and tap a **room chip** (Bedroom, Kitchen, Living room, Bathroom, Study) to see just that room's pieces. Both work together, and a line under them says how much is hidden ("Showing 9 of 88") with a **Show everything** link. Each tab starts with no filter.
+- **Favourites:** tap the **☆** on a card to star it, and the **★ Favourites** chip shows only your stars (with a count). Your favourites are **personal**: they belong to you, on this phone, and stay after you close the app. Your partner has their own, they are not shared between phones, and they work offline. The same search, rooms and stars are in your **Inventory** (Edit room → Inventory), where each piece still shows how many you have.
 - Bought furniture and decor goes into your **Inventory** (open it from Edit room). Food goes into the **Fridge** (Pets tab).
 
 **Selling furniture back:** open **Edit room → Inventory**. Each piece you bought, and each of your four free starting pieces, has a **Sell** button when it is in storage, showing what it pays. Tap it, check the amount and tap **Sell**; the coins go to your shared wallet and the piece disappears for both of you. A piece placed in the room has to be stored first.
@@ -328,6 +390,9 @@ Tabs: **Furniture, Decor, Walls, Floors, Food, Eggs**.
 | Compact reading sofa | 70 | 2x2 |
 | Round steel coffee table | 50 | 2x2 |
 | Round oak stool | 20 | 1x1 |
+| Walnut TV | 120 | 2x2 |
+| Oak record player | 90 | 2x2 |
+| Little upright piano | 160 | 3x2 |
 
 ### Decor on the floor
 
@@ -521,9 +586,11 @@ Pocket Home can send you these kinds of notification:
 ## Using it without a connection
 
 - If you open the app with no signal, it shows the **last saved copy** of your room, pets and photos list.
+- **Rooms** still lets you browse your saved house, including each room's last confirmed walls and floor. Unapplied style previews are discarded when you go offline.
 - A banner says you're offline. Anything that needs the network (buying, posting, feeding, editing) is switched off until you're back.
 - Photos themselves aren't saved offline, only the list.
 - When the connection returns, the app refreshes by itself.
+- Your partner's selected-room badge appears only while their presence is connected and current. Reconnecting never moves you to their room.
 
 ## Putting it on your phone (iPhone)
 
@@ -567,7 +634,8 @@ iOS has no automatic "Install" prompt, which is why Settings and a hint in the a
 | Hatch an egg | the server picks a pet by the odds above |
 | Wait a few hours | pets get hungrier (4% an hour) |
 | Feed a pet | its fullness rises by the food's value |
-| Change wall or floor | both rooms update at once, free |
+| Preview a wall or floor | only you see the draft; no coins are spent |
+| Apply style | that room's saved wall/floor pair updates for both people, free |
 | A pet drops below 30% fullness | you both get one notification, once until it is fed |
 | Finish a mini-game round (Memory match, Tic-tac-toe, Word guess) | +5 coins for the house (up to 20 a day each) |
 | Turn notifications on | your partner's posts, nudges and a daily reminder reach this device |

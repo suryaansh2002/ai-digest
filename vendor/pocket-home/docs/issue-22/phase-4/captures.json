@@ -1,0 +1,425 @@
+{
+  "status": "actual local browser captures",
+  "engines": {
+    "chromium": [
+      {
+        "key": "channel-aquarium",
+        "title": "Aquarium channel",
+        "colors": 145,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 760
+        },
+        "files": [
+          {
+            "name": "channel-aquarium-page.png",
+            "bytes": 29844,
+            "sha256": "a7bda2a9eb0e05a1ee3b4e3e19294a797994dc131e808ae79aa9df9380832b06",
+            "width": 390,
+            "height": 760
+          },
+          {
+            "name": "channel-aquarium-room.png",
+            "bytes": 23937,
+            "sha256": "c25e44a6b87c39825a5f7034e41e5c5e02f6c37956b40b8849e4a262985e370d",
+            "width": 390,
+            "height": 640
+          }
+        ]
+      },
+      {
+        "key": "channel-scenery",
+        "title": "Cosy scenery channel",
+        "colors": 146,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 760
+        },
+        "files": [
+          {
+            "name": "channel-scenery-page.png",
+            "bytes": 29867,
+            "sha256": "1e9450d7c16dd99c8f0c2df68c49b6c6528f887aecafef2e1beaacab8ace6281",
+            "width": 390,
+            "height": 760
+          },
+          {
+            "name": "channel-scenery-room.png",
+            "bytes": 23930,
+            "sha256": "3ae7440fb076d50ae1c4e540ecd131313ca4e070013258fc25bc1ab989457a59",
+            "width": 390,
+            "height": 640
+          }
+        ]
+      },
+      {
+        "key": "channel-programme",
+        "title": "Little programme channel",
+        "colors": 145,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 760
+        },
+        "files": [
+          {
+            "name": "channel-programme-page.png",
+            "bytes": 29785,
+            "sha256": "c13a08676611b2c4f1fd4419c18938dc2093533be8e68b527f5899720c091603",
+            "width": 390,
+            "height": 760
+          },
+          {
+            "name": "channel-programme-room.png",
+            "bytes": 23826,
+            "sha256": "93078d1812b33bd524446d3e8a5da69f6d4b1210fae311b807a3f3ee43c80f83",
+            "width": 390,
+            "height": 640
+          }
+        ]
+      },
+      {
+        "key": "local-listening",
+        "title": "Local listening status",
+        "colors": 138,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 760
+        },
+        "files": [
+          {
+            "name": "local-listening-page.png",
+            "bytes": 39128,
+            "sha256": "2066aa56c945de460e9340f3e15098b984f37b825c08260be142177fad48321c",
+            "width": 390,
+            "height": 760
+          },
+          {
+            "name": "local-listening-room.png",
+            "bytes": 23661,
+            "sha256": "557090f329126d73e2aa34603f609d45b4e2c3d64ec8b23e5b33ac00cb5933b6",
+            "width": 390,
+            "height": 640
+          }
+        ]
+      },
+      {
+        "key": "piano-controls",
+        "title": "Local piano controls",
+        "colors": 139,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 760
+        },
+        "files": [
+          {
+            "name": "piano-controls-page.png",
+            "bytes": 35984,
+            "sha256": "b9191a001f16319323731c3b7409dc713741ab5a937a30a666e6abd3a1ee564f",
+            "width": 390,
+            "height": 760
+          },
+          {
+            "name": "piano-controls-room.png",
+            "bytes": 23516,
+            "sha256": "cbc2fe83d938c53f6f9bcb28391de70b700cb3702a45623e34978d15fc7dafb5",
+            "width": 390,
+            "height": 640
+          }
+        ]
+      },
+      {
+        "key": "flipped-reduced",
+        "title": "Native flips and reduced motion / both character families",
+        "colors": 128,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 760
+        },
+        "files": [
+          {
+            "name": "flipped-reduced-page.png",
+            "bytes": 29613,
+            "sha256": "b04a76a00c4f54587fc28f7cb69de78114708944dee58f5ec94718f8f9d51685",
+            "width": 390,
+            "height": 760
+          },
+          {
+            "name": "flipped-reduced-room.png",
+            "bytes": 23227,
+            "sha256": "11993f308bd117e9dfeadf9d57f25e3994374730e1296a83f57a60cd0288de13",
+            "width": 390,
+            "height": 640
+          }
+        ]
+      },
+      {
+        "key": "small-phone",
+        "title": "320px phone controls",
+        "colors": 111,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 320,
+          "height": 568
+        },
+        "files": [
+          {
+            "name": "small-phone-page.png",
+            "bytes": 26195,
+            "sha256": "b666cec3bbb56a4b933fade0dc207864f25a5d084aecb24dcc18320fd42bbc5a",
+            "width": 320,
+            "height": 568
+          },
+          {
+            "name": "small-phone-room.png",
+            "bytes": 17659,
+            "sha256": "ac99684e83b8871ecdb0f87d10b9ffffce685d4e751cbda618c8cc6d5551b52d",
+            "width": 320,
+            "height": 448
+          }
+        ]
+      },
+      {
+        "key": "media-landscape",
+        "title": "Landscape",
+        "colors": 119,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 844,
+          "height": 390
+        },
+        "files": [
+          {
+            "name": "media-landscape-page.png",
+            "bytes": 30223,
+            "sha256": "497fe9215ce92564e0d9e6f234366dfa53f52559ba7f554bd39b1c5d9957bfa8",
+            "width": 844,
+            "height": 390
+          },
+          {
+            "name": "media-landscape-room.png",
+            "bytes": 20884,
+            "sha256": "f130b94cbcd1fd79aadd78a9fc6912bf20d8c024a8f85877fc71ae8ecdb25dad",
+            "width": 844,
+            "height": 270
+          }
+        ]
+      }
+    ],
+    "webkit": [
+      {
+        "key": "channel-aquarium",
+        "title": "Aquarium channel",
+        "colors": 133,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 664
+        },
+        "files": [
+          {
+            "name": "channel-aquarium-page.png",
+            "bytes": 29121,
+            "sha256": "69c99c6d615dba1ff6f1040182a2e56fcfa225ef5bbd2e2b0f0f6f54e4c38b94",
+            "width": 390,
+            "height": 664
+          },
+          {
+            "name": "channel-aquarium-room.png",
+            "bytes": 12317,
+            "sha256": "7557931b773e424d37c8ee3a9af728aefc567ea066f138682d4170d3cfaac91c",
+            "width": 390,
+            "height": 544
+          }
+        ]
+      },
+      {
+        "key": "channel-scenery",
+        "title": "Cosy scenery channel",
+        "colors": 134,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 664
+        },
+        "files": [
+          {
+            "name": "channel-scenery-page.png",
+            "bytes": 29083,
+            "sha256": "e7b41a2e80baa4efce8a30b64e389d4c47a2155200318f41027c89cb0e27d58d",
+            "width": 390,
+            "height": 664
+          },
+          {
+            "name": "channel-scenery-room.png",
+            "bytes": 12361,
+            "sha256": "b478008ef7db204d6109cf3b702689718db00547c9e03fc5d2420c84ec97503c",
+            "width": 390,
+            "height": 544
+          }
+        ]
+      },
+      {
+        "key": "channel-programme",
+        "title": "Little programme channel",
+        "colors": 134,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 664
+        },
+        "files": [
+          {
+            "name": "channel-programme-page.png",
+            "bytes": 28999,
+            "sha256": "bfbf2f6185b6b2cbd3ac108b10d25953423df4f555e009bc334371a158ba7078",
+            "width": 390,
+            "height": 664
+          },
+          {
+            "name": "channel-programme-room.png",
+            "bytes": 12282,
+            "sha256": "8496f04e6e8027242068681f45a816ef54dfd8f9b9d0c3f8d8428f931ecdf6cc",
+            "width": 390,
+            "height": 544
+          }
+        ]
+      },
+      {
+        "key": "local-listening",
+        "title": "Local listening status",
+        "colors": 126,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 664
+        },
+        "files": [
+          {
+            "name": "local-listening-page.png",
+            "bytes": 27363,
+            "sha256": "8d9cfe20b58685f5335417e5374b7c35fad908f7464cf5e4f2808e9129c9c6fb",
+            "width": 390,
+            "height": 664
+          },
+          {
+            "name": "local-listening-room.png",
+            "bytes": 12265,
+            "sha256": "ac896fd6e4fc26c89ba5df4c293c030fdbb1011c9af5779adf8c9aecc88e1991",
+            "width": 390,
+            "height": 544
+          }
+        ]
+      },
+      {
+        "key": "piano-controls",
+        "title": "Local piano controls",
+        "colors": 123,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 664
+        },
+        "files": [
+          {
+            "name": "piano-controls-page.png",
+            "bytes": 21774,
+            "sha256": "df9159b2a5887d9881c02df6c11682f4f39ca989a1c6edaeead07b567cc29dff",
+            "width": 390,
+            "height": 664
+          },
+          {
+            "name": "piano-controls-room.png",
+            "bytes": 11773,
+            "sha256": "dbf1e2a165afa7db06949e23ce3c04e96b317c5b25c26e0913dff4bda4018ba9",
+            "width": 390,
+            "height": 544
+          }
+        ]
+      },
+      {
+        "key": "flipped-reduced",
+        "title": "Native flips and reduced motion / both character families",
+        "colors": 141,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 390,
+          "height": 664
+        },
+        "files": [
+          {
+            "name": "flipped-reduced-page.png",
+            "bytes": 29593,
+            "sha256": "c0251ea6554fc944ed3a04bfbeadf0ba9aa2eb1b0d021196e39c7096d1c0be4d",
+            "width": 390,
+            "height": 664
+          },
+          {
+            "name": "flipped-reduced-room.png",
+            "bytes": 12706,
+            "sha256": "7a683c519b5ea988911ab098c582848b15429b299f1f9d658c93495a7aa1e238",
+            "width": 390,
+            "height": 544
+          }
+        ]
+      },
+      {
+        "key": "small-phone",
+        "title": "320px phone controls",
+        "colors": 119,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 320,
+          "height": 568
+        },
+        "files": [
+          {
+            "name": "small-phone-page.png",
+            "bytes": 19657,
+            "sha256": "fc3b3855581ab363086ce331b63d1bd010b5f53cb3480172715dc47b997afd2f",
+            "width": 320,
+            "height": 568
+          },
+          {
+            "name": "small-phone-room.png",
+            "bytes": 10048,
+            "sha256": "883f80d68e1fd926f4e67e1872cf68f0d6de9827e82ddd835a376a2e1c7acbad",
+            "width": 320,
+            "height": 448
+          }
+        ]
+      },
+      {
+        "key": "media-landscape",
+        "title": "Landscape",
+        "colors": 117,
+        "kind": "Phaser renderer snapshot",
+        "viewport": {
+          "width": 844,
+          "height": 390
+        },
+        "files": [
+          {
+            "name": "media-landscape-page.png",
+            "bytes": 19013,
+            "sha256": "3eb4c67cda28f253b08e5fe7c587abf3fdeb6a40152be8bfb885eaf17cbb27d4",
+            "width": 844,
+            "height": 390
+          },
+          {
+            "name": "media-landscape-room.png",
+            "bytes": 11217,
+            "sha256": "0f480c3669ac95d519c8b89a0ea409cf9a49d26b76390a9abe46862ec0ca0f9f",
+            "width": 844,
+            "height": 270
+          }
+        ]
+      }
+    ]
+  }
+}

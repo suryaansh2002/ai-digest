@@ -1,0 +1,76 @@
+{
+  "issue": 22,
+  "phase": 3,
+  "date": "2026-11-13",
+  "status": "implemented locally; user Review B pending",
+  "previous_phase_pushed_commit": "294f3bd",
+  "branch": "feature/22-shared-object-interactions",
+  "frontend": {
+    "distinct_targeted_passes": 60,
+    "new_tests": 17,
+    "affected_existing_tests": 43,
+    "full_suite": false,
+    "note": "Selected runs. Final recipe parity and affected sheet label checks pass; repeated tests not counted twice."
+  },
+  "backend": {
+    "browser_fixture_passes": 15,
+    "full_suite": false
+  },
+  "browser": {
+    "final_report_stats": {
+      "startTime": "2026-11-13T07:12:24.822Z",
+      "duration": 137648.828,
+      "expected": 8,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "chromium_passes": 4,
+    "webkit_passes": 4,
+    "workers": 1,
+    "note": "Fixture reload and delayed-route fulfillment corrected across runs. Two passing Chromium journeys accidentally repeated due to Windows skip-list path syntax; list corrected. No first-green or no-repeat claim."
+  },
+  "static": [
+    "TypeScript",
+    "changed-file ESLint/Prettier",
+    "Ruff/format",
+    "catalogue/guide generation check: 164 unchanged rows",
+    "production/PWA build after GUIDE update"
+  ],
+  "production_precache": {
+    "entries": 100,
+    "KiB": 3262.45,
+    "new_runtime_art_or_audio_files": 0
+  },
+  "gallery": {
+    "capture_pairs": 14,
+    "original_pngs": 28,
+    "sha256_verified": true,
+    "manifest": "captures.json"
+  },
+  "limits": [
+    "Not physical iPhone acceptance or FPS evidence",
+    "Runtime captures use Luke; all-eight offline art proof is Phase 1",
+    "Four older offline browser specs updated to v5; complete journeys deferred",
+    "Broader pet/legacy/appearance/resource stress remains Phase 5/6",
+    "Not a full pre-PR gate"
+  ],
+  "cleanup": {
+    "fixture_accounts_rows_uploads": "cleaned by coordinator",
+    "owned_api_app_servers": "stopped",
+    "owned_supabase_containers": "stopped by coordinator",
+    "owned_docker_desktop": "stopped; process absence verified",
+    "persistent_preview": false,
+    "hosted_changes": false
+  },
+  "source_sha256": {
+    "frontend/src/game/lightObjects.ts": "4ff73edb41b2c07c0e4d55602bb9d861702b43ed426d51bcf1338c9d0456e3f5",
+    "frontend/src/game/objectGeometry.ts": "438f2dc250fbd0f183a7c3f3e50effce3867c0585c57221594c6caac0dd2709a",
+    "frontend/src/game/entities/ObjectEffectsLayer.ts": "90deb118ccd4d46eeedc62543a1052059ef0b0557664cffd6f3168725383eefc",
+    "frontend/src/features/room/useObjectActions.tsx": "3a66a9f92600ac92fa3618ad9076d4a4209c1a09a7aace2ea04d87075c63acde",
+    "frontend/src/features/room/RoomActionSheet.tsx": "edadd07afcf4a78836af6e0e91cc0fae157c6dfcdff88578cf553bf93bd79ac3",
+    "frontend/src/game/scenes/RoomScene.ts": "4f2081b0f159e11b27c728367f7b27f126738ed700d35da34a943dde26da04cf",
+    "frontend/e2e/object-lights.spec.ts": "060295e0f8d86dd592deebf7a966f77b192afe08689325bc1abdf5e089bc393d",
+    "frontend/e2e/object-review-capture.ts": "268da0a46ddbd2c2ca22c5c87b5f506c6bbf2031cfbe9df4043560be63b76808"
+  }
+}

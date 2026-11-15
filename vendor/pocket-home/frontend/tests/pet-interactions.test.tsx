@@ -81,6 +81,18 @@ describe('what a received effect must look like', () => {
     expect(ok({ ...base, kind: 'ball', tile: { x: 4, y: 7 } })).toBe(true);
   });
 
+  it('accepts a welcome that says where the arriver stands, and a wave, from your partner (#112)', () => {
+    const greet: PetFx = { ...base, kind: 'greet', pet_id: '', from: { x: 100, y: 120 } };
+    expect(ok(greet)).toBe(true);
+    expect(ok({ ...greet, from: undefined })).toBe(false); // nobody to walk to
+    expect(ok({ ...greet, from: { x: -4, y: 120 } })).toBe(false);
+    expect(ok({ ...greet, by: 'me' })).toBe(false);
+    expect(ok({ ...greet, area_id: 'garden' })).toBe(false);
+    expect(ok({ ...base, kind: 'wave', pet_id: '' })).toBe(true);
+    expect(ok({ ...base, kind: 'wave', pet_id: '', by: 'stranger' })).toBe(false);
+    expect(ok({ ...base, kind: 'wave', pet_id: '', area_id: 'garden' })).toBe(false);
+  });
+
   it('refuses your own echo, strangers, other areas, junk and a ball with no sensible tile', () => {
     expect(acceptPetFx(base, undefined, 'living', false)).toBe(false);
     expect(acceptPetFx({ ...base, by: 'me' }, 'partner', 'living', false)).toBe(false);

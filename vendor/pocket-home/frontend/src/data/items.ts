@@ -7,6 +7,8 @@ import { useAreas } from './areas';
 import { canMutateHouse, houseScope, READ_ONLY_HINT } from './readiness';
 import { furnitureContract, validItemPose } from './furnitureContract';
 import { checkPlacement } from '../game/placementGuard';
+import { objectContract, validObjectState } from './objectContract';
+import { mergeItemRows, restoreItemPlacement } from './itemVersions';
 
 export type Item = {
   id: string;
@@ -20,6 +22,10 @@ export type Item = {
   /** Missing only on pre-0021 schema rows; modern boundaries validate both fields. */
   rotation?: Rotation;
   placement_version?: number;
+  /** These arrive together on object-contract servers; never default partial rows. */
+  is_on?: boolean;
+  media_key?: string | null;
+  state_version?: number;
   /** Bought at (and, for pieces bought after 0023, what was paid). Absent on older schemas. */
   created_at?: string;
   purchase_price?: number;
@@ -51,6 +57,12 @@ export const itemBusy = (id: string | null) =>
 
 /** Plain-language messages for errors our RPCs raise. */
 export function explainError(message: string) {
+  if (message.includes('item_state_conflict'))
+    return 'Your partner changed that object. Review its saved state and try again.';
+  if (message.includes('invalid_object_media')) return 'That channel or track is not available.';
+  if (message.includes('object_not_supported')) return 'That piece cannot be switched on.';
+  if (message.includes('object_not_placed'))
+    return 'Place that object in this room before using it.';
   if (message.includes('item_placement_conflict'))
     return 'Your partner changed that item. Check its position before trying again.';
   if (message.includes('furniture_client_update_required'))
@@ -85,7 +97,16 @@ export async function readInventoryPages(roomId: string, pageSize = 500): Promis
     // An item this app version has never heard of (your partner's newer app bought it) is left out rather
     // than failing the whole house; everything else that does not validate still fails the read.
     const known = (data as Item[]).filter((item) => CATALOG_BY_KEY[item.item_key]);
-    if (contract === 'invalid' || known.some((item) => !validItemPose(item, contract === 'modern')))
+    const objects = objectContract(useSession.getState().room);
+    if (
+      contract === 'invalid' ||
+      objects === 'invalid' ||
+      known.some(
+        (item) =>
+          !validItemPose(item, contract === 'modern') ||
+          !validObjectState(item, objects === 'modern'),
+      )
+    )
       throw new Error('Invalid furniture pose. Refresh the app to load this house.');
     for (const item of known) items.set(item.id, item);
     if (data.length < pageSize) return [...items.values()];
@@ -110,12 +131,7 @@ export async function fetchItems(roomId: string, retries = 0): Promise<void> {
     useItems.setState({
       items: data.map((row) => {
         const existing = current.find((item) => item.id === row.id);
-        return existing &&
-          ((existing.placement_version ?? -1) > (row.placement_version ?? -1) ||
-            (!!useItems.getState().pending[row.id] &&
-              (existing.placement_version ?? -1) === (row.placement_version ?? -1)))
-          ? existing
-          : row;
+        return existing ? mergeItemRows(existing, row) : row;
       }),
       loaded: true,
       error: null,
@@ -142,20 +158,23 @@ export function applyItemChange(
     // Modern realtime records are complete rows. Partial/malformed records cannot reset a pose.
     if (
       (modern && !validItemPose(row as Item, true)) ||
-      (!modern && !validItemPose({ ...existing, ...row } as Item, false))
+      (!modern && !validItemPose({ ...existing, ...row } as Item, false)) ||
+      objectContract(useSession.getState().room) === 'invalid' ||
+      !validObjectState(
+        row as Item,
+        objectContract(useSession.getState().room) === 'modern' ||
+          existing?.state_version !== undefined,
+      )
     )
       return { error: 'Furniture could not be read. Refresh the app to load this house.' };
-    const full = row as Item;
-    if (
-      existing?.placement_version !== undefined &&
-      (full.placement_version === undefined || full.placement_version <= existing.placement_version)
-    )
-      return s;
+    const full = (modern ? row : { ...existing, ...row }) as Item;
+    if (existing && (existing.room_id !== full.room_id || existing.item_key !== full.item_key))
+      return { error: 'Furniture identity changed. Reconnect to refresh it.' };
+    const merged = existing ? mergeItemRows(existing, full) : full;
+    if (merged === existing) return s;
     const exists = s.items.some((i) => i.id === full.id);
     return {
-      items: exists
-        ? s.items.map((i) => (i.id === full.id ? { ...i, ...full } : i))
-        : [...s.items, full],
+      items: exists ? s.items.map((i) => (i.id === full.id ? merged : i)) : [...s.items, merged],
     };
   });
 }
@@ -243,7 +262,13 @@ export async function updateItem(
   const scope = editScope();
   const room = useSession.getState().room;
   const contract = furnitureContract(room);
-  if (contract === 'invalid' || !validItemPose(before, contract === 'modern')) return false;
+  if (
+    contract === 'invalid' ||
+    !validItemPose(before, contract === 'modern') ||
+    objectContract(room) === 'invalid' ||
+    !validObjectState(before, objectContract(room) === 'modern')
+  )
+    return false;
   const modern = contract === 'modern';
   if (!modern && (before.rotation ?? patch.rotation ?? 0) !== 0) return false;
   if (before.is_placed && before.area_id !== area) return false;
@@ -310,7 +335,9 @@ export async function updateItem(
         useSession.getState().profile?.id === userId
       ) {
         useItems.setState((s) => ({
-          items: s.items.map((item) => (item === optimistic ? before : item)),
+          items: s.items.map((item) =>
+            item.id === id ? restoreItemPlacement(item, optimistic, before) : item,
+          ),
           unconfirmed: { ...s.unconfirmed, [id]: scope },
         }));
         await fetchItems(before.room_id);
@@ -324,12 +351,15 @@ export async function updateItem(
           data.id !== id ||
           data.room_id !== before.room_id ||
           !validItemPose(data as Item, true) ||
+          !validObjectState(data as Item, objectContract(room) === 'modern') ||
           !(['is_placed', 'area_id', 'tile_x', 'tile_y', 'flipped', 'rotation'] as const).every(
             (key) => data[key] === optimistic[key],
           ) ||
           data.placement_version < before.placement_version!))
     ) {
-      useItems.setState((s) => ({ items: s.items.map((i) => (i === optimistic ? before : i)) }));
+      useItems.setState((s) => ({
+        items: s.items.map((i) => (i.id === id ? restoreItemPlacement(i, optimistic, before) : i)),
+      }));
       useItems.setState((s) => ({
         saveError: explainError(error?.message ?? ''),
         unconfirmed: modern ? { ...s.unconfirmed, [id]: scope } : s.unconfirmed,
@@ -337,9 +367,9 @@ export async function updateItem(
       if (modern) await fetchItems(before.room_id); // reconcile uncertainty, never retry or downgrade
       return false;
     }
-    if (data && useItems.getState().items.find((item) => item.id === id) === optimistic)
+    if (data && useItems.getState().items.some((item) => item.id === id))
       useItems.setState((s) => ({
-        items: s.items.map((item) => (item === optimistic ? (data as Item) : item)),
+        items: s.items.map((item) => (item.id === id ? mergeItemRows(item, data as Item) : item)),
       }));
     return true;
   } catch {
@@ -348,7 +378,9 @@ export async function updateItem(
       useSession.getState().profile?.id === userId
     ) {
       useItems.setState((s) => ({
-        items: s.items.map((item) => (item === optimistic ? before : item)),
+        items: s.items.map((item) =>
+          item.id === id ? restoreItemPlacement(item, optimistic, before) : item,
+        ),
         unconfirmed: modern ? { ...s.unconfirmed, [id]: scope } : s.unconfirmed,
         saveError: 'The save could not be confirmed. Reconnecting will refresh it.',
       }));

@@ -25,7 +25,7 @@ const selected = ['manifest.json', 'expanded.json'].flatMap((file) => {
 describe('selected room catalogue additions', () => {
   it('publishes every selected picture within the economy bands, with no starter grants', () => {
     expect(selected).toHaveLength(113);
-    expect(CATALOG).toHaveLength(164); // 163 + the wooden parquet floor (#88)
+    expect(CATALOG).toHaveLength(167); // Includes the three approved interactive media objects (#22)
     expect(new Set(selected.map((item) => item.key))).toEqual(new Set(Object.keys(art.frames)));
     for (const item of selected) {
       const entry = CATALOG_BY_KEY[item.key];

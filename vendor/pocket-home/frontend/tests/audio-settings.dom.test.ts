@@ -16,6 +16,7 @@ describe('audio preference migration', () => {
         effectsVolume: 0.3,
         footsteps: false,
         tellPartnerWhenHome: true,
+        tellPartnerWhenSleeping: true,
       });
     },
   );
@@ -41,6 +42,7 @@ describe('audio preference migration', () => {
       footsteps: true,
       motion: 'full',
       tellPartnerWhenHome: true,
+      tellPartnerWhenSleeping: true,
     });
     setEffectsVolume(NaN);
     expect(useSettings.getState().effectsVolume).toBe(0.3);

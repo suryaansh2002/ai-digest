@@ -15,9 +15,13 @@ export type PetState = {
   /** Holding a caught ball on the way back to the thrower. Optional for the same reason. */
   carrying?: boolean;
 };
-/** A moment between a person and a pet, shown on both phones: a pat, or a ball thrown to a tile. */
+/**
+ * A moment shown on both phones: a pat, a ball thrown to a tile, a welcome (the arriver's pet greeting, `from`
+ * is where they stand) or a wave between the two people. `greet` and `wave` name no pet (`pet_id` is empty).
+ * An older app ignores the kinds it does not know.
+ */
 export type PetFx = {
-  kind: 'pet' | 'ball';
+  kind: 'pet' | 'ball' | 'greet' | 'wave';
   pet_id: string;
   by: string;
   t: number;
@@ -36,9 +40,11 @@ export function acceptPetFx(
   livingAreaId: string | null,
   legacy: boolean,
 ): fx is PetFx {
-  if (!fx || (fx.kind !== 'pet' && fx.kind !== 'ball')) return false;
+  if (!fx || !['pet', 'ball', 'greet', 'wave'].includes(fx.kind)) return false;
   if (typeof fx.pet_id !== 'string' || !partnerId || fx.by !== partnerId) return false;
   if (!Number.isFinite(fx.t)) return false;
+  // A welcome says where the arriver stands: without it there is nobody to walk to.
+  if (fx.kind === 'greet' && !fx.from) return false;
   if (fx.kind === 'ball') {
     if (
       !fx.tile ||

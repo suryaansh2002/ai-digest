@@ -9,6 +9,10 @@ import {
   type PreparedFacingKey,
   type PreparedArtKey,
 } from './itemSheets';
+import furnitureInteractions from './furnitureInteractions.generated.json' with { type: 'json' };
+import type { FurnitureInteraction } from './furnitureInteractionTypes';
+import { isLightObject } from './lightObjects';
+import objectArt from './objectArt.generated.json' with { type: 'json' };
 
 export type Placement = 'floor' | 'wall' | 'rug';
 export type Kind = 'furniture' | 'decor' | 'wall' | 'floor' | 'food' | 'egg';
@@ -16,8 +20,12 @@ export type Rect = { x: number; y: number; w: number; h: number };
 export type Rotation = 0 | 90 | 180 | 270;
 export type ItemFacing = { sprite: Rect; spriteSheet?: ItemSheetKey };
 
-/** Tapping a placed copy of this item does something. Only launching the Games screen exists so far. */
-export type Interaction = { type: 'launch'; target: 'games' };
+/** Explicit action routing; objects never acquire avatar movement ownership. */
+export type Interaction =
+  | { type: 'launch'; target: 'games' }
+  | FurnitureInteraction
+  | { type: 'toggle' }
+  | { type: 'play' };
 
 export type CatalogEntry = {
   key: string;
@@ -167,6 +175,14 @@ const NATIVE_VIEWS: Record<string, readonly Exclude<Rotation, 0>[]> = {
   desk_writing_cream: [180],
   armchair_cozy_cream: [90, 270],
   armchair_cozy_grey: [90, 270],
+  bed_basic: [90, 270],
+  bed_cream: [90, 270],
+  bed_red: [90, 270],
+  bed_tall_cream: [90, 270],
+  bed_tall_blue: [90, 270],
+  bed_double_blue: [90, 270],
+  bed_double_olive: [90, 270],
+  bed_single_grey: [90, 270],
 };
 
 const withNativeViews = (entry: CatalogEntry): CatalogEntry => {
@@ -407,7 +423,29 @@ const BASE_CATALOG: CatalogEntry[] = [
   roomItem('mirror_square', 'decor', 'Square wall mirror', 25, 'wall', 1, 1),
 ];
 
-export const CATALOG: CatalogEntry[] = BASE_CATALOG.map(withNativeViews);
+for (const [key, name, price, w] of [
+  ['tv', 'Walnut TV', 120, 2],
+  ['record_player', 'Oak record player', 90, 2],
+  ['piano', 'Little upright piano', 160, 3],
+] as const)
+  BASE_CATALOG.push(
+    floorItem(key, 'furniture', name, price, objectArt.frames[key], w, 2, {
+      spriteSheet: 'interactive_objects',
+      interaction: { type: key === 'piano' ? 'play' : 'toggle' },
+    }),
+  );
+
+const furnitureCapabilities = furnitureInteractions as unknown as Record<
+  string,
+  FurnitureInteraction
+>;
+export const CATALOG: CatalogEntry[] = BASE_CATALOG.map(withNativeViews).map((entry) =>
+  isLightObject(entry.key)
+    ? { ...entry, interaction: { type: 'toggle' } }
+    : Object.hasOwn(furnitureCapabilities, entry.key)
+      ? { ...entry, interaction: furnitureCapabilities[entry.key] }
+      : entry,
+);
 
 export const CATALOG_BY_KEY: Record<string, CatalogEntry> = Object.fromEntries(
   CATALOG.map((c) => [c.key, c]),

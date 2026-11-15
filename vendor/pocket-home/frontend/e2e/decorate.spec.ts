@@ -19,18 +19,29 @@ test('purchases, placement constraints, decorating and themes sync to the partne
   await expect.poll(async () => (await itemsOf(b)).length).toBe(5);
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await a.getByRole('button', { name: 'Edit room' }).click();
+  const editHeight = await a.getByTestId('room-canvas-host').evaluate((host) => host.clientHeight);
   await a.getByRole('button', { name: 'Inventory', exact: true }).click();
   await a.getByRole('button', { name: /^Round stool/ }).click();
+  expect(await a.getByTestId('room-canvas-host').evaluate((host) => host.clientHeight)).toBe(
+    editHeight,
+  );
   const blocked = await tileScreen(a, { x: 10, y: 5 });
   await a.mouse.click(blocked.x, blocked.y);
   await expect(a.getByRole('button', { name: 'Place item' })).toBeDisabled();
   await expect(a.getByText("That spot's taken.")).toBeVisible();
   const free = await tileScreen(a, { x: 3, y: 9 });
+  expect(
+    await a.evaluate((point) => document.elementFromPoint(point.x, point.y)?.tagName, free),
+  ).toBe('CANVAS');
   await a.mouse.click(free.x, free.y);
+  await expect(a.getByRole('button', { name: 'Place item' })).toBeEnabled();
   await a.getByRole('button', { name: 'Place item' }).click();
   await expect
     .poll(async () => (await itemsOf(b)).find((item) => item.item_key === 'stool'))
     .toMatchObject({ is_placed: true, tile_x: 3, tile_y: 9 });
+  expect(await a.getByTestId('room-canvas-host').evaluate((host) => host.clientHeight)).toBe(
+    editHeight,
+  );
   await a.mouse.click(free.x, free.y);
   await expect(a.getByRole('button', { name: 'Flip' })).toBeVisible();
   const moved = await tileScreen(a, { x: 12, y: 9 });
@@ -55,20 +66,17 @@ test('purchases, placement constraints, decorating and themes sync to the partne
   await a
     .getByRole('listitem')
     .filter({ hasText: 'Mint wall' })
-    .getByRole('button', { name: 'Use' })
+    .getByRole('button', { name: 'Preview', exact: true })
     .click();
+  await a.getByRole('button', { name: 'Apply style', exact: true }).click();
   await expect.poll(async () => (await roomOf(b))?.wall_key).toBe('wall_mint');
   await a.getByRole('button', { name: 'Room', exact: true }).click();
   await ready(a);
-  const before = (await debug(a))!.mine;
   const bed = await tileScreen(a, { x: 3, y: 4 });
   await a.mouse.click(bed.x, bed.y);
-  await a.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
-  const after = (await debug(a))!.mine;
-  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(1);
+  // A bed tap now intentionally approaches and sleeps; it still never walks through the bed.
+  await expect(a.getByRole('button', { name: 'Stand up', exact: true })).toBeVisible();
+  await expect.poll(async () => (await debug(a))!.mine.furniture?.action).toBe('sleep');
+  await a.getByRole('button', { name: 'Stand up', exact: true }).click();
+  await expect.poll(async () => (await debug(a))!.mine.furniture).toBeNull();
 });

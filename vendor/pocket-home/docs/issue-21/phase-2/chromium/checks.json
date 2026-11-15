@@ -1,0 +1,15 @@
+{
+  "engine": "chromium",
+  "status": "pass",
+  "evidenceSha256": "259d6d8383753bacf3a3285e8bef087ad485749b483890f2170667ec2fb807bb",
+  "offlineCharacterViewCases": 672,
+  "phaserCharacterItemPhaseCases": 240,
+  "rotatedPairedSofas": 8,
+  "appearanceCycles": 40,
+  "textureGrowth": 0,
+  "childGrowth": 0,
+  "phoneOverflow": false,
+  "shutdown": true,
+  "externalRequests": 0,
+  "scope": "Isolated Phase 2 visual proof; no production interactions or physical iPhone verification"
+}

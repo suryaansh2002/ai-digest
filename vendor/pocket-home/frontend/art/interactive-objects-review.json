@@ -1,0 +1,41 @@
+{
+  "status": "Phase 1 candidates only; not production assets or approved prices",
+  "lamps": {
+    "lamp_cream": { "anchor": [9, 8], "colour": "#ffe0a0", "radius": 23 },
+    "lamp_blue": { "anchor": [8, 9], "colour": "#b7dbff", "radius": 22 },
+    "kitchen_tripod_lamp": { "anchor": [8, 9], "colour": "#ffe4ad", "radius": 24 },
+    "lamp_study_tall": { "anchor": [8, 9], "colour": "#ffdf9d", "radius": 24 },
+    "lamp_study_compact": { "anchor": [8, 7], "colour": "#ffe8b6", "radius": 20 },
+    "lamp_wide_shade": { "anchor": [8, 9], "colour": "#ffe4a4", "radius": 25 }
+  },
+  "new_objects": [
+    {
+      "key": "tv",
+      "name": "Walnut TV",
+      "price": 120,
+      "footprint": [2, 2],
+      "options": ["aquarium", "scenery", "programme"]
+    },
+    {
+      "key": "record_player",
+      "name": "Oak record player",
+      "price": 90,
+      "footprint": [2, 2],
+      "options": ["calm", "playful", "evening"]
+    },
+    {
+      "key": "piano",
+      "name": "Little upright piano",
+      "price": 160,
+      "footprint": [3, 2],
+      "options": []
+    }
+  ],
+  "limits": {
+    "sample_rate": 16000,
+    "music_seconds": 8,
+    "total_wav_bytes": 900000,
+    "default_volume": 0.3
+  },
+  "provenance": "New furniture, TV pictures, effects and audio are original reproducible code drawings/compositions in frontend/scripts/build_object_review.py. Existing furniture and characters retain the licences in docs/ASSETS.md. No third-party music or downloaded assets."
+}

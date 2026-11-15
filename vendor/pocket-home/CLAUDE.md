@@ -1,8 +1,345 @@
 # Pocket Home: notes for Claude Code
 
+> Current-main integration: [findings and checks](docs/ISSUE_7_MAIN_INTEGRATION.md). The area-style migration is now **0026**, after main's already-shipped 0022?0025; earlier phase results retain their original prototype numbering.
+
 Private pixel room PWA for two people. Full spec: PROJECT_SPEC.md (follow its Section 0 working agreement).
 
-**Active issue #6 (implementation and full delivery authorized):**
+**Issue #22 PR integration (2026-11-14):** User requested resolving draft
+[PR #126](https://github.com/suryaansh2002/pocket-home/pull/126), then creating
+and switching to a separate issue #9 branch from latest main. Main `bdffd50`
+merged into the #22 branch; the release-notes conflict retains both the #22
+unreleased section and main's welcome-home/Edit/bed notes. 150 targeted tests
+across 13 files, TypeScript, ESLint, format and diff checks pass. Room-view
+tests emit React act warnings. No database/browser services or full gate rerun;
+the earlier broad receipts identify `f913c21`, not this combined merge head.
+Keep PR draft for remaining device/intermittent-test and integration acceptance.
+No hosted deployment or PR merge. Earlier Phase 6 preparation is historical.
+
+**Current issue #22 Phase 6 handoff (2026-11-13):**
+Phase 5 approved/committed/pushed `84a0c52`; main `c28a7f7` already included.
+[Final handoff](docs/ISSUE_22_PHASE_6_HANDOFF.md) is prepared before the required
+clean-commit full gate. User approved temporary stacks (up to six containers),
+one scratch Postgres, owned API/app/art/audio servers and sequential engines;
+workers two, stop owned resources afterward, keep interactive preview off.
+Gate now also checks original object assets, the object upgrade/races into ignored
+test-results, new source formatting and a dotenv-free public-loopback build.
+28 runner regressions pass. These are PRE-RUN notes: discover the exact full
+receipt under frontend/test-results/pre-pr and the final handoff/ignored
+frontend/test-results/issue-22-phase-6/acceptance.json for actual gate status;
+do not assume it is unrun or green based on this checkpoint. Preserve reusable
+same-commit stages and document remaining-only work honestly. No paid CI/workflow
+or hosted change. Physical iPhone/WebKit audio acceptance remains open; eventual
+PR stays draft until accepted. PR publication not requested in this turn.
+Same branch/one eventual PR. Earlier phase notes below are historical.
+
+**Issue #22 Phase 5 checkpoint (2026-11-13):**
+Phase 4 approved/committed/pushed `f46ed4d`; the user approved Phase 5 and
+requested committing/pushing it and beginning Phase 6. [Lifecycle fixes/evidence](docs/ISSUE_22_PHASE_5_LIFECYCLE.md)
+and [gallery](docs/issue-22/phase-5/index.html) record separate feedback/listening
+scopes (music survives menu close), fixed cold default-track preparation and
+unconfirmed-state cancellation. 90 distinct targeted frontend tests pass
+(20 new / 70 affected), plus 15 fixture tests and 26 distinct browser journeys
+(13 per engine) across selected runs. Initial 22 passed; preserve 21 unaffected
+passes, then five affected/unfinished cases pass. No uninterrupted first-green
+or full pre-PR gate claim. Existing SQL/security/asset/PCM evidence preserved.
+All eight looks; both engines retain one canvas, 230 scene objects, 36 textures,
+1765 frames and 13 one-per-event subscriptions. Final voices/loops/pending zero;
+Chromium warmed cache 1,778,888 bytes below 2MiB, one audio context. Windows
+WebKit has no native realtime/offline Web Audio; no playback/PCM claim there.
+56 original PNGs and native counter records retained. Typecheck/lint/format,
+catalogue and final PWA build pass (107 entries / 4103.02KiB); dev diagnostics
+absent from production. All owned accounts/rows/uploads/services/containers and
+Docker Desktop stopped, no persistent preview/hosted change/paid CI.
+Phase 6 is authorised for review; PR publication not yet requested. Same branch/
+one eventual PR; ask before future
+services, cap unit workers at two and preserve completed results.
+
+**Issue #22 Phase 4 checkpoint (2026-11-13):**
+Phase 3 approved/committed/pushed `a5993bb`; Phase 4 implemented locally for
+Review C. [Media implementation/evidence](docs/ISSUE_22_PHASE_4_MEDIA.md) records
+three original purchases, three channels/tracks, explicit local listening and
+short local piano notes. Same branch/one eventual PR, no hosted migration.
+84 targeted frontend and 15 fixture tests pass across selected runs; eight
+browser journeys pass (four per engine, seven preserved before the final one).
+All owned temporary API/app services, fixture accounts/rows/uploads, containers
+and Docker Desktop are stopped. 32 PNGs and sound auditions are in the local
+gallery. TypeScript/lint/format, catalogue/asset/audio checks and final PWA build
+pass (107 entries / 4102.67KiB); no full pre-PR gate claimed. Windows WebKit lacks native realtime/offline Web Audio: test its real
+unavailable controls and visuals without claiming native sound. Phaser's unused
+sound manager is now disabled to retain one app context. The user approved
+Review C and requested Phase 4 commit/push plus Phase 5 implementation.
+Keep resource/token usage low and ask before temporary test services.
+Ask before future services and preserve passed receipts. Notes below are historical.
+
+**Issue #22 Phase 3 checkpoint (2026-11-13):**
+Phase 2 approved/committed/pushed `294f3bd`; user approved Phase 3 Review B and
+requested commit/push plus Phase 4 implementation for review. [Implementation and evidence](docs/ISSUE_22_PHASE_3_LIGHTS.md)
+and [real screenshot gallery](docs/issue-22/phase-3/index.html) cover six lamps,
+fireplace, confirmed shared controls, seated/touch use, bounded effects/hints,
+reduced motion, storage/flip and production v5 cold-offline state. 60 distinct
+targeted frontend and 15 fixture tests pass across selected runs; eight browser
+journeys pass (four per engine, sequential). Two Chromium journeys accidentally
+repeated due to a corrected Windows skip-list path format; documented honestly.
+No full gate claimed; four updated older offline specs and broader pet/lifecycle/
+appearance stress remain later checks. Existing Phase 2 SQL evidence preserved.
+All owned services, fixtures, containers and Docker Desktop stopped. No hosted
+migration, personal dotenv, new asset/dependency, paid CI or persistent preview.
+Phase 4 is authorised (TV/player/piano and explicit local listening). Ask before future services; same branch/one eventual PR; preserve
+passed results and cap unit workers at two. Notes below are historical.
+
+**Issue #22 Phase 2 checkpoint (2026-11-13):**
+Phase 1 approved/committed/pushed `e7d9c74`; user authorised Phase 2 with resource/
+token efficiency and one temporary Postgres container (Docker Desktop if needed).
+Main `c28a7f7` merged as `68a6594` before checks. [Foundation/evidence/preview](docs/ISSUE_22_PHASE_2_FOUNDATION.md)
+records migration 0027 (not hosted), secure desired-state RPC, managed independent
+placement/object revisions, atomic storage/transfer OFF, media capability seed,
+scoped/reconciled client mutations and confirmed-only v5 snapshots with old readers.
+115 distinct targeted frontend tests pass across selected runs; no full suite
+rerun. Three affected SQL suites, fresh/upgrade/rollback/replay and two-session
+races pass, preserving unchanged fresh receipts by SQL fingerprint. Static checks
+and dotenv-free production/PWA build pass. Local cached Node 24.22.1 avoids the
+unsupported system 22.12 jsdom startup failure; no tool installation. One owned
+384 MiB/one-CPU Postgres container at a time, removed; owned Docker Desktop stopped.
+No Supabase/API/browser/server/hosted change or paid CI in Phase 2. The user has
+now approved Phase 2, requested commit/push and authorised Phase 3. Targeted
+temporary Supabase/Realtime (up to six containers), owned API/app servers and
+sequential Chromium/WebKit checks/screenshots are approved; cap unit workers at
+two, preserve completed checks, stop owned services and leave persistent preview
+off. Prior notes below
+are historical. Keep one issue branch/PR and preserve completed checks.
+
+**Issue #22 Phase 1 checkpoint (2026-11-13):**
+The user authorised Phase 1 implementation/results for approval, prioritising
+token/resource efficiency. [Review notes and gallery](docs/ISSUE_22_PHASE_1_REVIEW.md)
+cover 10 objects/20 front+flip views, all eight characters, six individual lamp
+glows, fireplace OFF/ON, three original TV channels and three original music
+loops, piano/switch cues, hints and local listening controls. Review-only outputs
+are under docs/issue-22/phase-1; sources are frontend/art/interactive-objects-review.*,
+scripts/export_object_review.ts and scripts/build_object_review.py. Reuses local
+tools/assets, no downloads/installations. Ten distinct Node offline behaviours
+pass across the initial eight and five affected/new follow-ups; source/output
+reproducibility, PCM budget/levels, formatter/lint and static artwork checked.
+No browser/server/Docker, speaker playback, backend/schema or production asset
+change. Native browser/Phaser/iPhone review remains open. Audio totals 848,948
+bytes; page about 1.3 MB, outside production/PWA. Proposed TV/player/piano prices
+120/90/160 were proposed. The user has now approved Phase 1, requested commit/push
+and authorised Phase 2. Keep Phase 2 focused on secure shared state, independent
+revision merge and offline compatibility; ask before its temporary database tests.
+Same branch/one eventual PR; ask before future services and preserve
+completed checks. The planning checkpoints below are historical.
+
+**Issue #22 planning checkpoint (2026-11-13):**
+`feature/22-shared-object-interactions` starts from updated main `aa6e303`.
+The user requested a branch, simple visual design/scope/phases and all open
+issues regardless of assignee. See the [six-phase plan](docs/ISSUE_22_INTERACTIVE_OBJECTS_PLAN.md)
+and [updated open-issue inventory](docs/OPEN_ISSUES_2026-11-13.md). The user then
+approved all six small additions for #22: all six lamps, gentle transitions,
+discoverability hints, clear local listening, three TV channels and three music
+choices. Shared power/media has one state revision independent of placement;
+listening remains local/opt-in with no autoplay. Detailed art/audio/prices still
+need review. Phase 1 implementation is not yet authorised by the backlog update.
+GitHub #22/#24/#107/#109 were updated; 12 new issues #110-#121 assigned to aish21.
+Existing assignees on #24/#107/#109 were retained alongside aish21. See the
+[suggestion register](docs/FEATURE_BACKLOG_2026-11-13.md): 27 open issues, 22 assigned
+to aish21 (three shared), three only to Suryaansh, two unassigned. One issue
+branch/PR; ask before services and preserve passed receipts. No runtime/schema/
+assets, tests/services, hosted app data, issue closure, commit, push or PR.
+Main already contains merged #21/PR #104; its older delivery notes below are
+historical. GitHub #21 remains open and physical-device review is outstanding.
+
+**Issue #21 delivery checkpoint (2026-11-12):**
+All seven implementation phases are complete for review on the same
+`feature/21-furniture-sit-sleep` branch. [Draft PR #104](https://github.com/suryaansh2002/pocket-home/pull/104)
+targets main a5f7ba8; main `88f188b` (merged #103, per-room styles and navigation) was later merged into this branch, with the room-controls, RoomScene input guard and realtime tests reconciled. The user approved the art
+and all remaining phases, then explicitly requested continuing only remaining
+tests/tasks without repeating completed suites. See the
+[implementation/acceptance tracker](docs/ISSUE_21_IMPLEMENTATION.md).
+Code `fb7c90f` has 1,033 frontend / 237 backend / 56 art tests, SQL, 158 fresh and
+six upgrade checks, 71 Chromium journeys and 71 WebKit journeys across the full
+run plus one isolated gallery recheck. The original WebKit GPU fixture failure
+(`Framebuffer status: 0` before UI startup) remains in the full receipt; remaining
+art/audio checks and that successful recheck are recorded separately in
+`frontend/test-results/pre-pr/fb7c90f7a3c2-20261112T090648Z/remaining/completion.json`.
+Do not describe this as an uninterrupted green full run or rerun passed work.
+Both engines pass 14 art checks; Chromium passes six audio checks, WebKit two
+with four existing Windows PCM skips. Physical iPhone animation/performance
+acceptance remains open, so keep the PR draft. Native WebKit renderer captures
+are retained because Windows page screenshots can omit its WebGL layer.
+All owned servers/containers and the Docker Desktop started for verification
+were stopped. Interactive preview stayed off; CI is still disabled. Ask before
+future heavy/preview services. No hosted data or workflow changes, paid CI,
+second issue branch/PR, issue closure or merge was performed.
+
+**Phase 2 checkpoint (implementation/verification complete, user now approved):**
+The user instructed closing Phase 1 and completing the recommended art proof,
+covering all existing styles and creating missing animations; install a plugin
+only if needed. No plugin was needed/installed. Same `feature/21-furniture-sit-sleep`
+branch/one eventual PR. [Phase 2](docs/ISSUE_21_PHASE_2_ART_PROOF.md) now includes
+all eight looks, both families, new Bumblebee seated/lying poses, source-native
+identities, 240ms entry/exit candidates, stable frame origins, reduced motion,
+immediate Stand now, paired head spacing and an isolated actual Phaser proof.
+At that checkpoint production remained unchanged. The user subsequently approved
+review B and all remaining phases; the active entry above supersedes that pause.
+Seven native-art and six choreography tests pass. The user approved temporary
+Vite artwork + sequential Chromium/WebKit checks; both engines pass 672 gallery
+cases, 240 actual Phaser character/item/phase cases, eight paired sofa turns/flips,
+40 appearance changes without texture/child growth, reduced motion, Stand now,
+phone fit and cleanup. Screenshots/receipts are in docs/issue-21/phase-2/{engine}.
+WebKit's routed Phaser blob images exposed an overly strict test guard; allow
+only owned-origin blobs. Resume flag --engine=webkit avoided redoing Chromium.
+No production loader change was made. Both browsers/server stopped; no Docker,
+backend, dotenv, audio, persistent preview, paid tool or extension install.
+Ask again before future services. Keep visual review separate from test passes.
+The existing audit/rotation checkpoints below are historical and remain intact.
+
+**Issue #21 Phase 1 + expanded visual proof checkpoint (2026-11-12):**
+`feature/21-furniture-sit-sleep`, created directly from updated main `a5f7ba8`.
+The user requested simple design diagrams, implementation phases and substantial
+artwork/animation review. [Sit/sleep plan](docs/ISSUE_21_SIT_SLEEP_PLAN.md) proposes
+seven phases: audit/storyboard, two-family visual proof, complete art/spot model,
+local interaction loop, shared poses/seat coordination, phone polish/stress and
+final acceptance/one PR. Review small samples before expanding to all eight looks.
+Preserve card-table and pet input behavior. Sitting-named raw art exists but is
+unverified against shipped looks; do not assume every pose must be generated.
+Avatar's idle/run update and floor recovery must not overwrite valid poses.
+Temporary occupancy needs coordination, stale-message cancellation and explicit
+client-only consistency limits; no pose database is proposed. #10/#13/#81 are
+coordination boundaries, not extra implementation scope. This base does not
+contain unmerged #7 work; integrate it later from main. Keep all phases and art
+on this issue branch with one PR, per the user's workflow. The user approved the
+plan and Phase 1 and wants missing poses drawn in the existing character styles.
+[Phase 1 audit](docs/ISSUE_21_PHASE_1_AUDIT.md) records eight looks, 26 furniture
+candidates and 84 views including flips; six pieces are two-person candidates,
+not approved capacity metadata. Three LimeZu sitting variants produce 144 review
+cells with existing recolours; eight shipped idle/run sheets match pixel for pixel.
+Crucially sit/sit2 use 32x32 cells and sit3 16x32, not the standing layout.
+Bumblebee's eight actions/four body facings have no dedicated Sit/Sleep action.
+Offline HTML/source playback, contact sheets, storyboard and Luke/Ari transparent
+drawing starters are under docs/issue-21/phase-1; they are not production assets
+or completed hand-drawn poses. Follow the drawing guide; copy starters into
+art/original/character-poses before editing generated outputs. The user then asked
+to preview every furniture rotation/flip, restrict actions to logical seats/beds,
+and support both partners on larger pieces. [Expanded review](docs/ISSUE_21_ROTATION_REVIEW.md)
+partially advances the visual proof: 84 classified views, 76 candidates, 8 blocked
+quarter-turned armchair views; 4 LimeZu looks/source sitting loops and 16 new
+pixel-recipe lying-body candidate frames, not approved production art. Explicit
+default-deny per-item/view rules and separate A/B anchors are review metadata.
+Never infer Sit from price/name/footprint or merely from decorating rotation.
+Shared larger sofas/beds require independent reservations in later production work.
+Bumblebee, entry/exit, labels/rings, actual renderer/input/network integration and
+visual approvals remain unfinished; do not mark Phase 2 complete. User-approved
+Chromium/WebKit local-file checks ran sequentially: 336 character/view draw checks
+per engine, independent A/B, disabled/single spots, playback, reduced motion,
+pagehide cleanup, phone fit and screenshots passed; both browsers closed. Six
+policy unit checks pass. No server/Docker/extension install or persistent preview.
+Ask before future heavy/preview processes; retain zero-cost/no-hosted-Actions policy.
+
+**Active issue #7 (Phase 5 acceptance/PR authorized, 2026-11-06):** `feature/7-area-switcher`,
+created directly from updated main `982f780`. The user requested a branch and
+simple phased architecture: [design/tracker](docs/ISSUE_7_AREA_SWITCHER_PLAN.md).
+#1 already shipped switching, furniture transfers, per-device selection, area
+presence and complete offline rooms. Reuse that foundation. Propose independent
+saved room styles, a shared resolver and thumb-accessible navigation/Shop targeting.
+The user requested additional features on 2026-11-06. The proposed scope now adds
+room preview cards, current partner-room badges/Go there, local style preview
+with Apply/Cancel, four coordinated looks from existing pairings, Copy style,
+and bounded room-change fades using existing sound/reduced-motion preferences.
+Drafts never enter confirmed stores, realtime or offline snapshots; cancellation
+restores the latest confirmed style. The user authorized Phase 1 implementation
+and a results preview afterward. [Foundation notes](docs/ISSUE_7_PHASE_1_FOUNDATION.md)
+record migration 0022, the authenticated revisioned RPC/living-room bridge,
+compatibility/draft contracts, findings and the confirmed data-results preview.
+Five phases cover data/legacy compatibility, styling, navigation, shared/offline/
+lifecycle checks and final acceptance/PR. The canonical area-style bridge and v4
+snapshot proposal guide later phases; Phase 1 does not wire new screens or a v4
+writer yet. Offline checks pass: 920 frontend tests / 94 files (27 new contract
+cases), 29 backend tooling/safety checks, lint/typecheck/format and production build.
+The user approved Phase 1 temporary database tests: Docker Desktop if needed,
+fresh/populated-upgrade Supabase stacks one at a time (up to five containers),
+then one scratch Postgres container. Stop everything afterward. No app/browser/
+interactive preview launch is requested. The read-only preview must be generated from actual disposable
+database results after verification, not invented data. Verification passed:
+176 fresh integration tests (18 new), one populated-upgrade/rollback/replay
+test and all 17 scratch SQL suites. The upgrade rehearsal found and verified
+the deferred-trigger timing fix in 0022. All owned containers were removed and
+Docker Desktop stopped; no app server/browser was started. Open the static
+`docs/issue-7/phase-1/preview.html` directly; its sanitized data comes from the
+final fresh run. The user then authorized Phase 1 push and Phase 2 implementation;
+`d4f4bb1` is pushed. Phase 2 adds the shared resolver, private styling flow,
+selected-room Shop target, four ready-made looks and Copy style. The user
+approved temporary disposable Supabase/Realtime, owned API/app servers and
+sequential Chromium/WebKit screenshot checks; stop everything afterward.
+[Phase 2 notes](docs/ISSUE_7_PHASE_2_STYLING.md) track results and preview evidence.
+Passed: 946 frontend tests (26 new), lint/typecheck/format/catalogue/build,
+13 functional journeys plus one render-buffer/control check per engine.
+Affected styling journeys passed again after final layout fixes. All owned
+services and Docker Desktop stopped. Open `docs/issue-7/phase-2/preview.html`
+directly for actual screenshots. Windows WebKit's installed 1.64.1 build has
+the upstream #42885 resized-WebGL display-buffer bug: a dependency-free control
+reproduces it locally while the game buffer keeps drawing. Chromium supplies
+complete room-art screenshots; WebKit controls/layout and functional results
+are separate from physical iPhone visual acceptance, still outstanding.
+The user then authorized Phase 2 push and Phase 3 implementation. `7ed9187` is
+pushed. [Phase 3 notes](docs/ISSUE_7_PHASE_3_NAVIGATION.md) track thumb controls,
+confirmed room cards, guarded live partner badges/Go there and one bounded fade.
+One room-list owner serves play/Edit/style preview; account/house/session/visit/
+hidden-view changes close its dialog and ignore old replies. Keyboard focus is
+contained and restored. The user approved temporary Supabase/Realtime (up to six
+containers), owned app/API processes and sequential Chromium/WebKit screenshots;
+stop everything afterward and keep unit workers capped at two. No hosted SQL or
+persistent interactive preview. Do not start Phase 4 without instruction.
+M3 passed: 977 frontend tests / 98 files (31 new), 22 browser checks per engine,
+final keyboard-mode checks, lint/typecheck/format/catalogue and production/PWA
+build. WebKit placement testing caught a taller Edit toolbar intercepting floor
+taps, then content-driven resize moving the room after placement. Edit now
+reserves stable responsive space outside the canvas; browser checks verify real
+canvas hits, stable geometry and non-overlapping controls. Pet floor-target
+queries wait for rendered frames after Done and retain the first-tap assertion.
+All owned services and Docker Desktop stopped. The 24-image read-only preview is
+`docs/issue-7/phase-3/preview.html`; Windows WebKit's known display-buffer issue
+is disclosed and full room-art captures use Chromium. No hosted data changed.
+Keep physical iPhone acceptance outstanding. The user authorized Phase 3 push
+and Phase 4 implementation with a preview; `bc3590a` is pushed. See
+[Phase 4 evidence](docs/ISSUE_7_PHASE_4_OFFLINE_LIFECYCLE.md). The writer uses v4
+for complete modern styles and v3 only on explicitly historical servers; readers
+retain v1/v2/v3 compatibility, including modern fields received by old writers.
+Malformed modern metadata fails readiness without replacing confirmed rows/cache.
+A v1 migrated-server projection and obsolete-account realtime teardown are fixed.
+M4 passes: 1,005 frontend tests / 99 files (28 new), 23 distinct browser journeys
+per engine across selected runs, three sequential WebKit artwork repetitions,
+final lint/typecheck/format/catalogue checks and production/PWA build. The user
+approved one disposable Supabase/Realtime stack at a time (up to six containers),
+owned API/app servers and sequential Chromium/WebKit. All owned services,
+containers and Docker Desktop are now stopped; no persistent preview was started.
+The older production artwork test now waits for settled canvas geometry, live
+expansion readiness and the exact confirmed cached pose before reload, retaining
+strict first-click/flip/write/error assertions. Quiesce realtime only after the
+complete live copy for its offline cold start, not before online initial loading.
+Final review also regressed own cached-presence cleanup on sign-out/saved-copy
+hydration; the identity-based teardown remains idempotent and protects newer
+accounts. The 22 actual PNGs and raw before/after resource measurements are in
+`docs/issue-7/phase-4/preview.html`. Both engines keep one canvas, 192 tiles,
+25 textures and 201 objects through 72 switches/eight preview cycles; three
+remounts pass. Local frame samples do not establish physical iPhone performance.
+The user authorized push and PR publication, and approved full temporary pre-PR
+services: Docker Desktop if needed, database stacks sequentially (up to six
+containers), scratch Postgres, owned API/app/art/audio servers and sequential
+Chromium/WebKit; cap unit workers at two and stop everything afterward. Phase 4
+`a585326` is pushed. Reviewed main `6d53f97` is merged as `3d53924`, retaining #6,
+#66 and #73 alongside this branch's styles/retained RoomView. Fifty focused
+shell/navigation/settings/realtime tests and type checking passed after conflict
+resolution. [Final handoff](docs/ISSUE_7_PHASE_5_ACCEPTANCE.md) prepares release/
+recovery and explicit device limits. Commit this handoff before the full gate.
+Record exact SHA/results/cleanup and the single draft PR URL in its description
+and ignored receipt; do not change tracked files after verifying the commit.
+Physical iPhone acceptance remains outstanding. No hosted release is authorized.
+The eventual full gate now has 25 stages, including the separate theme upgrade.
+Keep one branch/PR and the standing exact-clean-commit full local gate.
+Main advanced: reviewed #68 merged as `ccb9560`; synchronize it into this branch
+as `9f65e49` before Phase 1 code. Preserve the latest port-race harness fix.
+No unmerged #6 work is imported. #13's research dependency has now landed.
+
+**Previous issue #6 (merged in PR #72; historical handoff):**
 `feature/6-character-options`, created directly from updated main `982f780` on
 2026-11-06. The user authorized a new branch and phased design, recorded in
 [the character options plan](docs/ISSUE_6_CHARACTER_OPTIONS_PLAN.md). Recommend
@@ -40,7 +377,7 @@ idempotent scoped cleanup, frame-based pet observation/uncovered throw targets,
 cold offline furniture launch) plus their 12 backend regressions. See acceptance
 notes. No production pet/API change; rerun the whole gate on the new clean SHA.
 
-**Active issue #5 (Phase 5 handoff prepared / M5 review):** `feature/5-wardrobe-sprite-research`, created
+**Previous issue #5 (merged in PR #68; historical handoff):** `feature/5-wardrobe-sprite-research`, created
 directly from latest main `cedf647` on 2026-11-05. The user authorized branch
 creation and a phased design plan, recorded in
 [the character creator and wardrobe plan](docs/ISSUE_5_WARDROBE_SPRITE_PLAN.md).

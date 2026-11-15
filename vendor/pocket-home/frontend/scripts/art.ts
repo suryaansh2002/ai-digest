@@ -6,19 +6,25 @@ import { findPython } from './python-command';
 const python = findPython({ ...process.env, POCKET_TEST_PYTHON: process.env.POCKET_ART_PYTHON });
 if (!python) throw new Error('Python is required; see art/README.md');
 const mode = process.argv[2];
-if (mode !== 'test' && mode !== 'export' && mode !== 'facings' && mode !== 'characters')
-  throw new Error('Expected art mode: test, export, facings or characters');
+if (!['test', 'export', 'facings', 'characters', 'poses', 'objects'].includes(mode))
+  throw new Error('Expected art mode: test, export, facings, characters, poses or objects');
 const args =
-  mode === 'test'
-    ? ['-I', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_*.py']
-    : mode === 'characters'
-      ? ['-I', 'scripts/package_characters.py', ...process.argv.slice(3)]
-      : [
-          '-I',
-          'scripts/process_art.py',
-          mode === 'facings' ? '--facings' : '--rooms',
-          ...process.argv.slice(3),
-        ];
+  mode === 'objects'
+    ? ['scripts/build-object-assets.py', ...process.argv.slice(3)]
+    : mode === 'test'
+      ? ['-I', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_*.py']
+      : mode === 'characters' || mode === 'poses'
+        ? [
+            '-I',
+            `scripts/package_character${mode === 'poses' ? '_poses' : 's'}.py`,
+            ...process.argv.slice(3),
+          ]
+        : [
+            '-I',
+            'scripts/process_art.py',
+            mode === 'facings' ? '--facings' : '--rooms',
+            ...process.argv.slice(3),
+          ];
 const result = spawnSync(python, args, {
   cwd: fileURLToPath(new URL('..', import.meta.url)),
   stdio: 'inherit',

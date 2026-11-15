@@ -1,0 +1,294 @@
+{
+  "before": {
+    "canvases": 1,
+    "tiles": 192,
+    "textures": [
+      "1c6e7d06-9a44-4c40-a296-34afe171b569",
+      "char_01_idle",
+      "char_01_run",
+      "char_02_idle",
+      "char_02_run",
+      "char_03_idle",
+      "char_03_run",
+      "char_04_idle",
+      "char_04_run",
+      "furniture_facings",
+      "interiors",
+      "pet_doe",
+      "pet_doe_golden",
+      "pet_dog",
+      "pet_fox",
+      "pet_fox_shadow",
+      "pet_fox_snow",
+      "pet_frog",
+      "pet_frog_blue",
+      "pet_owl",
+      "pet_owl_midnight",
+      "pet_squirrel",
+      "pet_squirrel_grey",
+      "room_builder",
+      "room_furniture"
+    ],
+    "objects": 201,
+    "tweens": 0,
+    "input": [
+      [
+        "pointerdown",
+        1
+      ],
+      [
+        "pointermove",
+        1
+      ],
+      [
+        "pointerup",
+        1
+      ],
+      [
+        "pointerupoutside",
+        1
+      ]
+    ],
+    "scene": [
+      [
+        "destroy",
+        13
+      ],
+      [
+        "pause",
+        1
+      ],
+      [
+        "preupdate",
+        3
+      ],
+      [
+        "shutdown",
+        13
+      ],
+      [
+        "sleep",
+        1
+      ],
+      [
+        "start",
+        11
+      ],
+      [
+        "transitioncomplete",
+        1
+      ],
+      [
+        "transitionout",
+        1
+      ],
+      [
+        "transitionstart",
+        1
+      ],
+      [
+        "update",
+        4
+      ]
+    ],
+    "game": [
+      [
+        "blur",
+        3
+      ],
+      [
+        "destroy",
+        7
+      ],
+      [
+        "focus",
+        2
+      ],
+      [
+        "hidden",
+        1
+      ],
+      [
+        "poststep",
+        1
+      ],
+      [
+        "prerender",
+        1
+      ],
+      [
+        "prestep",
+        2
+      ],
+      [
+        "visible",
+        2
+      ]
+    ],
+    "scale": [
+      [
+        "resize",
+        4
+      ]
+    ],
+    "channels": [
+      {
+        "topic": "realtime:room:6794757b-d73f-461d-8eb5-c2622f7f14ad",
+        "state": "joined"
+      }
+    ],
+    "fades": 0,
+    "opacity": "1"
+  },
+  "after": {
+    "canvases": 1,
+    "tiles": 192,
+    "textures": [
+      "1c6e7d06-9a44-4c40-a296-34afe171b569",
+      "char_01_idle",
+      "char_01_run",
+      "char_02_idle",
+      "char_02_run",
+      "char_03_idle",
+      "char_03_run",
+      "char_04_idle",
+      "char_04_run",
+      "furniture_facings",
+      "interiors",
+      "pet_doe",
+      "pet_doe_golden",
+      "pet_dog",
+      "pet_fox",
+      "pet_fox_shadow",
+      "pet_fox_snow",
+      "pet_frog",
+      "pet_frog_blue",
+      "pet_owl",
+      "pet_owl_midnight",
+      "pet_squirrel",
+      "pet_squirrel_grey",
+      "room_builder",
+      "room_furniture"
+    ],
+    "objects": 201,
+    "tweens": 0,
+    "input": [
+      [
+        "pointerdown",
+        1
+      ],
+      [
+        "pointermove",
+        1
+      ],
+      [
+        "pointerup",
+        1
+      ],
+      [
+        "pointerupoutside",
+        1
+      ]
+    ],
+    "scene": [
+      [
+        "destroy",
+        13
+      ],
+      [
+        "pause",
+        1
+      ],
+      [
+        "preupdate",
+        3
+      ],
+      [
+        "shutdown",
+        13
+      ],
+      [
+        "sleep",
+        1
+      ],
+      [
+        "start",
+        11
+      ],
+      [
+        "transitioncomplete",
+        1
+      ],
+      [
+        "transitionout",
+        1
+      ],
+      [
+        "transitionstart",
+        1
+      ],
+      [
+        "update",
+        4
+      ]
+    ],
+    "game": [
+      [
+        "blur",
+        3
+      ],
+      [
+        "destroy",
+        7
+      ],
+      [
+        "focus",
+        2
+      ],
+      [
+        "hidden",
+        1
+      ],
+      [
+        "poststep",
+        1
+      ],
+      [
+        "prerender",
+        1
+      ],
+      [
+        "prestep",
+        2
+      ],
+      [
+        "visible",
+        2
+      ]
+    ],
+    "scale": [
+      [
+        "resize",
+        4
+      ]
+    ],
+    "channels": [
+      {
+        "topic": "realtime:room:6794757b-d73f-461d-8eb5-c2622f7f14ad",
+        "state": "joined"
+      }
+    ],
+    "fades": 0,
+    "opacity": "1"
+  },
+  "framesBefore": {
+    "median": 16.699999999999818,
+    "p95": 16.700000000000728
+  },
+  "framesAfter": {
+    "median": 16.700000000000728,
+    "p95": 16.799999999999272
+  },
+  "switches": 72,
+  "previews": 8
+}

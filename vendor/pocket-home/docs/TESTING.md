@@ -32,6 +32,20 @@ and supplies dummy settings. Unexpected `fetch` calls fail unless explicitly
 mocked. Browser isolation is handled by its separate coordinator below; the
 ordinary development server still uses your application configuration.
 
+Windows Chromium test launches share a temporary Playwright 1.64.1 backport in
+`frontend/scripts/chromium-test-options.ts` for upstream
+[socket allocation failures](https://github.com/microsoft/playwright/pull/43605).
+It disables `TcpPortRandomizationWin`, preserving the full default feature list
+and every other launch argument. Other platforms and WebKit are unchanged.
+The artwork suite compares real effective Chromium command lines sequentially
+to detect copied-default drift. Remove the helper when upgrading to a stable
+Playwright release that includes the upstream fix. No OS settings are changed.
+
+Each full-app journey owns one browser process and its three isolated player
+contexts, closing the process before deleting its disposable accounts. Journeys
+cannot retain graphics state from earlier tests. Shared-player behavior and
+in-journey lifecycle/remount stress still use the same browser throughout.
+
 In `backend/`, create and activate a virtual environment:
 
 ```sh
@@ -251,13 +265,25 @@ app servers and one browser job, then cleans up. The fixture's named `furniture`
 capability only enables/pauses its owned disposable house. No hosted rollout is
 performed. The rotation journey covers two clients, draft placement, stale
 writes, store/re-place, paused editing and reload. The production journey checks
-the exact debounced v3 pose, cached facing/audio assets and no offline writes.
+the exact debounced pose in the current v4 copy, cached facing/audio assets and no offline writes.
 
 The pinned-client upgrade keeps the actual old bundle unchanged. Migration 0021
 now rejects its direct PATCH with 403/42501 even before expansion. The test
 asserts that boundary, current-client edits and the actual old v1 PWA's offline
-upgrade to v3. [Phase 5 evidence](ISSUE_3_PHASE_5_CONTROLS.md) records exact results,
+upgrade to the current v4 format. [Phase 5 evidence](ISSUE_3_PHASE_5_CONTROLS.md) records the historical v3 results,
 visual proof and cleanup; full acceptance and physical listening remain Phase 6.
+
+Issue #7 adds `area-style-snapshots.test.ts` for v4 styles/revisions, v1/v2/v3
+read compatibility, modern fields received by old writers, malformed modern
+metadata and draft exclusion. The frozen v1 specimen and v3 fixture remain
+independent compatibility inputs. `room-style-offline.spec.ts` exercises the
+production PWA with distinct saved room styles and a private preview, offline
+navigation/write guards and catch-up on reconnect. `room-style-lifecycle.spec.ts`
+checks missed updates without auto-follow, departed/returning presence and
+repeated navigation/preview/remount resource bounds against actual Phaser state.
+Run these browser checks only with service approval, one engine/stack at a time.
+See [Phase 4 evidence](ISSUE_7_PHASE_4_OFFLINE_LIFECYCLE.md); the local frame samples
+do not establish physical iPhone performance.
 
 ### General conventions
 
@@ -301,7 +327,80 @@ scripts/pre-pr.sh          # lint, format, types, catalogue, unit + component te
                            # backend ruff + pytest, SQL suites, Supabase integration, and the Chromium and WebKit
                            # browser journeys (needs Docker running; stops at the first failure)
 scripts/pre-pr.sh --fast   # the same without the Docker suites: a quick check while working, not enough for a PR
+scripts/pre-pr.sh --resume # after a failure on the SAME commit: reuse the stages that already passed, rerun from the failing one
+scripts/pre-pr.sh --no-skip # force the whole gate even for a docs-only change
+scripts/pre-pr.sh --base REF # compare against REF instead of origin/main when deciding if a change is docs-only
+scripts/pre-pr.sh --no-reuse # do not reuse backend/database stages that passed on identical inputs in an earlier receipt
+scripts/pre-pr.sh --no-classify # do not re-run failing browser journeys in isolation to classify them
 ```
+
+A full gate takes about 21 minutes, 15 to 16 of them the two browser engines. Two things keep that from being paid
+more than needed (issue #101), neither of which weakens what a code change is checked against:
+
+- **Docs-only changes skip the code stages.** If every file changed since the merge base with `origin/main` is a
+  Markdown file that no build or test reads (a root `*.md` or any `docs/**/*.md`, **except `docs/GUIDE.md`**, which is
+  bundled into the app and checked by the catalogue sync), only `format:check` and `catalog:check` run. The receipt
+  records `"mode": "docs-only"`, the changed files and what was skipped, so it cannot be mistaken for a full gate. Any
+  other file in the change, an empty change, or an unknown `origin/main` (run `git fetch` first) runs the full gate.
+- **`--resume` reuses passed stages, only on the exact same commit.** A run stops at its first failure, so the stages
+  before it passed. `--resume` takes the newest receipt for this exact commit, reuses that leading run of passed stages
+  (only if the commit, the stage list and the stage order still match) and runs from the first stage that did not.
+  The final receipt lists all stages, marks reused ones `"reused": true` with the receipt they came from, and the
+  usual check that the head and tree did not change during the run still applies. It is for a flaky or fixed-test rerun
+  of a later stage; change any committed file and it starts over, because the commit differs.
+
+Four more things keep a good change from paying for a bad run (issue #127):
+
+- **Every cheap static stage runs together.** `format:check`, `lint`, `typecheck`, `catalog:check`, `audio:check`,
+  `objects:check`, browser discovery, backend lint and format and art lint and format all run even if one fails, and the
+  gate then stops *before* the long stages, so one run lists every static error instead of one per run. The expensive
+  stages (coverage, build, the database and the browsers) still stop at their first failure.
+- **A failing stage names its failing tests.** The terminal summary and `report.json` (`failed_tests` on the stage) list
+  the Playwright journeys, pytest tests and vitest tests that failed, instead of only the tail of one log.
+- **A sleeping machine is reported as such.** Each stage records its wall-clock and monotonic duration; if the wall
+  clock ran more than a minute further than the monotonic one, the machine was suspended (`slept_seconds` on the stage).
+  If a stage that failed also slept, the gate prints `INCONCLUSIVE`, records it in the receipt and exits **75**, not as
+  a test failure: nothing passed, rerun with `--resume`. On macOS the gate asks `caffeinate` to keep the machine awake
+  for its own lifetime; that cannot stop a laptop on battery with its lid closed from sleeping, so the detection stays.
+- **Backend and database stages are reused across commits when their inputs are identical.** `backend coverage`, `SQL
+  suites`, `fresh integration`, the four upgrade rehearsals and `object state upgrade and races` depend only on
+  `backend/`, `frontend/scripts/`, `frontend/package.json` and `scripts/`. Each such stage records the git tree ids of
+  those paths and its command; a later run reuses a stage when an earlier **passing, full** receipt has the same ids and
+  command for it, and says `passed on <commit> with identical inputs, reused` (the receipt keeps `reused_from` pointing at
+  the run that actually ran it). The browser stages and the frontend stages never reuse across commits (their inputs are
+  the whole app), and `--no-reuse` turns it off. This is the usual saving of about seven minutes on a change that
+  leaves `backend/` alone.
+
+Five more things make a failure cheaper and easier to read (issue #127, second phase):
+
+- **The most failure-prone journeys run first.** `frontend/e2e/canary.json` lists a few quick spec files that have
+  failed most often. The gate runs them first in each engine (`chromium canary`, `webkit canary`: `npm run e2e --
+  --project=<engine> --set=canary`, about three minutes), before the long database stages, and the later `journeys`
+  stages run everything else (`--set=rest`), so every journey still runs exactly once. A bad change now fails in
+  minutes instead of after the whole browser stage. The harness takes `--set` itself, because it strips every
+  `POCKET_*` variable from the environment it hands to Playwright.
+- **A failing browser stage is classified.** When a `canary` or `journeys` stage fails with up to eight failing
+  journeys, the gate re-runs just those, three times each, in isolation (one extra disposable stack), and prints and
+  records for each: `fails every time` (a real defect or a broken test), `intermittent: failed 1 of 3 reruns` (a
+  race), or `could not reproduce`. More than eight failures in one stage is reported as pointing at the machine, not
+  at the journeys. The classification never changes the result: the gate still fails and the exit code is unchanged.
+  `--no-classify` skips it.
+- **Disposable stacks start more reliably.** Ports are picked below the range operating systems give to outgoing
+  connections and checked on every interface (as Docker publishes them), a port collision is retried up to five times
+  with a growing pause, and after a stack stops the harness waits until its containers are really gone, so the next
+  stack never races Docker for the same ports.
+- **Journeys wait for state, not for time.** `frontend/e2e/settled.ts` has the shared waits (`canvasSettled`,
+  `furnitureReady`, `presenceSynced`, `realtimeJoined`, `avatarStill`) and `tileScreen` uses `canvasSettled`.
+  `tests/e2e-hygiene.test.ts` fails on any new `waitForTimeout` that is not on its short list of deliberate "nothing
+  should happen" checks, each with its reason.
+- **The pet simulation is seeded in browser runs.** The `home` fixture sets `window.__POCKET_SEED__` (option
+  `petSeed`, default 1; `false` for real randomness), which only the development server honours, so a pet does not
+  choose to nap or play at a different moment on every run.
+
+Deliberately not done: running the two browser engines side by side (the journeys are timing-sensitive and the machine
+is already at a load of 8 to 12 during one engine, so it would trade a faster run for more failures), and a fake clock
+(the app's realtime and timers need real time; the seeded pets and the settled-state waits remove the races that
+mattered).
 
 `.github/workflows/ci.yml` is kept (switched off) as the record of what the old CI ran; the script mirrors it.
 The PR description should say the script passed, with the date and the commit it ran on.
@@ -638,8 +737,74 @@ retain their original product-phase numbering.
 The cross-platform entry is `scripts/pre-pr.sh`, or on Windows PowerShell
 `backend\.venv\Scripts\python.exe scripts/pre_pr.py`. Both execute the same
 full gate, including audio and separate fresh/upgrade projects. `--list` is
-read-only and `--fast` never qualifies for a PR. No dependency upgrades are
+read-only and `--fast` never qualifies for a PR. A docs-only change runs only the cheap checks and a `--resume`
+reuses same-commit passed stages (see the top of this section's gate notes above). No dependency upgrades are
 performed during a run; install requirements beforehand. Receipts/logs identify
 the exact clean commit under `frontend/test-results/pre-pr/`. See
 [Phase 6 acceptance](ISSUE_3_PHASE_6_ACCEPTANCE.md) for actual result handoff and
 the physical phone/listening checklist, which browser automation cannot complete.
+
+## Issue #22 targeted media checks
+
+The Phase 4 object tests cover native media frames, confirmed accessible choices,
+local listening consent and bounded source/cache cleanup. The affected catalogue,
+sheet and original-cue checks also account for the three new objects and six
+explicitly registered object clips. `npm run audio:check` still verifies the 35
+short-cue recipes; verify the six object WAVs and original media sheet separately
+with the existing art interpreter:
+
+```powershell
+art/raw/.venv-art/Scripts/python.exe frontend/scripts/build-object-assets.py --check
+```
+
+`frontend/e2e/object-media.spec.ts` uses owned disposable accounts and real shared
+state, with speaker output muted only at the test destination. Windows WebKit
+has no native realtime/offline Web Audio in this installation; those branches
+verify actual unavailable controls and record annotations, not synthetic audio
+passes. Chromium checks native listening and six decoded PCM files. The fixture
+can disable unrelated arrival notifications before first load and arranges its
+capabilities while app pages are inactive. No browser errors are filtered out.
+See [actual results, previews and limits](ISSUE_22_PHASE_4_MEDIA.md). Ask before
+services; preserve successful cases and validate a remaining-test list with
+`playwright test --list --test-list <path>` before starting another stack.
+
+## Issue #22 interruption and cleanup checks
+
+Phase 5 adds deterministic tests for cancelled/out-of-order decodes, uncertain
+state, default-track preparation, buffer slot/memory bounds and actual media
+snapshots. Menu dismissal invalidates short feedback while explicit listening
+keeps its own generation; room/account/background/mute changes invalidate both.
+The affected engine, controller, sheet and focus/navigation regressions are
+included in the [90-test selected receipt](issue-22/phase-5/validation.json).
+
+`object-lifecycle.spec.ts` checks real concurrent partner writes, delayed replies,
+sign-out, transfer/store/sale, production modern/legacy copies, eight looks and
+bounded renderer/audio/bus counts. Its common native-audio/fixture helpers are in
+`object-helpers.ts`. Development diagnostics are read-only counts, not exposed in
+production. The selected rotation, room-style, general offline and real v1-client
+upgrade cases complete 26 distinct journeys across the two engines. Windows
+WebKit audio limitations remain explicitly recorded. See [results and review](ISSUE_22_PHASE_5_LIFECYCLE.md).
+
+Retain successful report entries before constructing a remaining list. Nested
+suite separators must also use ASCII `>` in `--test-list`; confirm the exact list
+with `playwright test --list` before starting services. Do not treat a list-only
+report as executed evidence. Keep physical iPhone review and the later exact-
+commit full pre-PR gate separate from these targeted results.
+
+## Issue #22 delivery gate
+
+The full gate includes `objects:check` (also in fast checks) and the standalone
+populated object-state upgrade/race rehearsal (full only), after the independent
+Supabase upgrade groups and before browsers. The rehearsal accepts `--output`;
+the gate uses ignored `frontend/test-results/object-state-gate` so Phase 2's
+committed receipt is never rewritten during exact-tree verification. Every SQL
+suite still runs in the ordinary SQL stage. Art lint/format include the original
+object generators, and format checks include the new runtime files.
+
+`npm run objects:check` uses the existing art interpreter through the portable
+art wrapper; `npm run objects:sync` regenerates intentionally edited recipes.
+The full production build uses `vite.e2e.config.ts` (`envDir:false`) with explicit
+public loopback values. It does not load personal dotenv. These changes do not
+start hosted jobs or omit existing suites. See the
+[issue #22 handoff](ISSUE_22_PHASE_6_HANDOFF.md) and the exact ignored gate receipt
+for results; this documentation was prepared before verification.

@@ -4,6 +4,7 @@ from contextlib import contextmanager
 
 import pytest
 
+from integration import startup
 from integration.startup import retry_port_conflicts
 
 PORT_RACE = (
@@ -15,6 +16,11 @@ PORT_RACE_MAC = (
     "Local Supabase start failed: failed to bind port "
     "0.0.0.0:50290/tcp: address already in use"
 )
+
+
+@pytest.fixture(autouse=True)
+def no_real_pauses(monkeypatch):
+    monkeypatch.setattr(startup.time, "sleep", lambda seconds: None)
 
 
 def factory(events, failures=(), cleanup_error=None):
@@ -52,14 +58,16 @@ def test_port_collision_is_cleaned_before_a_fresh_attempt():
     assert events[-1] == ("stop", 2)
 
 
-def test_repeated_collisions_stop_after_three_cleaned_attempts():
+def test_repeated_collisions_stop_after_five_cleaned_attempts():
     events = []
     with (
         pytest.raises(RuntimeError, match="address already in use"),
-        retry_port_conflicts(factory(events, [RuntimeError(PORT_RACE)] * 4)),
+        retry_port_conflicts(factory(events, [RuntimeError(PORT_RACE)] * 6)),
     ):
         pytest.fail("No failed startup may enter the test body")
-    assert events == [(action, n) for n in (1, 2, 3) for action in ("start", "stop")]
+    assert events == [
+        (action, n) for n in (1, 2, 3, 4, 5) for action in ("start", "stop")
+    ]
 
 
 @pytest.mark.parametrize(
@@ -115,3 +123,104 @@ def test_port_collision_with_the_macos_wording_is_retried():
     with retry_port_conflicts(factory(events, [RuntimeError(PORT_RACE_MAC)])) as local:
         assert local == 2
     assert events == [("start", 1), ("stop", 1), ("start", 2), ("stop", 2)]
+
+
+def test_each_retry_waits_longer_so_docker_can_give_the_ports_back():
+    pauses = []
+    events = []
+    failures = [RuntimeError(PORT_RACE)] * 3
+    with retry_port_conflicts(factory(events, failures), sleep=pauses.append) as local:
+        assert local == 4
+    assert pauses == [2, 4, 6]
+
+
+def test_a_collision_is_recognised_in_the_wording_docker_really_uses():
+    real = (
+        "Local Supabase start failed: WARN: config section [inbucket] is deprecated\n"
+        "Starting database...\nStopping containers...\n\n"
+        '{"_tag":"Error","error":{"code":"ContainerStartError","message":"failed to start '
+        'docker container \\"supabase_db_pocket-test-5491fd01ad47\\": Error response from daemon: '
+        "driver failed programming external connectivity on endpoint supabase_db_pocket-test-5491fd01ad47 "
+        "(131bad90): failed to bind port 0.0.0.0:58676/tcp: listen tcp4 0.0.0.0:58676: bind: "
+        'address already in use"}}'
+    )
+    assert startup.port_was_taken(RuntimeError(real)) is True
+
+
+def test_ports_come_from_below_the_range_operating_systems_use_for_connections():
+    from integration.local_stack import PORT_RANGE, unused_ports
+
+    for _ in range(20):
+        ports = unused_ports(3)
+        assert len(set(ports)) == 3
+        assert all(PORT_RANGE[0] <= port < PORT_RANGE[1] for port in ports)
+
+
+def test_ports_fall_back_to_operating_system_ones_if_the_range_is_unusable(monkeypatch):
+    from integration import local_stack
+
+    monkeypatch.setattr(local_stack, "PORT_RANGE", (20000, 20000 + 400))
+    original = local_stack.socket.socket
+    taken = []
+
+    class Busy:
+        """A socket that refuses to bind any 0.0.0.0 port, as if the whole range were in use."""
+
+        def __init__(self):
+            self._real = original()
+
+        def bind(self, address):
+            if address[0] == "0.0.0.0":
+                raise OSError("in use")
+            self._real.bind(address)
+            taken.append(address)
+
+        def getsockname(self):
+            return self._real.getsockname()
+
+        def close(self):
+            self._real.close()
+
+    monkeypatch.setattr(local_stack.socket, "socket", Busy)
+    ports = local_stack.unused_ports(2)
+    assert len(set(ports)) == 2 and all(port > 0 for port in ports)
+
+
+def test_waiting_for_a_stopped_stack_ends_when_its_containers_are_gone():
+    from integration.local_stack import wait_for_containers_gone
+
+    answers = iter(["abc123\n", "abc123\n", ""])
+    sleeps = []
+
+    def fake_run(command, **kw):
+        assert (
+            command[:3] == ["docker", "ps", "-aq"] and "name=pocket-test-x" in command
+        )
+        return type("Result", (), {"returncode": 0, "stdout": next(answers)})()
+
+    assert (
+        wait_for_containers_gone("pocket-test-x", run=fake_run, sleep=sleeps.append)
+        is True
+    )
+    assert sleeps == [1, 1]
+
+
+def test_waiting_gives_up_quietly_after_the_timeout_or_if_docker_cannot_be_asked():
+    from integration.local_stack import wait_for_containers_gone
+
+    clock = iter([0, 5, 10, 25])
+
+    def busy(command, **kw):
+        return type("Result", (), {"returncode": 0, "stdout": "still-here\n"})()
+
+    assert (
+        wait_for_containers_gone(
+            "p", timeout=20, run=busy, sleep=lambda s: None, now=lambda: next(clock)
+        )
+        is False
+    )
+
+    def broken(command, **kw):
+        raise OSError("docker missing")
+
+    assert wait_for_containers_gone("p", run=broken, sleep=lambda s: None) is False

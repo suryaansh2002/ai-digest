@@ -1,0 +1,41 @@
+{
+  "scope": "Phase 2 targeted verification, not full pre-PR gate",
+  "frontend": {
+    "distinct_tests_passed": 115,
+    "new_object_and_snapshot_tests": 38,
+    "affected_existing_tests": 77,
+    "workers_max": 2,
+    "completed_suites_preserved": true
+  },
+  "sql": {
+    "receipt": "results.json",
+    "checks_passed": 7,
+    "fresh_suites_preserved_by_sql_hash": true,
+    "local_auth_stubs": true,
+    "real_jwt_postgrest": false,
+    "max_simultaneous_containers": 1,
+    "memory_limit_mib": 384,
+    "cpu_limit": 1,
+    "owned_container_removed": true,
+    "owned_docker_desktop_stopped": true
+  },
+  "static_checks": [
+    "TypeScript",
+    "changed-file ESLint/Prettier",
+    "Python Ruff/format",
+    "catalogue/guide generated SQL check",
+    "production/PWA build with envDir false",
+    "git diff whitespace",
+    "preview/document links"
+  ],
+  "node_used": "24.22.1 (existing cache; system 22.12 unsupported)",
+  "not_run": [
+    "full application suites",
+    "browser",
+    "Phaser",
+    "Supabase stack",
+    "hosted migration",
+    "physical iPhone"
+  ],
+  "review_status": "Phase 2 ready for user; Phase 3 not started"
+}

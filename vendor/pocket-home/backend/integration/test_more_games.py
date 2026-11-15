@@ -2,6 +2,7 @@
 
 import pytest
 
+from .game_visibility import assert_answer_hidden
 from .test_concurrency import room_lock
 
 pytestmark = pytest.mark.integration
@@ -124,14 +125,25 @@ def wrong_words(home, answer, n):
 def test_a_round_is_scored_on_the_server_and_the_answer_stays_secret(home):
     before = coins(home)
     session = start(home, home.owner, "word_guess")
+    # Regress the answer/schema-name collision deterministically rather than
+    # waiting for the random seed to choose the word `state` again.
+    home.stack.sql(
+        "update public.game_sessions set seed=(select count(*) from public.word_answers "
+        "where id < (select id from public.word_answers where word='state')) where id=%s",
+        (session["id"],),
+    )
     answer = answer_of(home, session["id"])
+    assert answer == "state"
     wrong = wrong_words(home, answer, 7)
 
     # Nothing a signed-in client can read gives the word away.
     visible = home.stack.request(
         "GET", f"/rest/v1/game_sessions?id=eq.{session['id']}", actor=home.partner
-    ).text
-    assert answer not in visible
+    )
+    assert visible.status_code == 200, visible.text
+    rows = visible.json()
+    assert len(rows) == 1 and rows[0]["state"] == {}
+    assert_answer_hidden(rows, answer)
     for path in ("/rest/v1/word_answers", "/rest/v1/word_guesses"):
         denied = home.stack.request("GET", path, actor=home.owner)
         assert denied.status_code in (401, 403), (path, denied.text)

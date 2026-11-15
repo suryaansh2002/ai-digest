@@ -1,5 +1,22 @@
 # Room screen controls: design decision
 
+## Issue #7 navigation update (2026-11-06)
+
+Phase 3 builds on the dock decision below. Rooms now joins Nudge, Games and Edit
+in the quiet thumb dock. The top room name is a noninteractive orientation label.
+Furniture Edit and private style preview expose Rooms in their own controls,
+using one room-list owner for the visible view. Shop keeps Change room.
+
+Room cards summarize confirmed tile styles and a few furnishing icons. Connected
+partner badges offer explicit Go there, without automatic following. Portrait
+Edit controls wrap into two columns; short landscape keeps Done separate from
+secondary controls. Edit reserves space below the canvas so controls cannot
+intercept floor taps. Scope changes close old dialogs; keyboard focus stays within
+the list and returns to its opener when possible. Reduced motion skips the short
+new-room fade. See [Phase 3 evidence](ISSUE_7_PHASE_3_NAVIGATION.md).
+
+The sections below record the earlier #42 decision and its measurements.
+
 Issue #42. The Room screen had a pink button in each corner: **Rooms** (top-left), **Games** (top-right), **Nudge** (bottom-left) and **Edit room** (bottom-right). Each was added with its own feature and nobody designed the screen as a whole. This records what we looked at, what we chose and why.
 
 ## What it looked like

@@ -125,6 +125,7 @@ export const INTERACTION_CUES = {
   'room.change': { recipe: 'transition', timing: 'accepted-local', priority: 'quiet' },
   'room.theme': { recipe: 'place', timing: 'confirmed-save', priority: 'normal' },
   'panel.change': { recipe: 'select', timing: 'accepted-local', priority: 'quiet' },
+  'object.switch': { recipe: 'select', timing: 'confirmed-save', priority: 'quiet' },
   'pet.open': { recipe: 'pet', timing: 'accepted-local', priority: 'quiet' },
   'pet.pat': { recipe: 'purr', timing: 'accepted-local', priority: 'quiet' },
   'pet.throw': { recipe: 'toss', timing: 'accepted-local', priority: 'normal' },

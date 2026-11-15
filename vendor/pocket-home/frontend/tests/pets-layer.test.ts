@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PetsLayer } from '../src/game/entities/PetsLayer';
 import { buildWalkGrid, pxToTile, tileCentre } from '../src/game/grid';
 import { useSettings } from '../src/lib/settings';
@@ -269,6 +269,21 @@ describe('a pet carries a caught ball back to the thrower', () => {
   }
   const spot = tileCentre({ x: 12, y: 8 });
 
+  it('keeps a carry on show for at least a second even when the thrower stands where the pet is', () => {
+    // The host sends state every 500ms: a shorter carry could pass between packets and never show on the
+    // other phone, or begin and end inside one frame here.
+    const who = { current: spot as { x: number; y: number } | null };
+    const f = carrying(who);
+    const here = f.layer.debug()[0];
+    who.current = { x: here.x, y: here.y }; // the thrower is right on the pet: nothing left to walk
+    expect(here).toMatchObject({ carrying: true });
+    for (let i = 0; i < 18; i++) f.tick(0.05); // 0.9 seconds
+    expect(f.layer.debug()[0]).toMatchObject({ carrying: true });
+    expect(f.layer.debug()[0].carryVisual).not.toBeNull();
+    for (let i = 0; i < 20 && f.layer.debug()[0].carrying; i++) f.tick(0.05);
+    expect(f.layer.debug()[0]).toMatchObject({ carrying: false, carryEnd: 'released' });
+  });
+
   it('picks the ball up on the catch, walks to the thrower and puts it down there', () => {
     const f = carrying({ current: spot });
     expect(f.layer.debug()[0]).toMatchObject({ carrying: true, ball: false });
@@ -435,6 +450,142 @@ describe('carry fallbacks are explained and robust', () => {
     where.current = null;
     f.tick(0.05);
     expect(f.layer.debug()[0].carryEnd).toBe('no-thrower');
+    f.layer.destroy();
+  });
+});
+
+describe('a pet welcomes someone who has just arrived (#112)', () => {
+  const arriver = tileCentre({ x: 12, y: 8 });
+  const where = (point: { x: number; y: number } | null = arriver) => ({ current: point });
+  function welcome(point = where()) {
+    const f = fixture();
+    f.layer.requestGreeting('partner', () => point.current);
+    f.tick(0.05); // the host picks it up
+    return { ...f, point };
+  }
+  const run = (f: ReturnType<typeof fixture>, seconds: number, hosting = true) => {
+    for (let i = 0; i < seconds * 20 && f.layer.debug()[0].greeting; i++) f.tick(0.05, hosting);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-13T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('walks up to them, then does its pat reaction facing them', () => {
+    const f = welcome();
+    expect(f.layer.debug()[0].greeting).toBe(true);
+    run(f, 20);
+    const pet = f.layer.debug()[0];
+    expect(pet.greeting).toBe(false);
+    expect(Math.hypot(pet.x - arriver.x, pet.y - arriver.y)).toBeLessThanOrEqual(24);
+    expect(pet.floatingHeart).toBe(true);
+    expect(pet.facingPlayer).not.toBeNull();
+    f.layer.destroy();
+  });
+
+  /** A phone that is not the host has just heard from the real host, so it does not run the pets itself. */
+  const follower = (f: ReturnType<typeof fixture>) =>
+    f.layer.applyRemote({
+      host: 'host',
+      t: Date.now(),
+      pets: [{ id: f.pet.id, x: 100, y: 100, dir: 'down', anim: 'idle', sleeping: false }],
+    });
+
+  it('tells the scene when it reaches them, so the other phone shows the same reaction', () => {
+    const f = welcome();
+    const reached = vi.fn();
+    f.layer.onGreeted = reached;
+    run(f, 20);
+    expect(reached).toHaveBeenCalledTimes(1);
+    expect(reached).toHaveBeenCalledWith(f.pet.id, arriver);
+    f.layer.destroy();
+  });
+
+  it('is only acted on by the pet host, and a request nobody takes lapses', () => {
+    const f = fixture();
+    follower(f);
+    f.layer.requestGreeting('partner', () => arriver);
+    f.tick(0.05, false);
+    expect(f.layer.debug()[0].greeting).toBe(false);
+    vi.setSystemTime(Date.now() + 5000);
+    f.tick(0.05, true);
+    expect(f.layer.debug()[0].greeting).toBe(false); // too late: it lapsed
+    f.layer.destroy();
+  });
+
+  it('drops the walk harmlessly if this phone stops being the host', () => {
+    const f = welcome();
+    expect(f.layer.debug()[0].greeting).toBe(true);
+    follower(f);
+    f.tick(0.05, false);
+    expect(f.layer.debug()[0].greeting).toBe(false);
+    f.layer.destroy();
+  });
+
+  it('sends only the nearest free pet', () => {
+    const f = fixture();
+    const far = makePet({ id: 'far', name: 'Far' });
+    f.layer.sync([f.pet, far]);
+    f.layer.requestGreeting('partner', () => arriver);
+    f.tick(0.05);
+    expect(f.layer.debug().filter((p) => p.greeting)).toHaveLength(1);
+    f.layer.destroy();
+  });
+
+  it.each([
+    [
+      'a ball is thrown',
+      (f: ReturnType<typeof fixture>) => f.layer.addBall(f.pet.id, { x: 2, y: 6 }),
+    ],
+    ['it is patted', (f: ReturnType<typeof fixture>) => f.layer.react(f.pet.id)],
+    ['the pet is removed', (f: ReturnType<typeof fixture>) => f.layer.sync([])],
+  ])('stops at once when %s', (_name, interrupt) => {
+    const f = welcome();
+    interrupt(f);
+    f.tick(0.05);
+    expect(f.layer.debug().some((p) => p.greeting)).toBe(false);
+    f.layer.destroy();
+  });
+
+  it('stops when the arriver leaves, and never runs longer than eight seconds', () => {
+    const left = welcome();
+    left.point.current = null;
+    left.tick(0.05);
+    expect(left.layer.debug()[0].greeting).toBe(false);
+    const slow = welcome();
+    slow.tick(9);
+    expect(slow.layer.debug()[0].greeting).toBe(false);
+    left.layer.destroy();
+    slow.layer.destroy();
+  });
+
+  it('does not use up the minute when no pet is free', () => {
+    const f = fixture();
+    f.layer.react(f.pet.id); // playing: not free
+    f.layer.requestGreeting('partner', () => arriver);
+    f.tick(0.05);
+    expect(f.layer.debug()[0].greeting).toBe(false);
+    for (let i = 0; i < 40; i++) f.tick(0.05); // the play ends
+    f.layer.requestGreeting('partner', () => arriver);
+    f.tick(0.05);
+    expect(f.layer.debug()[0].greeting).toBe(true);
+    f.layer.destroy();
+  });
+
+  it('is not repeated for the same person within a minute', () => {
+    const f = welcome();
+    run(f, 20); // greeted
+    for (let i = 0; i < 40; i++) f.tick(0.05); // the reaction ends
+    f.layer.requestGreeting('partner', () => arriver);
+    f.tick(0.05);
+    expect(f.layer.debug()[0].greeting).toBe(false);
+    vi.setSystemTime(Date.now() + 61_000);
+    // They are now across the room (the pet is already beside where they were, so it would arrive at once).
+    f.layer.requestGreeting('partner', () => tileCentre({ x: 2, y: 6 }));
+    f.tick(0.05);
+    expect(f.layer.debug()[0].greeting).toBe(true);
     f.layer.destroy();
   });
 });

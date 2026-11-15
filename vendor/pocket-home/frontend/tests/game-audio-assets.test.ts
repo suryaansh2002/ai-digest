@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { AUDIO_CLIPS } from '../src/lib/audioClips';
+import { OBJECT_CLIPS } from '../src/lib/objectClips';
 import { REVIEW_OPTIONS } from '../scripts/audio-review/options';
 import {
   audioLevels,
@@ -22,7 +23,7 @@ describe('adopted original audio', () => {
       readdirSync(root)
         .filter((file) => file.endsWith('.wav'))
         .sort(),
-    ).toEqual(AUDIO_CLIPS.map((id) => `${id}.wav`).sort());
+    ).toEqual([...AUDIO_CLIPS, ...OBJECT_CLIPS].map((id) => `${id}.wav`).sort());
     expect(manifest.totalBytes).toBeLessThan(600_000);
     for (const clip of AUDIO_CLIPS) {
       const source = REVIEW_OPTIONS.find((entry) => entry.id === clip)!;

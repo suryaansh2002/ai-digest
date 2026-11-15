@@ -57,6 +57,18 @@ describe('shared item pose foundation', () => {
       armchair_cozy_cream: [0, 90, 270],
       armchair_cozy_grey: [0, 90, 270],
     };
+    // Every bed turns to both sides (#108): the bedroom pieces are seen from above, so a quarter turn stays true.
+    for (const key of [
+      'bed_basic',
+      'bed_cream',
+      'bed_red',
+      'bed_tall_cream',
+      'bed_tall_blue',
+      'bed_double_blue',
+      'bed_double_olive',
+      'bed_single_grey',
+    ])
+      expected[key] = [0, 90, 270];
     // Every rug turns once, to its other orientation.
     for (const entry of CATALOG.filter((e) => e.placement === 'rug')) expected[entry.key] = [0, 90];
     const entries = CATALOG.filter((entry) => supportedRotations(entry).length > 1);

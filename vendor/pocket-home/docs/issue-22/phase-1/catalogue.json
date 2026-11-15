@@ -1,0 +1,418 @@
+{
+  "schema": 1,
+  "items": [
+    {
+      "key": "fireplace",
+      "name": "Brick fireplace",
+      "price": 180,
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "sprite": {
+            "x": 64,
+            "y": 1088,
+            "w": 33,
+            "h": 40
+          },
+          "spriteSheet": "interiors",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "sprite": {
+            "x": 64,
+            "y": 1088,
+            "w": 33,
+            "h": 40
+          },
+          "spriteSheet": "interiors",
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "lamp_cream",
+      "name": "Cream lamp",
+      "price": 25,
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "sprite": {
+            "x": 173,
+            "y": 887,
+            "w": 19,
+            "h": 26
+          },
+          "spriteSheet": "interiors",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "sprite": {
+            "x": 173,
+            "y": 887,
+            "w": 19,
+            "h": 26
+          },
+          "spriteSheet": "interiors",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "lamp_blue",
+      "name": "Blue lamp",
+      "price": 25,
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "sprite": {
+            "x": 208,
+            "y": 904,
+            "w": 16,
+            "h": 32
+          },
+          "spriteSheet": "interiors",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "sprite": {
+            "x": 208,
+            "y": 904,
+            "w": 16,
+            "h": 32
+          },
+          "spriteSheet": "interiors",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "kitchen_tripod_lamp",
+      "name": "Dining tripod lamp",
+      "price": 35,
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "sprite": {
+            "x": 168,
+            "y": 276,
+            "w": 16,
+            "h": 46
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "sprite": {
+            "x": 168,
+            "y": 276,
+            "w": 16,
+            "h": 46
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "lamp_study_tall",
+      "name": "Cream reading lamp",
+      "price": 35,
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "sprite": {
+            "x": 260,
+            "y": 276,
+            "w": 16,
+            "h": 47
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "sprite": {
+            "x": 260,
+            "y": 276,
+            "w": 16,
+            "h": 47
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "lamp_study_compact",
+      "name": "Compact reading lamp",
+      "price": 25,
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "sprite": {
+            "x": 240,
+            "y": 276,
+            "w": 16,
+            "h": 25
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "sprite": {
+            "x": 240,
+            "y": 276,
+            "w": 16,
+            "h": 25
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "lamp_wide_shade",
+      "name": "Wide-shade floor lamp",
+      "price": 35,
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "sprite": {
+            "x": 280,
+            "y": 276,
+            "w": 16,
+            "h": 46
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "sprite": {
+            "x": 280,
+            "y": 276,
+            "w": 16,
+            "h": 46
+          },
+          "spriteSheet": "room_furniture",
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    }
+  ],
+  "characters": [
+    {
+      "key": "char_01",
+      "name": "Luke",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "path": "frontend/public/assets/limezu/characters/GuyBlonde_idle_anim.png"
+    },
+    {
+      "key": "char_02",
+      "name": "Max",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "path": "frontend/public/assets/limezu/characters/GuyBrunette_idle_anim.png"
+    },
+    {
+      "key": "char_03",
+      "name": "Chloe",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "path": "frontend/public/assets/limezu/characters/GirlBlonde_idle_anim.png"
+    },
+    {
+      "key": "char_04",
+      "name": "Ella",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "path": "frontend/public/assets/limezu/characters/GirlBrunette_idle_anim.png"
+    },
+    {
+      "key": "char_05",
+      "name": "Ari",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "path": "frontend/public/assets/characters/bumblebee/v1/ari-everyday-idle.png"
+    },
+    {
+      "key": "char_06",
+      "name": "Bea",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "path": "frontend/public/assets/characters/bumblebee/v1/bea-idle.png"
+    },
+    {
+      "key": "char_07",
+      "name": "Kai",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "path": "frontend/public/assets/characters/bumblebee/v1/kai-idle.png"
+    },
+    {
+      "key": "char_08",
+      "name": "Noor",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "path": "frontend/public/assets/characters/bumblebee/v1/noor-idle.png"
+    }
+  ],
+  "furnitureBand": [
+    15,
+    180
+  ],
+  "inputs": {
+    "frontend/src/game/catalog.ts": "e4eb58920f117645d2ebafecbd06026ee8eefc1389b5c88779c5c3289fe834e1",
+    "frontend/src/game/itemPose.ts": "96b668df8844442e07d46636bb6329c495348cca749f6ebdde68b808bc42d059",
+    "frontend/src/game/itemSheets.ts": "a71281505b169ed1860e751e5de7c8ee5ad605f0175fe0ca2a13a2f33661caec",
+    "frontend/src/game/characters.ts": "123c2361f0ccd6be6e36120289a5913cd82a3c0646e82c4f2804fafca0aa88c0",
+    "frontend/src/game/characterPresets.generated.json": "c638cd1e2893f36462964fe16ccb7be647d40f16891cda8f9e91e15081ede09e",
+    "frontend/src/game/roomArt.generated.json": "4b34d6e2732465a88f375f0fd52fb0bcb9e7a8d3795ddf0f036af458926533af",
+    "frontend/src/game/furnitureFacings.generated.json": "94679ba913f07643f47ba4894ac4562688bd7a006167c944e8f3067af4c37af6",
+    "frontend/src/game/economy.ts": "2aede884a61c85ebf1158e1cef88f7fc5964956d3f542780d2278a38a661dafd",
+    "frontend/art/room-furniture.json": "9496b7b3d333b194ffeba9c4b3f53bb92b5509cfcae3fc1f155a65962008e8b6",
+    "frontend/scripts/export_object_review.ts": "22ddb1e8fb8658e8b05528e56ea80deee84923bcad50747543294755d1e5e59e",
+    "frontend/public/assets/limezu/interiors.png": "01a890f9e34d8dc8d7e275489143b837569127d5f928419e6b6edc54b9b5ff33",
+    "frontend/public/assets/rooms/furniture.png": "785793061041e442d29cb21c3afe9fe3aad723c554fa07ad4a2b0e7a58abbbbd",
+    "frontend/public/assets/limezu/characters/GuyBlonde_idle_anim.png": "4670b460923cb52db3d32468323eeecd82fe5131f8370d65e307690e3187cb87",
+    "frontend/public/assets/limezu/characters/GuyBrunette_idle_anim.png": "7444803cf605101ffb267021fe9188ef9cf5e7dc16250bd2b0ef26e1105a115b",
+    "frontend/public/assets/limezu/characters/GirlBlonde_idle_anim.png": "b1f785734d724de5420d34911d1ec80cebd3c741503622da40932613a2ffaf77",
+    "frontend/public/assets/limezu/characters/GirlBrunette_idle_anim.png": "dc80591b0644590097e85253d1ffbecf0b44e9ea914f118b394be062109bb358",
+    "frontend/public/assets/characters/bumblebee/v1/ari-everyday-idle.png": "50f6ec3bb81e0a107fe763981c348405b90f22326facbebe6dd96f2848ca7ada",
+    "frontend/public/assets/characters/bumblebee/v1/bea-idle.png": "64394d628cfaaa18d8c6fdc7032310c1b58d59b64b677157cf42fbb1a1a915a3",
+    "frontend/public/assets/characters/bumblebee/v1/kai-idle.png": "2380ce7ccd6e85bedfaf67e7132e17e16edaab2753c75fde05abfedc30e743aa",
+    "frontend/public/assets/characters/bumblebee/v1/noor-idle.png": "b88f8352947ee1f3627ea412e774e22df983d7eec6f40bf5fe09f987130926cf"
+  }
+}

@@ -1,11 +1,13 @@
 import {
   test as base,
   expect,
+  type Browser,
   type BrowserContext,
   type Page,
   type WebSocketRoute,
 } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { canvasSettled } from './settled';
 import type Phaser from 'phaser';
 import type { Item } from '../src/data/items';
 import type { Pet, Egg } from '../src/data/pets';
@@ -15,9 +17,41 @@ import type { Area, AreaReceipt } from '../src/data/types';
 import type { AreaState } from '../src/data/areas';
 import { browserEnvironment } from '../scripts/browser-environment';
 import type { Avatar } from '../src/game/entities/Avatar';
+import type { SeatSnapshot } from '../src/game/furnitureProtocol';
+import type { FurnitureActivity } from '../src/features/room/furnitureUi';
 
 export { expect } from '@playwright/test';
 export type Debug = {
+  media?: {
+    count: number;
+    active: boolean;
+    reduced: boolean;
+    items: { id: string; key: string; frame: string; alpha: number; remaining: number }[];
+  };
+  objects?: {
+    count: number;
+    active: boolean;
+    reduced: boolean;
+    nearest: string | null;
+    items: {
+      id: string;
+      on: boolean;
+      alpha: number;
+      x: number;
+      y: number;
+      draws: number;
+      stateVersion: number;
+    }[];
+  };
+  furniture: SeatSnapshot & { connection: string | null };
+  furnitureActivity: FurnitureActivity | null;
+  together: {
+    resting: { item: string; kind: 'sit' | 'sleep'; area: string | null } | null;
+    together: { item: string; kind: 'sit' | 'sleep'; area: string | null; partner: string } | null;
+    fx: { hearts: number; still: boolean } | null;
+  };
+  furniturePoseSprites: number;
+  renderResources: { children: number; textures: number; frames: number };
   mine: ReturnType<Avatar['debug']>;
   characterResources: { textures: number; animations: number };
   readyBall: { x: number; y: number; visible: boolean } | null;
@@ -41,6 +75,7 @@ export type Debug = {
     floatingHeart: boolean;
     catchSparkle: boolean;
     carrying: boolean;
+    greeting: boolean;
     carryEnd: string | null;
     carryVisual: { x: number; y: number } | null;
     facingPlayer: string | null;
@@ -51,10 +86,17 @@ export type Debug = {
   petSimulationSeconds: number;
   worldToScreen: (wx: number, wy: number) => { x: number; y: number };
   areaId: string | null;
+  wallKey: string;
+  floorKey: string;
+  tileCount: number;
   visibleItemIds: string[];
   walkable: (tile: { x: number; y: number }) => boolean;
 };
 type Pocket = {
+  diagnostics: {
+    audio: (typeof import('../src/lib/sound'))['audioStats'];
+    bus: () => Record<string, number>;
+  };
   items: { getState: () => { items: Item[] } };
   session: { getState: () => { room: Room | null; profile: Profile; members: Profile[] } };
   pets: { getState: () => { pets: Pet[] } };
@@ -86,7 +128,8 @@ type Arrange =
   | { action: 'expansion'; coins: number }
   | { action: 'many-rooms' }
   | { action: 'word-seed'; seed: number }
-  | { action: 'furniture'; enabled?: boolean; coins?: number };
+  | { action: 'furniture'; enabled?: boolean; coins?: number }
+  | { action: 'lights' | 'objects'; coins?: number };
 type Actor = {
   page: Page;
   context: BrowserContext;
@@ -106,11 +149,24 @@ type People = {
 };
 export type Home = People;
 
-export const test = base.extend<{ people: People; home: Home; debugOverlay: boolean }>({
+export const test = base.extend<{
+  people: People;
+  home: Home;
+  debugOverlay: boolean;
+  arrivalNotifications: boolean;
+  /** Fixes the pet simulation's randomness (development server only); false uses real randomness. */
+  petSeed: number | false;
+}>({
   debugOverlay: [true, { option: true }],
+  arrivalNotifications: [true, { option: true }],
+  petSeed: [1, { option: true }],
   people: async (
     {
-      browser,
+      playwright,
+      browserName,
+      headless,
+      channel,
+      launchOptions,
       request,
       baseURL,
       viewport,
@@ -119,6 +175,8 @@ export const test = base.extend<{ people: People; home: Home; debugOverlay: bool
       isMobile,
       hasTouch,
       debugOverlay,
+      arrivalNotifications,
+      petSeed,
     },
     run,
     testInfo,
@@ -133,7 +191,13 @@ export const test = base.extend<{ people: People; home: Home; debugOverlay: bool
     const contexts: BrowserContext[] = [];
     const outbound: string[] = [];
     const pageErrors: string[] = [];
+    let ownedBrowser: Browser | undefined;
     try {
+      // A journey owns its browser as well as its accounts/contexts. In particular,
+      // Windows WebKit must not inherit graphics state from dozens of prior rooms.
+      // Partners still share this process; repeated games/remounts stay in one journey.
+      const browser = await playwright[browserName].launch({ headless, channel, ...launchOptions });
+      ownedBrowser = browser;
       const allowed = new Set([env.appURL, env.productionURL, env.supabaseURL, env.controlURL]);
       async function actor(credentials: Person): Promise<Actor> {
         const context = await browser.newContext({
@@ -145,6 +209,20 @@ export const test = base.extend<{ people: People; home: Home; debugOverlay: bool
           hasTouch,
           serviceWorkers: 'allow',
         });
+        if (petSeed !== false)
+          await context.addInitScript((seed) => {
+            (window as unknown as { __POCKET_SEED__: number }).__POCKET_SEED__ = seed;
+          }, petSeed);
+        if (!arrivalNotifications)
+          await context.addInitScript(() => {
+            // The fixture also visits about:blank, where WebKit denies localStorage.
+            if (!['http:', 'https:'].includes(location.protocol)) return;
+            const settings = JSON.parse(localStorage.getItem('pocket-home.settings') ?? '{}');
+            localStorage.setItem(
+              'pocket-home.settings',
+              JSON.stringify({ ...settings, tellPartnerWhenHome: false }),
+            );
+          });
         contexts.push(context);
         await context.route('**/*', async (route) => {
           const url = new URL(route.request().url());
@@ -171,7 +249,11 @@ export const test = base.extend<{ people: People; home: Home; debugOverlay: bool
           }
         });
         const page = await context.newPage();
-        page.on('pageerror', (error) => pageErrors.push(error.message));
+        page.on('pageerror', (error) =>
+          pageErrors.push(
+            `${credentials.name} at ${new URL(page.url()).pathname}: ${error.message}`,
+          ),
+        );
         return {
           context,
           page,
@@ -236,7 +318,8 @@ export const test = base.extend<{ people: People; home: Home; debugOverlay: bool
               .catch(() => undefined);
         }
       }
-      await Promise.all(contexts.map((context) => context.close()));
+      // Closing the owned process also disposes every actor context on failure.
+      await ownedBrowser?.close();
       const cleaned = await request.delete(`${env.controlURL}/__test/scopes/${scope.id}`, {
         headers,
         // Only ECONNRESET is retried; the owned cleanup endpoint is idempotent.
@@ -285,12 +368,16 @@ export const debug = (page: Page) =>
     const state = window.__roomScene?.debugState();
     return state ? { mine: state.mine, theirs: state.theirs } : null;
   });
-export const tileScreen = (page: Page, tile: { x: number; y: number }) =>
-  page.evaluate((position) => {
+export async function tileScreen(page: Page, tile: { x: number; y: number }) {
+  // Leaving Edit (or Shop) resizes the game area; Phaser re-fits on the next frame. A tap point computed before
+  // that lands on the wrong tile, so wait until the canvas fills its host and has stopped moving.
+  await canvasSettled(page);
+  return page.evaluate((position) => {
     const state = window.__roomScene?.debugState();
     if (!state) throw new Error('Room scene is not ready');
     return state.tileToScreen(position);
   }, tile);
+}
 
 /** Buys an egg, makes it ready, hatches it and leaves the pet hungry; both people end on the Pets tab. */
 export async function adoptPet(home: Home) {

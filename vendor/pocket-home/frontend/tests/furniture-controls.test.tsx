@@ -108,21 +108,46 @@ it('Cancel discards draft turns and re-placement begins from the saved pose', as
   expect(useEdit.getState().draft).toEqual({ rotation: 180, flipped: true, version: 3 });
 });
 
-it.each(['legacy', 'paused', 'single-facing'] as const)(
-  'hides Rotate for %s while keeping ordinary controls',
-  (mode) => {
-    if (mode === 'legacy') useSession.setState({ room: componentHome().room });
-    if (mode === 'paused')
-      useSession.setState({
-        room: { ...useSession.getState().room!, furniture_rotation_enabled: false },
-      });
-    if (mode === 'single-facing')
-      useItems.setState({ items: [makeItem({ rotation: 0, placement_version: 0 })] });
-    render(<EditOverlay />);
-    expect(screen.queryByRole('button', { name: 'Rotate' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Flip' })).toBeInTheDocument();
-  },
-);
+it.each([
+  ['legacy', /not switched on/],
+  ['paused', /not switched on/],
+  ['single-facing', /can't turn yet/],
+  ['round', /same from every side/],
+] as const)('keeps Rotate on the bar but disabled, saying why, for %s', (mode, reason) => {
+  if (mode === 'legacy') useSession.setState({ room: componentHome().room });
+  if (mode === 'paused')
+    useSession.setState({
+      room: { ...useSession.getState().room!, furniture_rotation_enabled: false },
+    });
+  if (mode === 'single-facing')
+    useItems.setState({
+      items: [makeItem({ item_key: 'wardrobe_oak', rotation: 0, placement_version: 0 })],
+    });
+  if (mode === 'round')
+    useItems.setState({ items: [makeItem({ rotation: 0, placement_version: 0 })] });
+  render(<EditOverlay />);
+  expect(screen.getByRole('button', { name: 'Rotate' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Rotate' })).toHaveAttribute(
+    'title',
+    expect.stringMatching(reason),
+  );
+  expect(screen.getByRole('button', { name: 'Flip' })).toBeInTheDocument();
+});
+
+it.each([
+  ['wardrobe_oak', /Only its front is drawn/],
+  ['stool_round_oak', /same from every side/],
+  ['art_sunset', /hangs on the wall/],
+])('says on screen, not only in a tooltip, why %s cannot turn', (item_key, reason) => {
+  useItems.setState({ items: [makeItem({ item_key, rotation: 0, placement_version: 0 })] });
+  render(<EditOverlay />);
+  expect(screen.getByTestId('edit-item-name')).toHaveTextContent(reason);
+});
+
+it('shows no turning note for a piece that can turn', () => {
+  render(<EditOverlay />);
+  expect(screen.getByTestId('edit-item-name')).not.toHaveTextContent(/turn/);
+});
 
 it('disables mutations while offline', () => {
   useOnline.setState({ online: false });

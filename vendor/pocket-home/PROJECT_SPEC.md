@@ -1,5 +1,144 @@
 # PROJECT SPEC: A Shared Pixel Room for Two (PWA)
 
+> **Issue #22 Phase 6 delivery preparation (2026-11-13):** Phase 5 is approved
+> and pushed as `84a0c52`; main `c28a7f7` is already integrated. The
+> [handoff](docs/ISSUE_22_PHASE_6_HANDOFF.md) records rollout/recovery, exact local
+> gate evidence and remaining physical-device review. Gate preparation is
+> committed before verification; the exact receipt/final handoff determines its
+> result. No hosted rollout or PR publication has been requested.
+
+> **Issue #22 Phase 5, local review checkpoint (2026-11-13):** Phase 4 is
+> pushed as `f46ed4d`. [Interruption and cleanup work](docs/ISSUE_22_PHASE_5_LIFECYCLE.md)
+> separates menu-feedback cancellation from room/account listening cancellation,
+> fixes cold default-track preparation and stops uncertain listening. Targeted
+> native checks cover saved media, legacy copies, races, all eight looks and
+> resource bounds. New changes remain local for review; no new artwork, database
+> migration or hosted change. Phase 6 remains separate.
+
+> **Issue #22 Phase 4, local review checkpoint (2026-11-13):** Approved TV,
+> record player and piano now enter the catalogue at 120/90/160 coins. Shared
+> power/channel/track remains separate from explicit local listening; short piano
+> notes are local, with no autoplay. [Implementation and review evidence](docs/ISSUE_22_PHASE_4_MEDIA.md)
+> records native artwork, original sound provenance and device-test limits.
+> Phase 3 is pushed as `a5993bb`; Phase 4 remains local for Review C. No hosted
+> migration or Phase 5 implementation. Historical phase checkpoints follow.
+
+> **Issue #22 Phase 3, local review checkpoint (2026-11-13):** Six lamps and
+> the fireplace now support confirmed shared ON/OFF, accessible Interact controls,
+> native touch use while seated, bounded glows/flames and saved read-only offline
+> state. [Implementation/results](docs/ISSUE_22_PHASE_3_LIGHTS.md) include targeted
+> Chromium/WebKit captures and explicit remaining device/lifecycle checks. Phase 2
+> is pushed as `294f3bd`; Phase 3 awaits Review B. No hosted migration applied;
+> TV/player/piano integration remains Phase 4. Earlier checkpoints below describe
+> their phase at that time.
+
+> **Issue #22 Phase 2 foundation (2026-11-13):** The approved object design now
+> has additive migration 0027, independent placement/object state revisions,
+> server-validated power/channel/track writes, atomic OFF on storage/area transfer,
+> and confirmed-only v5 snapshots retaining older readers. No object UI/art/audio
+> is enabled in gameplay by this phase and no hosted migration was applied.
+> See [scope/phase tracker](docs/ISSUE_22_INTERACTIVE_OBJECTS_PLAN.md) and
+> [targeted evidence/preview](docs/ISSUE_22_PHASE_2_FOUNDATION.md). Phase 3 and
+> real JWT/API/renderer/browser/iPhone verification remain separate checkpoints.
+
+> **Issue #21 production adoption (2026-11-12):** The user approved the Phase 2
+> art and authorized Phases 3–7 together. This supersedes earlier pending gates.
+> The eight existing looks now use the approved compact pose atlas; 26 explicit
+> furniture entries cover 76 usable views and eight disabled sideways armchair
+> views. Six large pieces have two independent spots. Local walking positions
+> remain on exterior approach tiles while pose artwork anchors inside furniture.
+> A cancellable controller and accessible Relax/Cancel/Stand up controls use
+> scoped, temporary cooperative leases over the existing Realtime channel.
+> Poses never enter the database, snapshots, wallet or normal movement packets.
+> Membership handoff pauses grants and reconciles confirmed holds directly,
+> because presence checkpoints can lag. Presence sends are coalesced to at most
+> once per second; interaction broadcasts remain immediate. See
+> [implementation and acceptance](docs/ISSUE_21_IMPLEMENTATION.md) for evidence,
+> consistency limits and remaining physical-device review. One issue branch/PR;
+> no unmerged #7 import, hosted data change, new workflow or paid service.
+
+> **Issue #21 Phase 2 implementation (2026-11-12):** The user authorized closing
+> the audit and completing the [two-style art proof](docs/ISSUE_21_PHASE_2_ART_PROOF.md).
+> All eight looks now have native sit/sleep and entry/exit candidates, stage review,
+> pair spacing and an isolated Phaser renderer. Art/choreography and approved
+> temporary Chromium/WebKit checks pass; both browsers/server stopped. Visual
+> review B remains pending.
+> No production gameplay behavior or shipped asset changed.
+
+> **Issue #21 Phase 1 update (2026-11-12):**
+> [Sit/sleep architecture and review plan](docs/ISSUE_21_SIT_SLEEP_PLAN.md)
+> proposes seven phases with art/animation approval gates, eight-character pose
+> coverage, transformed furniture spots, cancellable local interactions and
+> temporary shared occupancy. [Phase 1 audit](docs/ISSUE_21_PHASE_1_AUDIT.md)
+> and [offline preview](docs/issue-21/phase-1/index.html) inventory eight looks,
+> 26 furniture candidates and 84 views including flips. Existing sitting art is
+> recoloured for inspection; a drawing kit supports new poses in current styles.
+> Review A and capacity approval remain pending. No runtime behavior changes yet.
+> The user-requested [rotation/paired pose review](docs/ISSUE_21_ROTATION_REVIEW.md)
+> adds explicit logical-seat rules, 84 classified views (8 unavailable), independent
+> pair layouts and source/new lying-body candidates for four LimeZu looks. Offline
+> Chromium/WebKit gallery checks pass; both browsers stopped. Bumblebee, entry/exit,
+> visual approval and production interactions remain unfinished.
+
+> **Issue #7 current-main integration (2026-11-12):** PR #103 incorporates main
+> `a5f7ba8`. Room styles use migration **0026**, after the shipped 0022–0025.
+> [Integration checks and remaining issues](docs/ISSUE_7_MAIN_INTEGRATION.md)
+> supersede the older prototype migration numbering and release order below.
+
+> **Issue #7 Phase 4 complete (2026-11-06):**
+> [Room navigation and individual styles](docs/ISSUE_7_AREA_SWITCHER_PLAN.md)
+> builds on #1's existing switching, transfers, presence and offline foundation.
+> It proposes saved walls/floors per area, legacy living-room compatibility,
+> clearer thumb-accessible navigation/Shop targeting and versioned offline data.
+> The requested design extension adds room preview cards, live partner-room
+> badges/Go there, private Apply/Cancel previews, coordinated looks, Copy style
+> and gentle room transitions. These reuse existing art/presence/audio, with no
+> new coin costs. Only confirmed styles are shared or saved offline.
+> Five phases and checks are recorded on `feature/7-area-switcher`, created from
+> main `982f780` and synchronized with reviewed main `ccb9560`. The user authorized
+> Phase 1; [foundation notes](docs/ISSUE_7_PHASE_1_FOUNDATION.md) describe additive
+> migration 0022, the revisioned theme RPC, legacy living-room bridge and pure
+> compatibility/private-draft contracts. M1 checks pass: 920 frontend tests,
+> 29 tooling/safety checks, 176 fresh integration cases, one populated-upgrade
+> rehearsal and all 17 SQL suites. The upgrade rehearsal caught and verified a
+> deferred-trigger migration fix. The [read-only data preview](docs/issue-7/phase-1/preview.html)
+> shows confirmed disposable results; all owned services and Docker Desktop
+> stopped. Phase 1 checkpoint `d4f4bb1` is pushed. The user then authorized
+> [Phase 2 styling](docs/ISSUE_7_PHASE_2_STYLING.md): selected-room Shop controls,
+> private Try in room, four looks, Copy style and atomic Apply/Cancel now work.
+> M2 checks pass: 946 frontend tests, static/build checks and 14 distinct browser
+> checks per engine across sequential runs. The [screenshot gallery](docs/issue-7/phase-2/preview.html)
+> uses Chromium for complete room art; the Windows WebKit display-buffer bug is
+> independently reproduced and documented. Physical iPhone visual acceptance
+> remains outstanding. Phase 2 checkpoint `7ed9187` is pushed. The user authorized
+> [Phase 3 navigation](docs/ISSUE_7_PHASE_3_NAVIGATION.md): thumb-accessible Rooms,
+> saved-style/furnishing cards, guarded partner badges/Go there, scoped dialogs
+> and bounded fades. Edit now reserves a stable viewport so its controls cannot
+> intercept floor taps or move the game under a drag. M3 checks pass: 977 frontend
+> tests (31 new), 22 browser checks per engine, final keyboard-flow checks and
+> lint/typecheck/format/catalogue/build. The [Phase 3 gallery](docs/issue-7/phase-3/preview.html)
+> contains 24 actual screenshots, with the Windows WebKit limitation disclosed.
+> All owned services and Docker Desktop stopped. No persistent preview or hosted
+> data change. The user authorized Phase 3 push (`bc3590a`) and Phase 4.
+> [Phase 4 evidence](docs/ISSUE_7_PHASE_4_OFFLINE_LIFECYCLE.md) tracks v4 saved
+> styles, older/mixed-version copies, monotonic refresh and lifecycle checks.
+> M4 passes: 1,005 frontend tests (28 new), 23 distinct browser journeys per
+> engine across selected runs, three successful WebKit artwork repetitions,
+> final static checks and production/PWA build. The final presence-ownership
+> guard also clears its own sign-out/saved-copy state. Resource checks retain
+> one canvas, 192 tiles, 25 textures and 201 objects across repeated navigation,
+> previews and remounts. The [Phase 4 preview](docs/issue-7/phase-4/preview.html)
+> contains 22 actual PNGs and raw measurements; local frame samples do not prove
+> physical iPhone FPS. All owned temporary services/containers and Docker
+> Desktop stopped. The user then authorized Phase 5/publication and approved
+> full local temporary verification. Phase 4 `a585326` is pushed; reviewed main
+> `6d53f97` is merged as `3d53924`, retaining characters, Settings connection and
+> nudge fixes alongside room styles. The [final handoff](docs/ISSUE_7_PHASE_5_ACCEPTANCE.md)
+> contains release/recovery and device limits. Full exact-commit gate results,
+> cleanup and the single draft PR belong in its description and ignored receipt.
+> Garden, roaming pets, additional properties and wardrobe remain separate issues.
+
+
 > **Issue #6 implementation update (2026-11-06):** The
 > [character options plan](docs/ISSUE_6_CHARACTER_OPTIONS_PLAN.md) adds Ari, Bea,
 > Kai and Noor as four complete, free character presets. The eight-choice picker
@@ -398,6 +537,9 @@ Plain, friendly, short. Sentence case. Buttons say exactly what they do ("Take p
 - Tapping a pet in the room pats it (issue #11): `PetsLayer.react` hops it and floats a heart (reduced motion: no movement, the heart just shows), `playSound('purr')`, and the pet action bar (`features/pets/PetActions.tsx`) appears with **Play** and **Details** and hides itself after 8 s or when the floor is tapped. Details opens the pet sheet (name, species, rarity, fullness, feed button, "Feeling loved"), which is also reachable from the Pets tab.
 - **Play:** Play arms `usePetUi.throwFor`; the next floor tap on a walkable tile drops a 🎾 there. Whichever phone is simulating the pets (`isPetHost`, or the one running them because the host went quiet) sends the pet along `startChase` (`game/pets.ts`); both phones remove the ball and react when the pet is within 9 px of it, or after 12 s.
 - **Sync:** pats and throws go over a `pet-fx` realtime broadcast (`PetFx` in `game/petsNet.ts`), validated by `acceptPetFx` (from the partner, about the living area, whole-number tile). The state that outlasts the moment is `pets.last_petted_at`, written by `pet_interact(p_pet)` (migration 0020: members only, at most one write per pet per 10 s, never changes fullness or coins; clients cannot write the column). `isLoved` (two hours) drives the 💗 emote and the sheet line. There is deliberately no coin reward and no decay: attention is a nicety, never a chore.
+- **Welcome and wave (#112):** `PetFx` also carries `greet` (an arriver says where they stand; the host's nearest free pet walks to them, then does the pat reaction, which the host also sends as a `pet` effect so the other phone shows it) and `wave` (a 👋 over the sender for two seconds). `scheduleArrival` emits `welcome` when a real arrival finds the partner already home (the same 10 minute tab gap as #98, no notification); a per-arriver one minute dedupe and an eight second bound live in `PetsLayer`. Tapping the partner opens `PartnerActions` (Wave, one per three seconds). Older apps ignore both kinds. No database or server change.
+- **Together moments (#23):** `game/together.ts` derives, from the furniture session's settled claims, what I am doing (`restingNow`: sit or sleep, only once settled) and whether another person is settled on the very same item, placement and area (`togetherNow`). `data/together.ts` (`startTogether`, started per realtime connection beside the furniture session) publishes that in `useTogether`, claims the cosy-time reward 30 seconds after togetherness starts (every 30 more while it lasts, 5 seconds on `too_soon`, never again for the day on `daily_cap`/`no_partner`; the server decides everything and a bad reply never touches the wallet), and asks the server for the goodnight push when I settle into a bed (if `tellPartnerWhenSleeping`, online, partner present). `TogetherFx` floats at most four hearts (one still heart with reduced motion); `SleepScreen` dims the room while I sleep and wakes me with one tap. `POST /v1/presence/asleep` (`services/goodnight.py`) resolves the partner from the caller's house, claims `room_members.last_goodnight_notified_at` atomically (cooldown `POCKET_GOODNIGHT_COOLDOWN_MINUTES`, default 360) and sends "<name> went to bed." with kind `goodnight`; it takes no body. Development builds only: `window.__POCKET_COSY_MS__` shortens the 30 seconds for browser tests.
+- **Finding furniture (#116):** the Shop (Furniture and Decor tabs) and the Edit Inventory have a name search, room chips and personal favourites. `game/collections.ts` gives every purchasable piece exactly one room (Bedroom, Kitchen, Living room, Bathroom, Study) by ordered prefix rules, and a test fails for a piece no rule covers. `game/catalogFilter.ts` combines room, search and favourites. Favourites live in `data/favourites.ts` in `localStorage` under `pocket.favourites.v1:<user>:<house>`, bounded to 200, pruned of unknown pieces, safe if storage is blocked; they are personal to the account on this device and never shared or synced. No database, server or catalogue-seed change. Saved arrangements are a later phase (see `docs/ISSUE_116_FAVOURITES_PLAN.md`).
 
 ---
 
@@ -880,6 +1022,7 @@ Be upfront with the human: in v1 the server is intentionally thin (health, auth 
 ### 10.3b Coins (summary of economy)
 - Start: 200 coins. Quest post: +10 each. Both post same day: +20 bonus. Every 7th streak day: +50.
 - Prices follow per-class bands (indoor: furniture 15 to 180, floor decor 20 to 45, rugs 25 to 60, wall decor 25 to 60, food 5 to 12, egg 50). **Garden items are about 20% cheaper** (the garden is optional). New areas are free and unlocked; the coin cost is the furniture inside. Wall and floor themes are free.
+- Cosy time pays 2 coins into the shared wallet each time you and your partner have stayed on the same piece of furniture for about 30 seconds, at most 3 times a day per person (`claim_cosy_time`, migration 0028; `COSY` in `economy.ts`, kept in step by a test). A claim is also refused within 25 seconds of the same person's last one, and in a one-member house. The day is the room's local day. At most 12 coins a day for the house, so it is deliberately left out of the income model's scenarios. The server cannot see that two people were really seated together (poses are client-side presence), so a modified client could claim; the amount and cap make that nearly worthless.
 - Mini-games pay 5 coins for each round you play (win or lose), capped at 20 coins a day per person (`award_game_coins`, migration 0013; a test keeps the numbers in step). At the cap they are about 46% of a devoted couple's income.
 - Checked against the real catalogue after #49: 146 placeable items averaging 56.5 coins, 8,255 coins to own everything (about 93 days devoted, 177 typical, 332 casual).
 - The numbers live in `src/game/economy.ts` and are modelled in `src/game/economyModel.ts` (`npm run economy`); `docs/ECONOMY.md` explains how to price a new item. Tests keep the reward numbers in step with the database and fail if a catalogue item leaves its band.

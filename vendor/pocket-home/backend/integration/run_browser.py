@@ -18,6 +18,7 @@ from fastapi import FastAPI
 
 from .browser_baseline import BASELINE_REVISION, export_baseline
 from .browser_control import BrowserControl
+from .e2e_select import split_set_argument
 from .local_stack import BACKEND, disposable_stack, redact, unused_ports
 from .safety import isolated_environment
 
@@ -191,6 +192,11 @@ def main():
                 "POCKET_E2E_CONTROL_TOKEN": control.token,
             }
         )
+        # Personal POCKET_* variables never reach the browser run, so the part of the suite to run is an
+        # argument of this harness (--set=canary|rest), passed on explicitly.
+        e2e_set, playwright_args = split_set_argument(sys.argv[1:])
+        if e2e_set:
+            env["POCKET_E2E_SET"] = e2e_set
         vite = str(FRONTEND / "node_modules/vite/bin/vite.js")
         config = str(FRONTEND / "vite.e2e.config.ts")
         result = 1
@@ -282,7 +288,7 @@ def main():
                         "node",
                         str(FRONTEND / "node_modules/@playwright/test/cli.js"),
                         "test",
-                        *sys.argv[1:],
+                        *playwright_args,
                     ],
                     cwd=FRONTEND,
                     env=env,

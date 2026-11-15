@@ -1,4 +1,6 @@
 import { clipUrl, type AudioClip } from './audioClips';
+import { isMusicClip, type ObjectClip } from './objectClips';
+export type BufferedClip = AudioClip | ObjectClip;
 
 export const BUFFER_LIMITS = {
   bytes: 2 * 1024 * 1024,
@@ -9,16 +11,16 @@ export const BUFFER_LIMITS = {
 
 /** A bounded lazy cache. Loading prepares a future tap; it never replays the missed cue. */
 export class AudioBuffers {
-  private cache = new Map<AudioClip, AudioBuffer>();
+  private cache = new Map<BufferedClip, AudioBuffer>();
   private pending = new Map<
-    AudioClip,
-    { controller: AbortController; timer: ReturnType<typeof setTimeout> }
+    BufferedClip,
+    { controller: AbortController; timer: ReturnType<typeof setTimeout>; done?: Promise<void> }
   >();
-  private failures = new Map<AudioClip, number>();
+  private failures = new Map<BufferedClip, number>();
   private bytes = 0;
   constructor(private now = () => performance.now()) {}
 
-  get(clip: AudioClip): AudioBuffer | undefined {
+  get(clip: BufferedClip): AudioBuffer | undefined {
     const value = this.cache.get(clip);
     if (value) {
       this.cache.delete(clip);
@@ -27,7 +29,8 @@ export class AudioBuffers {
     return value;
   }
 
-  prepare(clip: AudioClip, context: BaseAudioContext) {
+  prepare(clip: BufferedClip, context: BaseAudioContext) {
+    if (this.pending.has(clip)) return this.pending.get(clip)!.done;
     if (
       this.cache.has(clip) ||
       this.pending.has(clip) ||
@@ -40,29 +43,31 @@ export class AudioBuffers {
       this.failures.set(clip, this.now());
       controller.abort();
     }, 3000);
-    const load = { controller, timer: timeout };
+    const load: {
+      controller: AbortController;
+      timer: ReturnType<typeof setTimeout>;
+      done?: Promise<void>;
+    } = { controller, timer: timeout };
     this.pending.set(clip, load);
-    void (async () => {
+    const fileLimit = isMusicClip(clip) ? 300_000 : BUFFER_LIMITS.fileBytes;
+    load.done = (async () => {
       try {
         const response = await fetch(clipUrl(clip), {
           signal: controller.signal,
           credentials: 'omit',
         });
-        if (
-          !response.ok ||
-          Number(response.headers.get('content-length')) > BUFFER_LIMITS.fileBytes
-        )
+        if (!response.ok || Number(response.headers.get('content-length')) > fileLimit)
           throw new Error('Audio unavailable');
         const bytes = await response.arrayBuffer();
         if (controller.signal.aborted) return;
-        if (bytes.byteLength > BUFFER_LIMITS.fileBytes) throw new Error('Oversize audio');
+        if (bytes.byteLength > fileLimit) throw new Error('Oversize audio');
         const buffer = await context.decodeAudioData(bytes);
         if (controller.signal.aborted) return;
         const size = buffer.length * buffer.numberOfChannels * Float32Array.BYTES_PER_ELEMENT;
         if (
           !Number.isFinite(buffer.duration) ||
           buffer.duration <= 0 ||
-          buffer.duration > BUFFER_LIMITS.seconds ||
+          buffer.duration > (isMusicClip(clip) ? 8.1 : BUFFER_LIMITS.seconds) ||
           buffer.numberOfChannels !== 1 ||
           size > BUFFER_LIMITS.bytes
         )
@@ -92,6 +97,7 @@ export class AudioBuffers {
         if (this.pending.get(clip) === load) this.pending.delete(clip);
       }
     })();
+    return load.done;
   }
 
   cancel() {

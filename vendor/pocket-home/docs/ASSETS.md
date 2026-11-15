@@ -3,6 +3,91 @@
 Record every pack here before using it. Raw packs live in `art/raw/` (git-ignored).
 Current shipped files are listed below.
 
+## Issue #21: approved production sit/sleep artwork
+
+The user approved the Phase 2 proof on 2026-11-12. Its unchanged sit/sleep,
+entry and exit pixels now ship in `assets/characters/poses/v1/atlas.png`, with
+296 deduplicated 48×48 cells and a 768×912 base texture (2,801,664 RGBA bytes,
+before renderer overhead). The ordinary eight idle/run sheets are unchanged.
+`frontend/art/character-poses.json` records the approved input and output hashes.
+`package_character_poses.py` reads only committed approved proof outputs,
+refuses modified proof hashes, and removes proof-only idle/run cells. It needs
+no raw archive or download. `npm.cmd run art:poses -- --check` verifies outputs.
+Generated character sequences and explicit furniture-view metadata ship under
+`src/game/`; the runtime never loads the review gallery or raw source packs.
+
+Existing LimeZu non-commercial restrictions and Bumblebee CC0 terms still
+apply. The new atlas includes its own NOTICE; furniture keeps its current
+credits. No new art pack, external editor, plugin or sound is introduced.
+Earlier sections below describe historical research checkpoints.
+
+## Issue #21 Phase 2: both existing styles / new pose candidates
+
+[Phase 2 evidence](ISSUE_21_PHASE_2_ART_PROOF.md) records the expanded eight-look
+proof. LimeZu source sitting frames and earlier lying-body candidates retain the
+existing non-commercial licence; new crouch/partial-recline recipes are derivatives
+under the same restrictions. Bumblebee candidates retain CC0 source provenance.
+The original selected body/eyes/clothes/shoes/hair rows are reconstructed from
+pinned source layers and checked against the shipped Idle frames in all directions.
+New seated knees/folded garments, lying bodies, closed eyes and transitional limbs
+are drawn by [native-pixel recipes](../frontend/scripts/pose_style_art.py), retaining
+source heads/hair, palettes and scale. No whole standing bitmap is rotated/scaled.
+
+[Packaging](../frontend/scripts/build_pose_style_proof.py) and
+[the evidence manifest](issue-21/phase-2/evidence.json) pin the source mapping,
+inputs, outputs, frame origins and opaque bounds. Identical cells share atlas
+slots. Everything remains review-only under `docs/issue-21/phase-2/`; no runtime
+asset or new catalogue capability is adopted, and no new art source/editor/plugin
+is installed. Copy generated files before editing; keep recipes/editor sources.
+
+## Issue #21 Phase 1: internal sitting/sleeping research
+
+[Audit and source fingerprints](ISSUE_21_PHASE_1_AUDIT.md) and
+[offline review artifacts](issue-21/phase-1/index.html) reuse current character
+and furniture sources. No new pack, production atlas, catalogue capability,
+hand-drawn action or editor extension is adopted at this checkpoint.
+
+- **LimeZu Modern Interiors Free v2.2:** inspected the ignored archive already
+  recorded below. Processed `sit`, `sit2`, `sit3` review composites for Luke,
+  Max, Chloe and Ella use the same palette substitutions as `make_characters.py`.
+  Compatibility was checked against eight shipped idle/run sheets pixel for pixel.
+  Existing [non-commercial edit permission](issue-2/licenses/limezu-free.txt)
+  still applies; original packs remain ignored. Wide sitting cells are 32x32;
+  `sit3` cells are 16x32. Source grouping/furniture anchors need visual review.
+- **Ordinary Bumblebee:** existing CC0 archive; body-only composites inspect all
+  eight source actions/four facings. No dedicated sit/sleep action is present.
+  Keep its [embedded notice](issue-5/bumblebee/License_CC0.txt). Existing composed
+  Ari/Bea/Kai/Noor sheets supply unchanged character references.
+- **Furniture:** contact sheets crop all current supported views from already
+  prepared interiors/furniture/facings atlases. Existing author credits and
+  restrictions below remain; this is internal review, not a standalone art pack.
+- **Review tooling/diagrams:** authored in this repo. Blank transparent Luke/Ari
+  sheets, reference strips, palettes and guides help draw later poses in the same
+  style; they are not completed animation. Copy before editing generated outputs.
+
+The generator and [evidence manifest](issue-21/phase-1/evidence.json) pin archive,
+source, licence, input and output hashes. The [drawing guide](ISSUE_21_DRAWING_GUIDE.md)
+records the workflow and editor options. Nothing under this review directory is
+loaded by the production app.
+
+### Issue #21 rotation and paired-furniture follow-up
+
+The [expanded visual review](ISSUE_21_ROTATION_REVIEW.md) reuses the same source
+sit/sit2/sit3 cells for four LimeZu looks, placing them on every reviewed logical
+seat view. It adds 16 original **pixel-recipe lying-body candidates** (compact/full,
+two held frames, four looks), retaining source heads/palettes and redrawing torso,
+resting arms, legs, feet and eye treatment. These are LimeZu-derived non-commercial
+review art, not unrestricted standalone originals or adopted runtime animations.
+
+[Builder/drawing recipe](../frontend/scripts/build_furniture_pose_review.py),
+[explicit eligibility/anchor/foreground recipe](../frontend/art/furniture-interaction-review.json)
+and [pinned evidence](issue-21/rotation-review/evidence.json) retain provenance.
+Foreground review crops reuse each item's existing backrest/cushion/bedding pixels;
+they are explicitly listed per view, not automatic masks for arbitrary furniture.
+The review atlas, contact sheets and GIF are generated outputs; preserve edits
+outside the generated folder. Raw archives stay ignored; no new source pack,
+purchase, Bumblebee pose or production asset adoption is claimed.
+
 ## Issue #6: four prepared character presets
 
 Ari (`char_05`), Bea (`char_06`), Kai (`char_07`) and Noor (`char_08`) reuse
@@ -153,9 +238,22 @@ cosy armchairs**. They are exported by the same pipeline with an exact clockwise
 `frontend/art/furniture-facings.json`: pixels are moved, never resampled or recoloured), taken from the committed
 atlas and the committed LimeZu sheet, so their original creators' notices carry over (Bitglow and LimeZu, with the
 "changes" line saying so). A rug turns once to its other orientation; an armchair turns to its right and left
-sides. Tables, shelves, wardrobes, beds and the like are drawn straight on, so turning them looks wrong; they must
+sides. Tables, shelves, wardrobes and the like are drawn straight on, so turning them looks wrong; they must
 keep waiting for genuine native views, and a unit test limits turned pictures to this list. If better native views
 for these pieces turn up (#10), they replace the turned ones.
+
+**Second exception: the eight beds (issue #108, owner decision 2026-11-13: "all of the stuff should be
+rotatable").** No art pack we have contains a side view of a bed, and the user asked for beds to turn. The five
+LimeZu beds (Cozy, Cream, Red daybed, Tall cream, Tall blue) are drawn from above, and the three Bitglow beds
+(Blue and Olive double, Grey single) are seen from the foot with the head at the top; a quarter turn of either reads
+as the same bed with its head to the right or left (checked in
+[the turned-bed preview](issue-108/turned-beds.png)). They use the same exact quarter turn as the rugs (`rotate`
+in `frontend/art/furniture-facings.json`: pixels are moved, never resampled or recoloured), taken from the
+committed LimeZu sheet (`existing`) and the committed room atlas, so the LimeZu and Bitglow notices carry over
+unchanged. The turned armchairs now also have sitting spots. If genuine side views turn up (#10), they replace
+the turned ones. Sleeping and sitting spots for the turned views are derived by the same quarter turn from the
+approved front views (`TURNED_BEDS` in `frontend/scripts/package_character_poses.py`), and the lying figure is
+turned about its head with them; the armchairs' seat and arm positions are placed by hand on the turned picture.
 
 The user-approved 69-clip direction is expanded to 90 review choices with
 17 Kenney alternatives and four original pat/ball-play cues.
@@ -294,3 +392,54 @@ Every species sheet has ten rows of four frames: idle and run in four directions
 | Play | all 12 | The front idle pose bouncing and turning: normal, squashed, mirrored, mirrored and squashed |
 
 Colour variants get the same rows by the usual palette swap. Eating is not animated (feeding stays in the pet sheet).
+
+### Issue #22 Phase 1 candidates (not shipped)
+
+[Offline review and provenance](ISSUE_22_PHASE_1_REVIEW.md), with the generated
+gallery under `docs/issue-22/phase-1/`. No public/runtime assets are changed yet.
+
+- Existing Cream/Blue lamps and fireplace: committed LimeZu interior crops,
+  retaining the existing non-commercial licence. The extinguished firebox and
+  glow/flame overlays are review-only derivatives, leaving source pixels intact.
+- Four additional lamp crops: prepared Bitglow kitchen decoration artwork,
+  retaining the custom terms in `issue-2/licenses/bitglow.txt` and original room
+  recipe attribution. No new source download or permission claim.
+- TV, record player, piano, three channel loops, hints and light/flame overlays:
+  original project code drawings in `frontend/scripts/build_object_review.py`
+  and `frontend/art/interactive-objects-review.html`; no external picture/footage.
+- Calm/Playful/Evening music, three piano notes and switch cue: original note
+  sequences and procedural synthesis in that generator. No recording, sample,
+  soundfont, third-party composition or paid tool. WAV hashes/levels/sizes are
+  in the review's `evidence.json`; these are audition candidates, not production
+  audio approval or the final PWA packaging.
+- Existing eight character sprites remain unchanged and retain their LimeZu
+  derivative / Ordinary Bumblebee CC0 terms already recorded above.
+
+Regenerate from the JSON/template source with the exporter and generator listed
+in the review notes. Human art/listening approval remains pending.
+
+### Issue #22 Phase 3 runtime light adoption (local review)
+
+The six existing lamp sprites and brick fireplace keep their existing source
+art/licences and footprints. `lightObjects.ts` adopts Phase 1's approved lamp
+anchors, colours and radii; `ObjectEffectsLayer.ts` draws original reusable Phaser
+glow, shade, extinguished-firebox/flame and nearby-hint graphics. No new source
+image, download, sprite texture or runtime audio file is added. The semantic
+`object.switch` cue reuses the existing quiet select sound and its existing
+provenance/settings, only after a confirmed local save. TV/player/piano and the
+Phase 1 music candidates are not integrated in this phase. See
+[implementation and real capture evidence](ISSUE_22_PHASE_3_LIGHTS.md).
+
+### Issue #22 Phase 4 runtime TV, player and piano (local review)
+
+`frontend/scripts/build-object-assets.py` imports the Phase 1-approved original
+code drawings/compositions from `build_object_review.py`. It exports one 22-frame
+1056?44 transparent sheet at `frontend/public/assets/objects/objects.png`, frame
+metadata and six original mono 16kHz WAVs at `frontend/public/assets/audio/object-*.wav`.
+TV aquarium/scenery/programme frames contain no third-party footage or branding;
+Calm/Playful/Evening and piano C/E/G contain no recordings, sample pack or soundfont.
+No licence/source download, plugin or paid tool is added. Existing furniture and
+character art/licences stay intact. Recipe hashes, PCM measurements and exact
+bytes are in [runtime asset evidence](issue-22/phase-4/assets.json). Regenerate or
+verify using the existing art interpreter and this script (`--check` compares all
+outputs). The earlier Phase 1 audition copies remain historical review artefacts.

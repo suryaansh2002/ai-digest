@@ -1,0 +1,4217 @@
+{
+  "status": "Visual candidates only; anchors and original sleep drawings unapproved; no runtime seating",
+  "characters": {
+    "char_01": {
+      "name": "Luke",
+      "family": "limezu",
+      "poses": {
+        "down": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "down-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 0,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "right": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 48,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "left": {
+          "frames": [
+            {
+              "x": 96,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 96,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 144,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "sleep-compact": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        },
+        "sleep-full": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 192,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        }
+      }
+    },
+    "char_02": {
+      "name": "Max",
+      "family": "limezu",
+      "poses": {
+        "down": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "down-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 240,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "right": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 288,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "left": {
+          "frames": [
+            {
+              "x": 96,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 336,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 384,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "sleep-compact": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        },
+        "sleep-full": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 432,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        }
+      }
+    },
+    "char_03": {
+      "name": "Chloe",
+      "family": "limezu",
+      "poses": {
+        "down": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "down-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 480,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "right": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 528,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "left": {
+          "frames": [
+            {
+              "x": 96,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 576,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 624,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "sleep-compact": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        },
+        "sleep-full": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 672,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        }
+      }
+    },
+    "char_04": {
+      "name": "Ella",
+      "family": "limezu",
+      "poses": {
+        "down": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "down-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 720,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            8,
+            27
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "right": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 768,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "left": {
+          "frames": [
+            {
+              "x": 96,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 288,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 816,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            26
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up": {
+          "frames": [
+            {
+              "x": 0,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 192,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "up-pair": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 864,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 0,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 48,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 96,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 144,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            16,
+            20
+          ],
+          "status": "Existing source loop / candidate facing and hip alignment"
+        },
+        "sleep-compact": {
+          "frames": [
+            {
+              "x": 192,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 240,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        },
+        "sleep-full": {
+          "frames": [
+            {
+              "x": 288,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            },
+            {
+              "x": 336,
+              "y": 912,
+              "w": 48,
+              "h": 48
+            }
+          ],
+          "origin": [
+            24,
+            7
+          ],
+          "status": "New pixel-drawn lying-body candidate; source head/palette, redrawn limbs and eyes"
+        }
+      }
+    }
+  },
+  "views": [
+    {
+      "id": "bed_basic-0-normal",
+      "key": "bed_basic",
+      "name": "Cozy bed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 42,
+      "height": 33,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 21,
+          "y": 7
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          18,
+          36,
+          12
+        ]
+      ],
+      "sleepLength": "compact",
+      "sprite": {
+        "x": 0,
+        "y": 0,
+        "w": 42,
+        "h": 33
+      }
+    },
+    {
+      "id": "bed_basic-0-flip",
+      "key": "bed_basic",
+      "name": "Cozy bed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 42,
+      "height": 33,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 20,
+          "y": 7
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          18,
+          36,
+          12
+        ]
+      ],
+      "sleepLength": "compact",
+      "sprite": {
+        "x": 64,
+        "y": 0,
+        "w": 42,
+        "h": 33
+      }
+    },
+    {
+      "id": "sofa_basic-0-normal",
+      "key": "sofa_basic",
+      "name": "Little sofa",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 47,
+      "height": 28,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 14,
+          "y": 19
+        },
+        {
+          "id": "B",
+          "x": 33,
+          "y": 19
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 0,
+        "w": 47,
+        "h": 28
+      }
+    },
+    {
+      "id": "sofa_basic-0-flip",
+      "key": "sofa_basic",
+      "name": "Little sofa",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 47,
+      "height": 28,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 32,
+          "y": 19
+        },
+        {
+          "id": "B",
+          "x": 13,
+          "y": 19
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 0,
+        "w": 47,
+        "h": 28
+      }
+    },
+    {
+      "id": "bed_cream-0-normal",
+      "key": "bed_cream",
+      "name": "Cream bed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 42,
+      "height": 33,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 21,
+          "y": 7
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          18,
+          36,
+          12
+        ]
+      ],
+      "sleepLength": "compact",
+      "sprite": {
+        "x": 256,
+        "y": 0,
+        "w": 42,
+        "h": 33
+      }
+    },
+    {
+      "id": "bed_cream-0-flip",
+      "key": "bed_cream",
+      "name": "Cream bed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 42,
+      "height": 33,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 20,
+          "y": 7
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          18,
+          36,
+          12
+        ]
+      ],
+      "sleepLength": "compact",
+      "sprite": {
+        "x": 320,
+        "y": 0,
+        "w": 42,
+        "h": 33
+      }
+    },
+    {
+      "id": "bed_red-0-normal",
+      "key": "bed_red",
+      "name": "Red daybed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 26,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 6
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          16,
+          26,
+          8
+        ]
+      ],
+      "sleepLength": "compact",
+      "sprite": {
+        "x": 384,
+        "y": 0,
+        "w": 32,
+        "h": 26
+      }
+    },
+    {
+      "id": "bed_red-0-flip",
+      "key": "bed_red",
+      "name": "Red daybed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 26,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 6
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          16,
+          26,
+          8
+        ]
+      ],
+      "sleepLength": "compact",
+      "sprite": {
+        "x": 448,
+        "y": 0,
+        "w": 32,
+        "h": 26
+      }
+    },
+    {
+      "id": "bed_tall_cream-0-normal",
+      "key": "bed_tall_cream",
+      "name": "Tall cream bed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 49,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          22,
+          26,
+          23
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 0,
+        "y": 64,
+        "w": 32,
+        "h": 49
+      }
+    },
+    {
+      "id": "bed_tall_cream-0-flip",
+      "key": "bed_tall_cream",
+      "name": "Tall cream bed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 49,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          22,
+          26,
+          23
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 64,
+        "y": 64,
+        "w": 32,
+        "h": 49
+      }
+    },
+    {
+      "id": "bed_tall_blue-0-normal",
+      "key": "bed_tall_blue",
+      "name": "Tall blue bed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 40,
+      "height": 49,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 20,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          22,
+          34,
+          23
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 128,
+        "y": 64,
+        "w": 40,
+        "h": 49
+      }
+    },
+    {
+      "id": "bed_tall_blue-0-flip",
+      "key": "bed_tall_blue",
+      "name": "Tall blue bed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 40,
+      "height": 49,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 19,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          22,
+          34,
+          23
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 192,
+        "y": 64,
+        "w": 40,
+        "h": 49
+      }
+    },
+    {
+      "id": "sofa_cream-0-normal",
+      "key": "sofa_cream",
+      "name": "Cream sofa",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 28,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 14,
+          "y": 19
+        },
+        {
+          "id": "B",
+          "x": 34,
+          "y": 19
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 64,
+        "w": 48,
+        "h": 28
+      }
+    },
+    {
+      "id": "sofa_cream-0-flip",
+      "key": "sofa_cream",
+      "name": "Cream sofa",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 28,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 33,
+          "y": 19
+        },
+        {
+          "id": "B",
+          "x": 13,
+          "y": 19
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 64,
+        "w": 48,
+        "h": 28
+      }
+    },
+    {
+      "id": "sofa_tan-0-normal",
+      "key": "sofa_tan",
+      "name": "Tan loveseat",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 28,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 19
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 64,
+        "w": 32,
+        "h": 28
+      }
+    },
+    {
+      "id": "sofa_tan-0-flip",
+      "key": "sofa_tan",
+      "name": "Tan loveseat",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 28,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 19
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 64,
+        "w": 32,
+        "h": 28
+      }
+    },
+    {
+      "id": "bench-0-normal",
+      "key": "bench",
+      "name": "Long bench",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 40,
+      "height": 23,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 20,
+          "y": 12
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 128,
+        "w": 40,
+        "h": 23
+      }
+    },
+    {
+      "id": "bench-0-flip",
+      "key": "bench",
+      "name": "Long bench",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 40,
+      "height": 23,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 19,
+          "y": 12
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 128,
+        "w": 40,
+        "h": 23
+      }
+    },
+    {
+      "id": "stool-0-normal",
+      "key": "stool",
+      "name": "Round stool",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 8
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 128,
+        "w": 16,
+        "h": 16
+      }
+    },
+    {
+      "id": "stool-0-flip",
+      "key": "stool",
+      "name": "Round stool",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 8
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 128,
+        "w": 16,
+        "h": 16
+      }
+    },
+    {
+      "id": "study_chair-0-normal",
+      "key": "study_chair",
+      "name": "Study chair",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 16,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 6
+        }
+      ],
+      "foreground": [
+        [
+          2,
+          6,
+          12,
+          10
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 128,
+        "w": 16,
+        "h": 16
+      }
+    },
+    {
+      "id": "study_chair-0-flip",
+      "key": "study_chair",
+      "name": "Study chair",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 16,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 6
+        }
+      ],
+      "foreground": [
+        [
+          2,
+          6,
+          12,
+          10
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 128,
+        "w": 16,
+        "h": 16
+      }
+    },
+    {
+      "id": "dining_chair_oak-0-normal",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 21
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 128,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_oak-0-flip",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 21
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 128,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_oak-90-normal",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 90,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          12,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_oak-90-flip",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 90,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_oak-180-normal",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 180,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 13
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          12,
+          16,
+          20
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_oak-180-flip",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 180,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 13
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          12,
+          16,
+          20
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_oak-270-normal",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 270,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 9,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_oak-270-flip",
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "rotation": 270,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 6,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          12,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-0-normal",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 21
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-0-flip",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 21
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 192,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-90-normal",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 90,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          12,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 256,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-90-flip",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 90,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 256,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-180-normal",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 180,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 13
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          12,
+          16,
+          20
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 256,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-180-flip",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 180,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 13
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          12,
+          16,
+          20
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 256,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-270-normal",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 270,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 9,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 256,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_chair_cream-270-flip",
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "rotation": 270,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 32,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 6,
+          "y": 20
+        }
+      ],
+      "foreground": [
+        [
+          12,
+          0,
+          4,
+          32
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 256,
+        "w": 16,
+        "h": 32
+      }
+    },
+    {
+      "id": "dining_bench_oak-0-normal",
+      "key": "dining_bench_oak",
+      "name": "Oak dining bench",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 6
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 256,
+        "w": 32,
+        "h": 16
+      }
+    },
+    {
+      "id": "dining_bench_oak-0-flip",
+      "key": "dining_bench_oak",
+      "name": "Oak dining bench",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 6
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 256,
+        "w": 32,
+        "h": 16
+      }
+    },
+    {
+      "id": "bed_double_blue-0-normal",
+      "key": "bed_double_blue",
+      "name": "Blue double bed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 56,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 11
+        },
+        {
+          "id": "B",
+          "x": 33,
+          "y": 11
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          25,
+          42,
+          24
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 0,
+        "y": 320,
+        "w": 48,
+        "h": 56
+      }
+    },
+    {
+      "id": "bed_double_blue-0-flip",
+      "key": "bed_double_blue",
+      "name": "Blue double bed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 56,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 32,
+          "y": 11
+        },
+        {
+          "id": "B",
+          "x": 14,
+          "y": 11
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          25,
+          42,
+          24
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 64,
+        "y": 320,
+        "w": 48,
+        "h": 56
+      }
+    },
+    {
+      "id": "bed_double_olive-0-normal",
+      "key": "bed_double_olive",
+      "name": "Olive double bed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 56,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 11
+        },
+        {
+          "id": "B",
+          "x": 33,
+          "y": 11
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          25,
+          42,
+          24
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 128,
+        "y": 320,
+        "w": 48,
+        "h": 56
+      }
+    },
+    {
+      "id": "bed_double_olive-0-flip",
+      "key": "bed_double_olive",
+      "name": "Olive double bed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 56,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 32,
+          "y": 11
+        },
+        {
+          "id": "B",
+          "x": 14,
+          "y": 11
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          25,
+          42,
+          24
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 192,
+        "y": 320,
+        "w": 48,
+        "h": 56
+      }
+    },
+    {
+      "id": "bed_single_grey-0-normal",
+      "key": "bed_single_grey",
+      "name": "Grey single bed",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 55,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 11
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          25,
+          26,
+          24
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 256,
+        "y": 320,
+        "w": 32,
+        "h": 55
+      }
+    },
+    {
+      "id": "bed_single_grey-0-flip",
+      "key": "bed_single_grey",
+      "name": "Grey single bed",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sleep",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 55,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 11
+        }
+      ],
+      "foreground": [
+        [
+          3,
+          25,
+          26,
+          24
+        ]
+      ],
+      "sleepLength": "full",
+      "sprite": {
+        "x": 320,
+        "y": 320,
+        "w": 32,
+        "h": 55
+      }
+    },
+    {
+      "id": "vanity_stool-0-normal",
+      "key": "vanity_stool",
+      "name": "Vanity stool",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 12,
+      "height": 10,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 6,
+          "y": 4
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 320,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "id": "vanity_stool-0-flip",
+      "key": "vanity_stool",
+      "name": "Vanity stool",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 12,
+      "height": 10,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 5,
+          "y": 4
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 320,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "id": "bedroom_bench_cream-0-normal",
+      "key": "bedroom_bench_cream",
+      "name": "Upholstered bed bench",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 6
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 384,
+        "w": 32,
+        "h": 16
+      }
+    },
+    {
+      "id": "bedroom_bench_cream-0-flip",
+      "key": "bedroom_bench_cream",
+      "name": "Upholstered bed bench",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 6
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 384,
+        "w": 32,
+        "h": 16
+      }
+    },
+    {
+      "id": "study_rolling_chair-0-normal",
+      "key": "study_rolling_chair",
+      "name": "Rolling office chair",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 26,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 17
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 384,
+        "w": 16,
+        "h": 26
+      }
+    },
+    {
+      "id": "study_rolling_chair-0-flip",
+      "key": "study_rolling_chair",
+      "name": "Rolling office chair",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 26,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 17
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 384,
+        "w": 16,
+        "h": 26
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-0-normal",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 14,
+          "y": 23
+        },
+        {
+          "id": "B",
+          "x": 34,
+          "y": 23
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          18,
+          7,
+          14
+        ],
+        [
+          41,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 384,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-0-flip",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 33,
+          "y": 23
+        },
+        {
+          "id": "B",
+          "x": 13,
+          "y": 23
+        }
+      ],
+      "foreground": [
+        [
+          41,
+          18,
+          7,
+          14
+        ],
+        [
+          0,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 384,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-90-normal",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 90,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 14,
+          "y": 16
+        },
+        {
+          "id": "B",
+          "x": 14,
+          "y": 36
+        }
+      ],
+      "foreground": [
+        [
+          25,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 384,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-90-flip",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 90,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 17,
+          "y": 16
+        },
+        {
+          "id": "B",
+          "x": 17,
+          "y": 36
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 384,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-180-normal",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 180,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 34,
+          "y": 10
+        },
+        {
+          "id": "B",
+          "x": 14,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          8,
+          48,
+          24
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 448,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-180-flip",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 180,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 13,
+          "y": 10
+        },
+        {
+          "id": "B",
+          "x": 33,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          8,
+          48,
+          24
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 448,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-270-normal",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 270,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 18,
+          "y": 36
+        },
+        {
+          "id": "B",
+          "x": 18,
+          "y": 16
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 448,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "sofa_cozy_rose-270-flip",
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "rotation": 270,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 13,
+          "y": 36
+        },
+        {
+          "id": "B",
+          "x": 13,
+          "y": 16
+        }
+      ],
+      "foreground": [
+        [
+          25,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 448,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-0-normal",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 14,
+          "y": 22
+        },
+        {
+          "id": "B",
+          "x": 34,
+          "y": 22
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          18,
+          7,
+          14
+        ],
+        [
+          41,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 448,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-0-flip",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 33,
+          "y": 22
+        },
+        {
+          "id": "B",
+          "x": 13,
+          "y": 22
+        }
+      ],
+      "foreground": [
+        [
+          41,
+          18,
+          7,
+          14
+        ],
+        [
+          0,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 448,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-90-normal",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 90,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 14,
+          "y": 16
+        },
+        {
+          "id": "B",
+          "x": 14,
+          "y": 36
+        }
+      ],
+      "foreground": [
+        [
+          25,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 448,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-90-flip",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 90,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "left",
+      "spots": [
+        {
+          "id": "A",
+          "x": 17,
+          "y": 16
+        },
+        {
+          "id": "B",
+          "x": 17,
+          "y": 36
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 448,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-180-normal",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 180,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 34,
+          "y": 10
+        },
+        {
+          "id": "B",
+          "x": 14,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          8,
+          48,
+          24
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 512,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-180-flip",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 180,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 48,
+      "height": 32,
+      "facing": "up",
+      "spots": [
+        {
+          "id": "A",
+          "x": 13,
+          "y": 10
+        },
+        {
+          "id": "B",
+          "x": 33,
+          "y": 10
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          8,
+          48,
+          24
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 512,
+        "w": 48,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-270-normal",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 270,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 18,
+          "y": 36
+        },
+        {
+          "id": "B",
+          "x": 18,
+          "y": 16
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 512,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "sofa_cozy_grey-270-flip",
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "rotation": 270,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 2,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 48,
+      "facing": "right",
+      "spots": [
+        {
+          "id": "A",
+          "x": 13,
+          "y": 36
+        },
+        {
+          "id": "B",
+          "x": 13,
+          "y": 16
+        }
+      ],
+      "foreground": [
+        [
+          25,
+          0,
+          7,
+          48
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 512,
+        "w": 32,
+        "h": 48
+      }
+    },
+    {
+      "id": "armchair_cozy_cream-0-normal",
+      "key": "armchair_cozy_cream",
+      "name": "Cream cosy armchair",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 22
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          18,
+          7,
+          14
+        ],
+        [
+          25,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 512,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_cream-0-flip",
+      "key": "armchair_cozy_cream",
+      "name": "Cream cosy armchair",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 22
+        }
+      ],
+      "foreground": [
+        [
+          25,
+          18,
+          7,
+          14
+        ],
+        [
+          0,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 512,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_cream-90-normal",
+      "key": "armchair_cozy_cream",
+      "name": "Cream cosy armchair",
+      "rotation": 90,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 512,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_cream-90-flip",
+      "key": "armchair_cozy_cream",
+      "name": "Cream cosy armchair",
+      "rotation": 90,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 512,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_cream-270-normal",
+      "key": "armchair_cozy_cream",
+      "name": "Cream cosy armchair",
+      "rotation": 270,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_cream-270-flip",
+      "key": "armchair_cozy_cream",
+      "name": "Cream cosy armchair",
+      "rotation": 270,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_grey-0-normal",
+      "key": "armchair_cozy_grey",
+      "name": "Grey cosy armchair",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 16,
+          "y": 22
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          18,
+          7,
+          14
+        ],
+        [
+          25,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_grey-0-flip",
+      "key": "armchair_cozy_grey",
+      "name": "Grey cosy armchair",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 32,
+      "height": 32,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 15,
+          "y": 22
+        }
+      ],
+      "foreground": [
+        [
+          25,
+          18,
+          7,
+          14
+        ],
+        [
+          0,
+          18,
+          7,
+          14
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_grey-90-normal",
+      "key": "armchair_cozy_grey",
+      "name": "Grey cosy armchair",
+      "rotation": 90,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 256,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_grey-90-flip",
+      "key": "armchair_cozy_grey",
+      "name": "Grey cosy armchair",
+      "rotation": 90,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 320,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_grey-270-normal",
+      "key": "armchair_cozy_grey",
+      "name": "Grey cosy armchair",
+      "rotation": 270,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 384,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "armchair_cozy_grey-270-flip",
+      "key": "armchair_cozy_grey",
+      "name": "Grey cosy armchair",
+      "rotation": 270,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": false,
+      "reason": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork.",
+      "width": 32,
+      "height": 32,
+      "facing": null,
+      "spots": [],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 448,
+        "y": 576,
+        "w": 32,
+        "h": 32
+      }
+    },
+    {
+      "id": "sofa_reading_blue-0-normal",
+      "key": "sofa_reading_blue",
+      "name": "Compact reading sofa",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 18,
+      "height": 23,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 9,
+          "y": 16
+        }
+      ],
+      "foreground": [
+        [
+          0,
+          14,
+          3,
+          9
+        ],
+        [
+          15,
+          14,
+          3,
+          9
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 0,
+        "y": 640,
+        "w": 18,
+        "h": 23
+      }
+    },
+    {
+      "id": "sofa_reading_blue-0-flip",
+      "key": "sofa_reading_blue",
+      "name": "Compact reading sofa",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 18,
+      "height": 23,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 16
+        }
+      ],
+      "foreground": [
+        [
+          15,
+          14,
+          3,
+          9
+        ],
+        [
+          0,
+          14,
+          3,
+          9
+        ]
+      ],
+      "sleepLength": null,
+      "sprite": {
+        "x": 64,
+        "y": 640,
+        "w": 18,
+        "h": 23
+      }
+    },
+    {
+      "id": "stool_round_oak-0-normal",
+      "key": "stool_round_oak",
+      "name": "Round oak stool",
+      "rotation": 0,
+      "flipped": false,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 8,
+          "y": 5
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 128,
+        "y": 640,
+        "w": 16,
+        "h": 16
+      }
+    },
+    {
+      "id": "stool_round_oak-0-flip",
+      "key": "stool_round_oak",
+      "name": "Round oak stool",
+      "rotation": 0,
+      "flipped": true,
+      "action": "sit",
+      "capacity": 1,
+      "allowed": true,
+      "reason": null,
+      "width": 16,
+      "height": 16,
+      "facing": "down",
+      "spots": [
+        {
+          "id": "A",
+          "x": 7,
+          "y": 5
+        }
+      ],
+      "foreground": [],
+      "sleepLength": null,
+      "sprite": {
+        "x": 192,
+        "y": 640,
+        "w": 16,
+        "h": 16
+      }
+    }
+  ],
+  "counts": {
+    "allViews": 84,
+    "candidateViews": 76,
+    "disabledViews": 8
+  },
+  "limits": "Four LimeZu looks only. Bumblebee poses and production entry/exit/pathfinding/networking remain unimplemented."
+}

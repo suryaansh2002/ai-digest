@@ -2,11 +2,13 @@ import { useHouseWritable } from '../../data/readiness';
 import { itemBusy, updateItem, useItems } from '../../data/items';
 import { useSession } from '../../data/session';
 import { nextItemRotation, supportedRotations } from '../../game/itemPose';
+import { rotationNote, rotationNoteText } from '../../game/rotationDecisions';
 import { checkPlacement } from '../../game/placementGuard';
 import { CATALOG_BY_KEY } from '../../game/catalog';
 import { useOnline } from '../../lib/online';
 import { captureAudioScope, playInteractionSound } from '../../lib/sound';
 import type { InteractionCue } from '../../lib/soundPalette';
+import { DockButton } from '../room/DockButton';
 import { cancelPlacing, stopEditing, toast, useEdit } from './editStore';
 import { InventorySheet } from './InventorySheet';
 
@@ -23,6 +25,9 @@ export function EditOverlay() {
   const busy = !!focus && itemBusy(focus.id);
   const canRotate =
     rotationEnabled && !!focus && supportedRotations(CATALOG_BY_KEY[focus.item_key]).length > 1;
+  // Why this piece cannot turn, in words, shown under its name so it is readable on a phone (no hover there).
+  const noTurnNote =
+    rotationEnabled && focus ? rotationNote(CATALOG_BY_KEY[focus.item_key]) : undefined;
 
   async function save(
     id: string,
@@ -104,111 +109,118 @@ export function EditOverlay() {
   // Not editing: the Edit entry lives in the room's action dock (RoomControls), so nothing is drawn here.
   if (!editing) return null;
 
+  // Rotate is always on the bar; when it cannot work it says why instead of disappearing.
+  const rotateReason = !rotationEnabled
+    ? 'Turning furniture is not switched on for this house yet.'
+    : !focus
+      ? 'Select a piece to turn it.'
+      : !canRotate
+        ? noTurnNote
+          ? rotationNoteText(noTurnNote)
+          : "This piece can't turn yet."
+        : undefined;
+  const disabledByState = !online || busy;
+
   return (
     <>
-      <div className="absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
-          {placingId ? (
-            <span
-              className="pixel-panel px-2 py-1 text-sm"
-              role="status"
-              data-testid="edit-item-name"
-            >
-              <span className="text-xs opacity-70">Placing: </span>
-              <strong className="font-pixel">{focusName}</strong>
-              <span className="block text-xs">
-                {ghost?.reason ?? 'Tap or drag to choose a spot.'}
-              </span>
-            </span>
-          ) : selected ? (
-            <span
-              className="pixel-panel px-2 py-1 text-sm"
-              role="status"
-              data-testid="edit-item-name"
-            >
-              <span className="text-xs opacity-70">Selected: </span>
-              <strong className="font-pixel">{focusName}</strong>
-              <span className="block text-xs">Drag to move.</span>
-            </span>
-          ) : (
-            <span className="pixel-panel px-2 py-1 text-xs">Tap an item to select it.</span>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {focus && canRotate && (
-              <button
-                className="pixel-quiet"
-                disabled={!online || busy}
-                onClick={() => void rotate()}
-              >
-                Rotate
-              </button>
-            )}
-            {placing && (
-              <button
-                className="pixel-quiet"
-                disabled={!online || busy}
-                onClick={() => void flip()}
-              >
-                Flip
-              </button>
-            )}
-            <button
-              className="pixel-quiet"
-              onClick={() => {
-                useEdit.setState({ inventoryOpen: true });
-                playInteractionSound('panel.change');
-              }}
-            >
-              Inventory
-            </button>
+      {/* Floats over the room like the dock, so the room itself never moves or resizes when Edit opens. */}
+      <div className="room-edit" role="toolbar" aria-label="Furniture editing">
+        {(error || saveError) && (
+          <span role="alert" className="pixel-panel px-2 py-1 text-xs">
+            {error ?? saveError}
+          </span>
+        )}
+        <div className="room-edit-top">
+          <span
+            className="pixel-panel room-edit-note px-2 py-1 text-xs"
+            role="status"
+            data-testid="edit-item-name"
+          >
             {placingId ? (
               <>
-                <button
-                  className="pixel-quiet"
-                  disabled={!online || busy || !ghost?.ok}
-                  onClick={() => void place()}
-                >
-                  Place item
-                </button>
-                <button className="pixel-quiet" disabled={busy} onClick={cancelPlacing}>
-                  Cancel
-                </button>
+                <span className="opacity-70">Placing: </span>
+                <strong className="font-pixel">{focusName}</strong>
+                <span className="block">{ghost?.reason ?? 'Tap or drag to choose a spot.'}</span>
+                {noTurnNote && <span className="block">{rotationNoteText(noTurnNote)}</span>}
               </>
             ) : selected ? (
               <>
-                <button
-                  className="pixel-quiet"
-                  disabled={!online || busy}
-                  onClick={() => void flip()}
-                >
-                  Flip
-                </button>
-                <button
-                  className="pixel-quiet"
-                  disabled={!online || busy}
-                  onClick={() => void store()}
-                >
-                  Store
-                </button>
+                <span className="opacity-70">Selected: </span>
+                <strong className="font-pixel">{focusName}</strong>
+                <span className="block">Drag to move.</span>
+                {noTurnNote && <span className="block">{rotationNoteText(noTurnNote)}</span>}
               </>
-            ) : null}
-          </div>
-          {(error || saveError) && (
-            <span role="alert" className="pixel-panel px-2 py-1 text-xs">
-              {error ?? saveError}
-            </span>
-          )}
+            ) : (
+              'Tap an item to select it.'
+            )}
+          </span>
+          {/* The one primary action while editing, where the thumb is. */}
+          <button
+            className="pixel-btn shrink-0"
+            onClick={() => {
+              stopEditing();
+              playInteractionSound('panel.change');
+            }}
+          >
+            Done
+          </button>
         </div>
-        {/* The one primary action while editing, where the thumb is. */}
-        <button
-          className="pixel-btn shrink-0"
-          onClick={() => {
-            stopEditing();
-            playInteractionSound('panel.change');
-          }}
-        >
-          Done
-        </button>
+        <div className="pixel-dock pointer-events-auto">
+          <DockButton
+            icon="🔄"
+            label="Rotate"
+            name="Rotate"
+            disabled={!canRotate || disabledByState}
+            title={rotateReason}
+            silent
+            onClick={() => void rotate()}
+          />
+          {(placing || selected) && (
+            <DockButton
+              icon="↔️"
+              label="Flip"
+              name="Flip"
+              disabled={disabledByState}
+              silent
+              onClick={() => void flip()}
+            />
+          )}
+          <DockButton
+            icon="🎒"
+            label="Inventory"
+            name="Inventory"
+            onClick={() => useEdit.setState({ inventoryOpen: true })}
+          />
+          {placingId ? (
+            <>
+              <DockButton
+                icon="✅"
+                label="Place"
+                name="Place item"
+                disabled={disabledByState || !ghost?.ok}
+                silent
+                onClick={() => void place()}
+              />
+              <DockButton
+                icon="✖️"
+                label="Cancel"
+                name="Cancel"
+                disabled={busy}
+                silent
+                onClick={cancelPlacing}
+              />
+            </>
+          ) : selected ? (
+            <DockButton
+              icon="📦"
+              label="Store"
+              name="Store"
+              disabled={disabledByState}
+              silent
+              onClick={() => void store()}
+            />
+          ) : null}
+        </div>
       </div>
       <InventorySheet />
     </>

@@ -140,6 +140,11 @@ button {
 .pixel-chip:disabled {
   opacity: 0.5;
 }
+/* WebKit (every iPhone browser) ignores min-height on a native select, so a select drawn with min-h-11 is only about
+   25px tall there. A real height keeps every select a 44px touch target, in every browser. */
+select {
+  height: 2.75rem;
+}
 /* Where the dock sits: bottom-centre, above the tab bar. On a short landscape screen the room fills the
    height and leaves empty space at the sides, so the dock becomes a vertical strip on the right instead of
    covering the bottom of the room. */
@@ -166,6 +171,9 @@ button {
   }
   .room-dock .pixel-dock {
     flex-direction: column;
+  }
+  .room-dock .dock-btn {
+    flex: 0 0 auto; /* in a column the 64px basis would be a height */
   }
 }
 /* The little bar for the pet you just tapped: Play and Details. Sits just above the dock. */
@@ -235,15 +243,19 @@ button {
   border: 2px solid color-mix(in srgb, var(--mist) 55%, transparent);
   box-shadow: inset -2px -2px 0 rgb(0 0 0 / 0.25), inset 2px 2px 0 rgb(255 255 255 / 0.08);
 }
+/* Up to five actions (Rooms, Relax, Nudge, Games, Edit): buttons share the row and shrink to a 44px touch
+   target on the smallest phones instead of pushing the dock off-screen. */
 .dock-btn {
   display: flex;
-  min-width: 64px;
+  flex: 0 1 64px;
+  min-width: 44px;
   min-height: 52px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 4px 8px;
+  padding: 4px 2px;
+  white-space: nowrap;
   color: var(--mist);
   font-family: var(--font-pixel);
   font-size: 12px;
@@ -260,6 +272,127 @@ button {
 .dock-icon {
   font-size: 22px;
   line-height: 1;
+}
+
+/* Room summaries use existing CSS tile sprites; no preview canvases or screenshots. */
+.room-card {
+  min-width: 0;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  background: var(--mist);
+  color: var(--ink);
+}
+.room-card-art {
+  display: flex;
+  height: 48px;
+  overflow: hidden;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.room-partner-badge {
+  padding: 4px 8px;
+  background: var(--mint);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+}
+/* The Edit toolbar floats over the room view (like the dock) and takes no space from it, so turning Edit on or
+   off never resizes or moves the room. Portrait: a bar at the bottom. Short landscape: a strip at the right. */
+.room-edit {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 12px;
+  pointer-events: none;
+}
+.room-edit > * {
+  pointer-events: auto;
+}
+.room-edit-top {
+  display: flex;
+  width: 100%;
+  max-width: 420px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.room-edit-note {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .room-edit {
+    inset-inline: auto 12px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    align-items: flex-end;
+    padding-inline: 0;
+    max-height: calc(100% - 8px); /* never taller than the room area: the buttons scroll instead */
+  }
+  .room-edit-top {
+    width: auto;
+    max-width: none;
+  }
+  /* The strip is short on a landscape phone; the selected piece is shown by its outline there. */
+  .room-edit-note {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+    border: 0;
+  }
+  .room-edit .pixel-dock {
+    min-height: 0;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .room-edit .dock-btn {
+    flex: 0 0 auto;
+    min-height: 44px; /* the minimum touch target; the strip has to fit four or five of them */
+  }
+}
+/* The room name chip doubles as the room switcher, so it shows the small arrow of a menu. */
+.room-chip-button::after {
+  content: '▾';
+  margin-left: 6px;
+}
+
+/* Sleep mode (#23): the room dims while I sleep in a bed. One big button over the room, but below the action dock and
+   Edit bar (10), so Stand up, Edit and the rest stay reachable, and below the toaster (60), sheets and the bottom
+   tabs. Motion rules below turn the drifting Zzz into a still one for reduced motion. */
+.sleep-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  border: 0;
+  color: var(--color-mist);
+  background: color-mix(in srgb, var(--color-dusk) 82%, transparent);
+  cursor: pointer;
+}
+.sleep-zzz {
+  font-size: 48px;
+  line-height: 1;
+  animation: sleep-drift 3.2s ease-in-out infinite;
+}
+@keyframes sleep-drift {
+  0%, 100% { transform: translateY(0); opacity: 0.8; }
+  50% { transform: translateY(-8px); opacity: 1; }
 }
 
 /* Motion: follows the device setting unless Settings overrides it (data-motion on <html>). */
