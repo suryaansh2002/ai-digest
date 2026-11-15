@@ -1,3 +1,4 @@
+import { bus } from '../game/bus';
 import { useSettings } from '../lib/settings';
 import { useOnline } from '../lib/online';
 import { apiFetch } from './api';
@@ -31,9 +32,10 @@ export async function announceArrival(areaId: string | null): Promise<void> {
 }
 
 /**
- * Schedules the arrival check for just after a connection. When it fires it says nothing unless I am still
- * here, the page is visible, I have not turned this off, I am online, I have a partner, that partner is not
- * online, and this tab has not tried in the last ten minutes. Returns a function that cancels it.
+ * Schedules the arrival check for just after a connection. When it fires it does nothing unless I am still here,
+ * the page is visible, I am online, I have a partner and this tab has not tried in the last ten minutes. Then:
+ * if my partner is already here a pet greets me in the room (no notification); if not, and I have not turned it
+ * off, the server is asked to tell them I am home. Returns a function that cancels it.
  */
 export function scheduleArrival(
   isCurrent: () => boolean,
@@ -41,13 +43,18 @@ export function scheduleArrival(
 ): () => void {
   const timer = setTimeout(() => {
     if (!isCurrent()) return;
-    if (!useSettings.getState().tellPartnerWhenHome) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     if (!useOnline.getState().online) return;
     if (useSession.getState().members.length < 2) return; // nobody to tell yet
-    if (useLive.getState().partner) return; // they are already here
     const at = now();
     if (at - lastAttempt < ARRIVAL_MIN_GAP_MS) return;
+    if (useLive.getState().partner) {
+      // They are already home: no notification, but a pet walks up to greet me in the room (#112).
+      lastAttempt = at;
+      bus.emit('welcome', undefined);
+      return;
+    }
+    if (!useSettings.getState().tellPartnerWhenHome) return;
     lastAttempt = at;
     void announceArrival(useAreas.getState().activeAreaId);
   }, ARRIVAL_DELAY_MS);

@@ -18,13 +18,15 @@ describe('room edit controls', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the toolbar with Done as the one primary button, and quiet buttons for the rest', async () => {
+  it('shows the toolbar with Done as the one primary button, and dock-style buttons for the rest', async () => {
     const user = userEvent.setup();
     useEdit.setState({ editing: true });
     const { container } = render(<EditOverlay />);
     const done = screen.getByRole('button', { name: 'Done' });
     expect(done.className).toContain('pixel-btn');
-    expect(screen.getByRole('button', { name: 'Inventory' }).className).toContain('pixel-quiet');
+    expect(screen.getByRole('button', { name: 'Inventory' }).className).toContain('dock-btn');
+    // Switching rooms lives in the room name chip, not in the Edit toolbar.
+    expect(screen.queryByRole('button', { name: 'Rooms' })).not.toBeInTheDocument();
     expect(container.querySelectorAll('.pixel-btn')).toHaveLength(1);
     await user.click(done);
     expect(useEdit.getState().editing).toBe(false);

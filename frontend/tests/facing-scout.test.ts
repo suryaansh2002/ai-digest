@@ -64,19 +64,20 @@ describe('native facing scouting integrity', () => {
       }
   });
 
-  it('only turns pictures that stay true when turned: flat rugs and the two cosy armchairs', () => {
+  it('only turns pictures that stay true when turned: flat rugs, the two cosy armchairs and the eight beds', () => {
     const turned = production.items.filter((row) => 'rotate' in row);
     const allowed = new Set([
       ...CATALOG.filter((entry) => entry.placement === 'rug').map((entry) => entry.key),
       'armchair_cozy_cream',
       'armchair_cozy_grey',
+      ...CATALOG.filter((entry) => entry.key.startsWith('bed_')).map((entry) => entry.key),
     ]);
     expect(turned.length).toBeGreaterThan(0);
     for (const row of turned) {
       const key = row.key.replace(/_(90|180|270)$/, '');
       expect(allowed.has(key), `${row.key} must not be a turned picture`).toBe(true);
     }
-    // A rug turns once, an armchair to each side, and never all the way round.
+    // A rug turns once, an armchair and a bed to each side, and never all the way round.
     expect(
       turned.filter((row) => row.key.startsWith('armchair_cozy_cream')).map((r) => r.rotate),
     ).toEqual([90, 270]);

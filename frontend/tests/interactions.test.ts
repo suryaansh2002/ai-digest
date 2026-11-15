@@ -12,13 +12,13 @@ const table = (id: string, x: number, y: number, key = 'dining_table_oak'): Plac
 
 describe('which furniture opens something when tapped', () => {
   it('only the sit-down tables open Mini-games, and nothing else', () => {
-    const launching = CATALOG.filter((c) => c.interaction).map((c) => c.key);
+    const launching = CATALOG.filter((c) => c.interaction?.type === 'launch').map((c) => c.key);
     expect(launching.sort()).toEqual([
       'dining_table_oak',
       'dining_table_round',
       'dining_table_rustic',
     ]);
-    for (const c of CATALOG.filter((c) => c.interaction)) {
+    for (const c of CATALOG.filter((c) => c.interaction?.type === 'launch')) {
       expect(c.interaction).toEqual({ type: 'launch', target: 'games' });
       expect(c.kind, c.key).toBe('furniture');
       expect(c.placement, c.key).toBe('floor');
@@ -53,6 +53,10 @@ describe('which furniture opens something when tapped', () => {
   it('ignores furniture that has no interaction, even under the tap', () => {
     expect(launchAt([table('a', 4, 6, 'table_basic')], { x: 4, y: 6 })).toBeNull();
     expect(launchAt([], { x: 4, y: 6 })).toBeNull();
+  });
+  it('never launches games for sitting or sleeping furniture', () => {
+    for (const entry of CATALOG.filter((c) => c.interaction && c.interaction.type !== 'launch'))
+      expect(launchAt([table('seat', 4, 6, entry.key)], { x: 4, y: 6 }), entry.key).toBeNull();
   });
 
   it('finds the table among other furniture, and uses the round table size', () => {

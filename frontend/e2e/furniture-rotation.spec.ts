@@ -101,7 +101,8 @@ test('draft poses, rotation, storage, stale partner writes and paused rollout pr
   await expect.poll(latest).toMatchObject({ rotation: 270, flipped: true, placement_version: 5 });
   await pick(a);
   await home.arrange({ action: 'furniture', enabled: false, coins: 290 });
-  await expect(a.getByRole('button', { name: 'Rotate', exact: true })).toHaveCount(0);
+  // Rotate stays on the bar but is disabled, with the reason as its tooltip.
+  await expect(a.getByRole('button', { name: 'Rotate', exact: true })).toBeDisabled();
   await a.getByRole('button', { name: 'Flip', exact: true }).click();
   await expect.poll(latest).toMatchObject({ rotation: 270, flipped: false, placement_version: 6 });
   await a.getByRole('button', { name: 'Done', exact: true }).click();

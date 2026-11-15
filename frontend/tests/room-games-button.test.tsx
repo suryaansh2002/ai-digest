@@ -14,7 +14,7 @@ vi.mock('../src/game/createGame', () => ({
     return {
       destroy: () => undefined,
       fps: () => 60,
-      scene: { setThemes: () => undefined, setMe: () => undefined },
+      scene: { setThemes: () => undefined, setMe: () => undefined, setViewActive: () => undefined },
     };
   },
 }));

@@ -9,6 +9,10 @@ import { beginInteraction } from '../../lib/interaction';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { SpriteIcon } from '../../ui/SpriteIcon';
 import { startPlacing, toast, useEdit } from './editStore';
+import { useFavourites } from '../../data/favourites';
+import { filterPieces, NO_FILTER, type CatalogFilter } from '../../game/catalogFilter';
+import { collectionOf } from '../../game/collections';
+import { CatalogFilters, FavouriteStar } from '../shop/CatalogFilters';
 
 type Group = { key: string; ids: string[]; sale: { item: Item; value: number } | null };
 
@@ -31,6 +35,8 @@ export function InventorySheet() {
   const now = useNow(60_000);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<CatalogFilter>(NO_FILTER);
+  const { favourites, toggle: toggleStar } = useFavourites();
   const groups = useMemo(() => {
     const byKey = new Map<string, Item[]>();
     for (const i of items) {
@@ -44,6 +50,15 @@ export function InventorySheet() {
     }));
   }, [items, now]);
   const selling = groups.find((g) => g.key === confirming && g.sale) ?? null;
+  const shown = useMemo(
+    () =>
+      filterPieces(
+        groups.map((g) => ({ ...g, name: CATALOG_BY_KEY[g.key].name })),
+        filter,
+        favourites,
+      ),
+    [groups, filter, favourites],
+  );
 
   async function sell(group: Group) {
     if (!room || !group.sale || busy) return;
@@ -109,31 +124,51 @@ export function InventorySheet() {
           Nothing in storage. Buy something in the Shop, or store a placed item.
         </p>
       ) : (
-        <ul className="grid grid-cols-3 gap-2">
-          {groups.map(({ key, ids, sale }) => (
-            <li key={key} className="flex flex-col gap-1">
-              <button
-                className="flex w-full flex-col items-center gap-1 border-2 border-ink bg-white p-2 text-xs"
-                onClick={() => startPlacing(ids[0])}
-              >
-                <SpriteIcon itemKey={key} />
-                <span className="font-pixel">{CATALOG_BY_KEY[key].name}</span>
-                <span>x{ids.length}</span>
-              </button>
-              {sale && (
+        <>
+          <div className="-mx-4">
+            <CatalogFilters
+              label="stored pieces"
+              filter={filter}
+              onChange={setFilter}
+              rooms={[
+                ...new Set(groups.map((g) => collectionOf(g.key)).filter((c) => c !== undefined)),
+              ]}
+              favouriteCount={groups.filter((g) => favourites.has(g.key)).length}
+              shown={shown.length}
+              total={groups.length}
+            />
+          </div>
+          <ul className="grid grid-cols-3 gap-2">
+            {shown.map(({ key, ids, sale }) => (
+              <li key={key} className="relative flex flex-col gap-1">
+                <FavouriteStar
+                  name={CATALOG_BY_KEY[key].name}
+                  on={favourites.has(key)}
+                  onToggle={() => toggleStar(key)}
+                />
                 <button
-                  className="pixel-btn text-xs"
-                  aria-label={`Sell ${CATALOG_BY_KEY[key].name} for ${sale.value} coins`}
-                  onClick={() => setConfirming(key)}
-                  disabled={!writable || busy}
-                  title={!writable ? OFFLINE_HINT : undefined}
+                  className="flex w-full flex-col items-center gap-1 border-2 border-ink bg-white p-2 text-xs"
+                  onClick={() => startPlacing(ids[0])}
                 >
-                  Sell {sale.value}
+                  <SpriteIcon itemKey={key} />
+                  <span className="font-pixel">{CATALOG_BY_KEY[key].name}</span>
+                  <span>x{ids.length}</span>
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
+                {sale && (
+                  <button
+                    className="pixel-btn text-xs"
+                    aria-label={`Sell ${CATALOG_BY_KEY[key].name} for ${sale.value} coins`}
+                    onClick={() => setConfirming(key)}
+                    disabled={!writable || busy}
+                    title={!writable ? OFFLINE_HINT : undefined}
+                  >
+                    Sell {sale.value}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </BottomSheet>
   );

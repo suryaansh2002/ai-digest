@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { stopEditing } from '../features/decorate/editStore';
 import { supabase } from './supabase';
 import { readPendingPurchase } from './pendingAreaPurchase';
+import { areaStyleContract, retainNewerAreaStyle } from './areaThemeContract';
 import type { Area, AreaTemplate, HouseRule, HouseType, PendingAreaPurchase, Room } from './types';
 
 export type AreaState = {
@@ -236,6 +237,8 @@ async function performLoad(room: Room, userId: string, requestId: string): Promi
     const policy = policyRow.data as HouseType;
     const rules = ruleRows.data as HouseRule[];
     if (!validAreaContext(areas, policy, rules, room)) throw new Error('Incomplete room metadata');
+    if (areas.some((area) => areaStyleContract(room, area).status === 'invalid'))
+      throw new Error('Incomplete room styles');
     const livingAreaId = areas.find(
       (a) => a.template_key === 'living_room' && a.starter_slot === 1,
     )!.id;
@@ -250,7 +253,13 @@ async function performLoad(room: Room, userId: string, requestId: string): Promi
       same && latest.activeAreaId === activeAreaId ? latest.viewEpoch : crypto.randomUUID();
     if (latest.activeAreaId !== activeAreaId) stopEditing();
     useAreas.setState({
-      areas,
+      areas: areas.map((area) =>
+        retainNewerAreaStyle(
+          room,
+          area,
+          latest.areas.find((old) => old.id === area.id),
+        ),
+      ),
       templates: templateRows.data as AreaTemplate[],
       policy,
       rules,

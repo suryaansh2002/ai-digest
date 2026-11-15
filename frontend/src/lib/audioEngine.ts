@@ -1,5 +1,5 @@
-import { AudioBuffers } from './audioBuffers';
-import type { AudioClip } from './audioClips';
+import { AudioBuffers, type BufferedClip } from './audioBuffers';
+import type { ObjectClip } from './objectClips';
 import { SOUND_RECIPES, type SoundName, type SoundNote } from './soundPalette';
 
 export type AudioPreferences = { sound: boolean; effectsVolume: number; footsteps: boolean };
@@ -7,7 +7,8 @@ export type AudioPriority = 'quiet' | 'normal' | 'important';
 export type AudioRequest = {
   key: string;
   recipe: SoundName;
-  clip: AudioClip;
+  clip: BufferedClip;
+  notes?: readonly SoundNote[];
   priority: AudioPriority;
   cooldownMs: number;
   operationId?: string;
@@ -35,10 +36,14 @@ export class AudioEngine {
   private unlocked = false;
   private disposed = false;
   private scope = 0;
+  private objectScope = 0;
   private cues = new Set<Cue>();
   private recent = new Map<string, number>();
   private cooldowns = new Map<string, number>();
   private buffers: AudioBuffers;
+  private objectLoop: Voice | null = null;
+  private retiringLoop: Voice | null = null;
+  private resetListeners = new Set<() => void>();
   constructor(
     private createContext: () => AudioContext | null,
     private preferences: AudioPreferences,
@@ -113,7 +118,7 @@ export class AudioEngine {
         return;
       }
       const context = this.context;
-      const generation = this.scope;
+      const generation = this.objectScope;
       this.lastUnlock = this.now();
       // iOS also needs an actual (silent) source within the gesture.
       if (!this.primer) {
@@ -132,10 +137,11 @@ export class AudioEngine {
         source.start();
       }
       const resumed = context.resume();
-      this.unlocked = context.state === 'running' && generation === this.scope && this.enabled();
+      this.unlocked =
+        context.state === 'running' && generation === this.objectScope && this.enabled();
       void resumed
         .then(() => {
-          if (this.disposed || generation !== this.scope || !this.enabled()) {
+          if (this.disposed || generation !== this.objectScope || !this.enabled()) {
             // A late unlock must not restart the engine after mute/background/disposal.
             if (!this.enabled()) return context.suspend().catch(() => undefined);
             return;
@@ -154,7 +160,99 @@ export class AudioEngine {
   captureScope() {
     return this.scope;
   }
-  prepare(clip: AudioClip) {
+  captureObjectScope() {
+    return this.objectScope;
+  }
+  onReset(listener: () => void) {
+    this.resetListeners.add(listener);
+    return () => {
+      this.resetListeners.delete(listener);
+    };
+  }
+  objectReady(clip: ObjectClip) {
+    return (
+      this.enabled() &&
+      this.unlocked &&
+      this.context?.state === 'running' &&
+      !!this.buffers.get(clip)
+    );
+  }
+  async prepareObject(clip: ObjectClip) {
+    if (!this.enabled() || !this.unlocked || this.context?.state !== 'running') return false;
+    const scope = this.objectScope;
+    await this.buffers.prepare(clip, this.context);
+    return scope === this.objectScope && this.objectReady(clip);
+  }
+  private releaseLoop(voice: Voice) {
+    voice.source.onended = null;
+    try {
+      voice.source.stop();
+    } catch {
+      /* already stopped */
+    }
+    try {
+      voice.source.disconnect();
+      voice.gain.disconnect();
+    } catch {
+      /* closed context */
+    }
+    if (this.retiringLoop === voice) this.retiringLoop = null;
+    if (this.objectLoop === voice) this.objectLoop = null;
+  }
+  stopObjectLoop(fade = true) {
+    if (this.retiringLoop) this.releaseLoop(this.retiringLoop);
+    const voice = this.objectLoop;
+    if (!voice) return;
+    this.objectLoop = null;
+    if (!fade || !this.context || this.context.state !== 'running') {
+      this.releaseLoop(voice);
+      return;
+    }
+    this.retiringLoop = voice;
+    try {
+      const now = this.context.currentTime;
+      voice.gain.gain.cancelScheduledValues(now);
+      voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+      voice.gain.gain.linearRampToValueAtTime(0, now + 0.04);
+      voice.source.onended = () => this.releaseLoop(voice);
+      voice.source.stop(now + 0.04);
+    } catch {
+      this.releaseLoop(voice);
+    }
+  }
+  startObjectLoop(clip: ObjectClip, scope: number) {
+    if (scope !== this.objectScope || !this.objectReady(clip) || !this.context || !this.master)
+      return false;
+    this.stopObjectLoop();
+    if (this.voiceCount() >= AUDIO_LIMITS.voices) return false;
+    let voice: Voice | null = null;
+    try {
+      const source = this.context.createBufferSource();
+      // Own the source before allocating its gain, so partial construction is cleaned too.
+      try {
+        voice = { source, gain: this.context.createGain() };
+      } catch (error) {
+        source.disconnect();
+        throw error;
+      }
+      this.objectLoop = voice;
+      source.buffer = this.buffers.get(clip)!;
+      source.loop = true;
+      source.connect(voice.gain);
+      voice.gain.connect(this.master);
+      voice.gain.gain.setValueAtTime(0, this.context.currentTime);
+      voice.gain.gain.linearRampToValueAtTime(0.65, this.context.currentTime + 0.06);
+      source.onended = () => {
+        if (voice) this.releaseLoop(voice);
+      };
+      source.start();
+      return true;
+    } catch {
+      if (voice) this.releaseLoop(voice);
+      return false;
+    }
+  }
+  prepare(clip: BufferedClip) {
     if (this.enabled() && this.unlocked && this.context?.state === 'running')
       this.buffers.prepare(clip, this.context);
   }
@@ -181,10 +279,19 @@ export class AudioEngine {
   private stop(cue: Cue) {
     for (const voice of [...cue.voices]) this.end(cue, voice, true);
   }
-  reset() {
+  /** Dismissed menus invalidate short feedback without revoking explicit music consent. */
+  resetFeedback() {
     this.scope++;
-    this.lastUnlock = -Infinity;
     for (const cue of [...this.cues]) this.stop(cue);
+    this.recent.clear();
+    this.cooldowns.clear();
+  }
+  reset() {
+    this.resetFeedback();
+    this.objectScope++;
+    this.stopObjectLoop(false);
+    for (const listener of this.resetListeners) listener();
+    this.lastUnlock = -Infinity;
     if (this.primer) {
       this.primer.onended = null;
       try {
@@ -196,8 +303,6 @@ export class AudioEngine {
       this.primer = null;
     }
     this.buffers.cancel();
-    this.recent.clear();
-    this.cooldowns.clear();
   }
 
   play(request: AudioRequest): boolean {
@@ -220,7 +325,7 @@ export class AudioEngine {
       return false;
     const context = this.context;
     const buffer = this.buffers.get(request.clip);
-    const notes: readonly SoundNote[] = SOUND_RECIPES[request.recipe];
+    const notes: readonly SoundNote[] = request.notes ?? SOUND_RECIPES[request.recipe];
     const count = buffer ? 1 : notes.length;
     // Important results may replace quieter feedback. Quiet taps never evict a result.
     while (this.cues.size >= AUDIO_LIMITS.cues || this.voiceCount() + count > AUDIO_LIMITS.voices) {
@@ -290,7 +395,11 @@ export class AudioEngine {
     }
   }
   private voiceCount() {
-    return [...this.cues].reduce((sum, cue) => sum + cue.voices.size, 0);
+    return (
+      [...this.cues].reduce((sum, cue) => sum + cue.voices.size, 0) +
+      Number(!!this.objectLoop) +
+      Number(!!this.retiringLoop)
+    );
   }
   stats() {
     return {
@@ -298,6 +407,8 @@ export class AudioEngine {
       voices: this.voiceCount(),
       dedupe: this.recent.size,
       scope: this.scope,
+      objectLoops: Number(!!this.objectLoop),
+      retiringLoops: Number(!!this.retiringLoop),
       ...this.buffers.stats(),
     };
   }

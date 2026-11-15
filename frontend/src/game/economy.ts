@@ -22,6 +22,18 @@ export const MINIGAMES = {
   dailyCapPerPerson: 20,
 } as const;
 
+/**
+ * Cosy-time income (issue #23, claim_cosy_time in migration 0028): staying on the same piece of furniture as your
+ * partner for about 30 seconds. A small garnish, not a job: at most 3 claims of 2 coins per person per day, so the
+ * house gets at most 12 coins a day from it. Not part of the income model's scenarios on purpose.
+ */
+export const COSY = {
+  coinsPerClaim: 2,
+  claimsPerDayPerPerson: 3,
+  /** The server refuses a claim sooner than this after the same person's last one. */
+  minGapSeconds: 25,
+} as const;
+
 export const GARDEN_DISCOUNT = 0.8;
 
 export type Area = 'indoor' | 'garden';
@@ -42,13 +54,20 @@ export function priceClass(entry: Pick<CatalogEntry, 'kind' | 'placement'>): Pri
   if (entry.kind === 'egg') return 'egg';
   if (entry.kind === 'furniture') return 'furniture';
   if (entry.kind === 'decor') {
-    return entry.placement === 'rug' ? 'rug' : entry.placement === 'wall' ? 'wallDecor' : 'floorDecor';
+    return entry.placement === 'rug'
+      ? 'rug'
+      : entry.placement === 'wall'
+        ? 'wallDecor'
+        : 'floorDecor';
   }
   return null; // wall and floor themes are free
 }
 
 /** Allowed [min, max] for an item. Garden items sit about 20% lower because the garden is optional. */
-export function priceBand(entry: Pick<CatalogEntry, 'kind' | 'placement'>, area: Area = 'indoor'): readonly [number, number] | null {
+export function priceBand(
+  entry: Pick<CatalogEntry, 'kind' | 'placement'>,
+  area: Area = 'indoor',
+): readonly [number, number] | null {
   const cls = priceClass(entry);
   if (!cls) return null;
   const [lo, hi] = INDOOR_BANDS[cls];

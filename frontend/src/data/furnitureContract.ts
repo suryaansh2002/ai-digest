@@ -2,6 +2,7 @@ import type { Room } from './types';
 import type { Item } from './items';
 import { CATALOG_BY_KEY } from '../game/catalog';
 import { resolveOwnedItemPose } from '../game/itemPose';
+import { acceptObjectRoom } from './objectContract';
 
 /** A select('*') room response explicitly distinguishes old and current schemas. */
 export function furnitureContract(room: Room | null): 'legacy' | 'modern' | 'invalid' {
@@ -49,6 +50,7 @@ export function validItemPose(item: Item, modern: boolean): boolean {
 /** A delayed wallet/read response must never downgrade the sticky required contract. */
 export function acceptFurnitureRoom(next: Room, previous: Room | null): boolean {
   return (
+    acceptObjectRoom(next, previous) &&
     furnitureContract(next) !== 'invalid' &&
     !(
       previous?.id === next.id &&

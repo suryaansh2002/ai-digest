@@ -5,6 +5,8 @@ import { App } from '../src/app/App';
 import * as session from '../src/data/session';
 import { useOnline } from '../src/lib/online';
 import { componentHome } from './support/components';
+import { seedModernStyles } from './fixtures/styles';
+import { chooseAreaStyle, useAreaStyles } from '../src/data/areaStyles';
 
 // Canvas, realtime transport and service-worker registration are browser boundaries.
 // Feature pages, stores and the application shell remain real components.
@@ -20,6 +22,22 @@ beforeEach(() => {
 afterEach(() => window.history.replaceState(null, '', '/'));
 
 describe('application shell', () => {
+  it('retains the style flow between Room and Shop, and discards it on another tab', async () => {
+    const user = userEvent.setup();
+    seedModernStyles();
+    render(<App />);
+    act(() => {
+      chooseAreaStyle({ wall_key: 'wall_mint' });
+    });
+    await user.click(screen.getByRole('button', { name: 'Shop' }));
+    expect(useAreaStyles.getState().draft).not.toBeNull();
+    expect(screen.getByRole('region', { name: 'Style preview' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try in room' }));
+    expect(useAreaStyles.getState().draft).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Feed' }));
+    expect(useAreaStyles.getState().draft).toBeNull();
+  });
+
   it('shows loading without exposing ready-state controls', () => {
     session.useSession.setState({ status: 'loading' });
     render(<App />);

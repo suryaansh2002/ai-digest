@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { CATALOG } from '../src/game/catalog';
 import production from '../art/furniture-facings.json' with { type: 'json' };
 import { supportedRotations } from '../src/game/itemPose';
+import { rotationNote } from '../src/game/rotationDecisions';
 import approved from '../../docs/issue-3/facing-candidates.json' with { type: 'json' };
 import scout from '../../docs/issue-3/scout-facing-candidates.json' with { type: 'json' };
 
@@ -39,10 +40,11 @@ const rows = CATALOG.filter((entry) => entry.placement).map((entry) => [
           ? 'front-facing wall item; no extra view verified'
           : 'no matching extra native view verified',
   base.has(entry.key) ? '0/90/180/270' : (registered.get(entry.key) ?? found.get(entry.key) ?? '0'),
+  rotationNote(entry) ?? 'turns',
   'Existing horizontal mirror; no separate Flip drawing needed',
 ]);
 const csv =
-  'key,name,placement,base_footprint,scout_status,native_angles,flip\n' +
+  'key,name,placement,base_footprint,scout_status,native_angles,rotation_decision,flip\n' +
   rows.map((row) => row.map(quote).join(',')).join('\n') +
   '\n';
 const target = new URL('../../docs/issue-3/facing-coverage.csv', import.meta.url);

@@ -1,0 +1,157 @@
+{
+  "source": "Disposable Supabase with real JWT requests; not the app UI",
+  "frames": [
+    {
+      "label": "Four starter rooms",
+      "coins": 2000,
+      "legacyLiving": {
+        "wall": "wall_default",
+        "floor": "floor_default"
+      },
+      "rooms": [
+        {
+          "name": "Living room",
+          "template": "living_room",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        },
+        {
+          "name": "Kitchen",
+          "template": "kitchen",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        },
+        {
+          "name": "Bedroom",
+          "template": "bedroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        },
+        {
+          "name": "Bathroom",
+          "template": "bathroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        }
+      ]
+    },
+    {
+      "label": "Older client changes the living room",
+      "coins": 2000,
+      "legacyLiving": {
+        "wall": "wall_yellow",
+        "floor": "floor_brick"
+      },
+      "rooms": [
+        {
+          "name": "Living room",
+          "template": "living_room",
+          "wall": "wall_yellow",
+          "floor": "floor_brick",
+          "revision": 1
+        },
+        {
+          "name": "Kitchen",
+          "template": "kitchen",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        },
+        {
+          "name": "Bedroom",
+          "template": "bedroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        },
+        {
+          "name": "Bathroom",
+          "template": "bathroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        }
+      ]
+    },
+    {
+      "label": "New client changes only the kitchen",
+      "coins": 2000,
+      "legacyLiving": {
+        "wall": "wall_yellow",
+        "floor": "floor_brick"
+      },
+      "rooms": [
+        {
+          "name": "Living room",
+          "template": "living_room",
+          "wall": "wall_yellow",
+          "floor": "floor_brick",
+          "revision": 1
+        },
+        {
+          "name": "Kitchen",
+          "template": "kitchen",
+          "wall": "wall_mint",
+          "floor": "floor_grey",
+          "revision": 1
+        },
+        {
+          "name": "Bedroom",
+          "template": "bedroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        },
+        {
+          "name": "Bathroom",
+          "template": "bathroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        }
+      ]
+    },
+    {
+      "label": "New living-room style also reaches the older client",
+      "coins": 2000,
+      "legacyLiving": {
+        "wall": "wall_wood",
+        "floor": "floor_default"
+      },
+      "rooms": [
+        {
+          "name": "Living room",
+          "template": "living_room",
+          "wall": "wall_wood",
+          "floor": "floor_default",
+          "revision": 2
+        },
+        {
+          "name": "Kitchen",
+          "template": "kitchen",
+          "wall": "wall_mint",
+          "floor": "floor_grey",
+          "revision": 1
+        },
+        {
+          "name": "Bedroom",
+          "template": "bedroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        },
+        {
+          "name": "Bathroom",
+          "template": "bathroom",
+          "wall": "wall_default",
+          "floor": "floor_default",
+          "revision": 0
+        }
+      ]
+    }
+  ]
+}

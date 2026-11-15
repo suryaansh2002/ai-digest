@@ -1,0 +1,52 @@
+{
+  "source": "approved build_object_review.py original recipes",
+  "frames": 22,
+  "audio": {
+    "calm": {
+      "seconds": 8,
+      "peak": 0.65,
+      "rms": 0.1734,
+      "bytes": 256044,
+      "sha256": "ef27b5190af396bb15db2ea4b7a418c59efc1a5f08d8edf2d95347075e95e9a3"
+    },
+    "playful": {
+      "seconds": 8,
+      "peak": 0.65,
+      "rms": 0.1844,
+      "bytes": 256044,
+      "sha256": "244f5a9f8c56dfaf6c40462aa90b8d150027098864f38f987b7d3f6b4ddba696"
+    },
+    "evening": {
+      "seconds": 8,
+      "peak": 0.65,
+      "rms": 0.1746,
+      "bytes": 256044,
+      "sha256": "61ef8185b2e5f45386938b33267acc2a6735e6927c87988f55ced20867090107"
+    },
+    "piano_c": {
+      "seconds": 0.8,
+      "peak": 0.65,
+      "rms": 0.2004,
+      "bytes": 25644,
+      "sha256": "debde076d5d012439bee15421e89e5aa1898dbbed8a943c64e92b6ca5f7ab9cc"
+    },
+    "piano_e": {
+      "seconds": 0.8,
+      "peak": 0.65,
+      "rms": 0.2009,
+      "bytes": 25644,
+      "sha256": "07b2f5cc8edc6090da061458e7f3b511fae70ca0dd368816167f37023a13df55"
+    },
+    "piano_g": {
+      "seconds": 0.8,
+      "peak": 0.65,
+      "rms": 0.2003,
+      "bytes": 25644,
+      "sha256": "53c8313225de5dc4a9d1dd70e972d91d03e5949b9cfcd0dbca2c771d1985d042"
+    }
+  },
+  "inputs": {
+    "frontend/scripts/build_object_review.py": "110a750e421f55aab4c69a051f505a8dda8741a552be54edf5a105a2aecf4289",
+    "frontend/scripts/build-object-assets.py": "15114209070c2fb9fe241e3ca43f276e68a4e16c0e15a968a8c025d8cc54985f"
+  }
+}

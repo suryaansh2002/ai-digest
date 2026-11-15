@@ -1,0 +1,1707 @@
+{
+  "schemaVersion": 1,
+  "status": "Audit only: no interaction enabled; capacities and anchors require visual approval.",
+  "inputs": {
+    "frontend/src/game/catalog.ts": "9092f302844220cdd242c8f9f18aa38b00924d844b77cdc1b1a3418e7f168462",
+    "frontend/src/game/itemSheets.ts": "a71281505b169ed1860e751e5de7c8ee5ad605f0175fe0ca2a13a2f33661caec",
+    "frontend/src/game/itemPose.ts": "96b668df8844442e07d46636bb6329c495348cca749f6ebdde68b808bc42d059",
+    "frontend/src/game/characters.ts": "123c2361f0ccd6be6e36120289a5913cd82a3c0646e82c4f2804fafca0aa88c0",
+    "frontend/src/game/characterPresets.generated.json": "c638cd1e2893f36462964fe16ccb7be647d40f16891cda8f9e91e15081ede09e",
+    "frontend/art/character-presets.json": "7d1cde90444e823b77cf3fa9c539862f80cd8188acdfd58733be4a4812438e5f",
+    "frontend/src/game/roomArt.generated.json": "4b34d6e2732465a88f375f0fd52fb0bcb9e7a8d3795ddf0f036af458926533af",
+    "frontend/src/game/furnitureFacings.generated.json": "94679ba913f07643f47ba4894ac4562688bd7a006167c944e8f3067af4c37af6",
+    "frontend/public/assets/limezu/interiors.png": "01a890f9e34d8dc8d7e275489143b837569127d5f928419e6b6edc54b9b5ff33",
+    "frontend/public/assets/rooms/furniture.png": "785793061041e442d29cb21c3afe9fe3aad723c554fa07ad4a2b0e7a58abbbbd",
+    "frontend/public/assets/rooms/facings.png": "43803ae74bca396d8bb1904d1a9d7454a7a0c1e866b53819fee2e0951180c9bd"
+  },
+  "characters": [
+    {
+      "key": "char_01",
+      "name": "Luke",
+      "file": "GuyBlonde",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/limezu/characters/GuyBlonde_idle_anim.png",
+          "sha256": "4670b460923cb52db3d32468323eeecd82fe5131f8370d65e307690e3187cb87"
+        },
+        "run": {
+          "path": "frontend/public/assets/limezu/characters/GuyBlonde_run.png",
+          "sha256": "10e63034ab9eb4de0293a385a247c1bcc4c9b7bed9677c3078fcc71bb0dc6310"
+        }
+      }
+    },
+    {
+      "key": "char_02",
+      "name": "Max",
+      "file": "GuyBrunette",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/limezu/characters/GuyBrunette_idle_anim.png",
+          "sha256": "7444803cf605101ffb267021fe9188ef9cf5e7dc16250bd2b0ef26e1105a115b"
+        },
+        "run": {
+          "path": "frontend/public/assets/limezu/characters/GuyBrunette_run.png",
+          "sha256": "d64a94309ac7ba220c5c998f88016a4044ac26e659b6c3a46bd331a015b40262"
+        }
+      }
+    },
+    {
+      "key": "char_03",
+      "name": "Chloe",
+      "file": "GirlBlonde",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/limezu/characters/GirlBlonde_idle_anim.png",
+          "sha256": "b1f785734d724de5420d34911d1ec80cebd3c741503622da40932613a2ffaf77"
+        },
+        "run": {
+          "path": "frontend/public/assets/limezu/characters/GirlBlonde_run.png",
+          "sha256": "5ca3264d8abc943c245b44736c2e8718d8c010a3097562162c88f60d52db43d9"
+        }
+      }
+    },
+    {
+      "key": "char_04",
+      "name": "Ella",
+      "file": "GirlBrunette",
+      "family": "limezu",
+      "layout": {
+        "width": 16,
+        "height": 32,
+        "framesPerDirection": 6,
+        "idleFps": 6,
+        "runFps": 12,
+        "labelOffset": 24
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/limezu/characters/GirlBrunette_idle_anim.png",
+          "sha256": "dc80591b0644590097e85253d1ffbecf0b44e9ea914f118b394be062109bb358"
+        },
+        "run": {
+          "path": "frontend/public/assets/limezu/characters/GirlBrunette_run.png",
+          "sha256": "1766b820973f69d4701e49fe7a77ff3dbbc1ba9ea56df90652ed0303e2845104"
+        }
+      }
+    },
+    {
+      "key": "char_05",
+      "name": "Ari",
+      "file": "ari-everyday",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/ari-everyday-idle.png",
+          "sha256": "50f6ec3bb81e0a107fe763981c348405b90f22326facbebe6dd96f2848ca7ada"
+        },
+        "run": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/ari-everyday-run.png",
+          "sha256": "31609f1a7a1da22263ae769716ae6e22fdb9d474327819f4c6b9075b82b10861"
+        }
+      }
+    },
+    {
+      "key": "char_06",
+      "name": "Bea",
+      "file": "bea",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/bea-idle.png",
+          "sha256": "64394d628cfaaa18d8c6fdc7032310c1b58d59b64b677157cf42fbb1a1a915a3"
+        },
+        "run": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/bea-run.png",
+          "sha256": "6652095c02305ed648c2444c5e117522128926d7eabd1ab0f9dcbdbc340331d1"
+        }
+      }
+    },
+    {
+      "key": "char_07",
+      "name": "Kai",
+      "file": "kai",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/kai-idle.png",
+          "sha256": "2380ce7ccd6e85bedfaf67e7132e17e16edaab2753c75fde05abfedc30e743aa"
+        },
+        "run": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/kai-run.png",
+          "sha256": "5f6d3fa24b506cef2198678cda5bbecb0c612fa51cb946e1c770c64bb75d33d4"
+        }
+      }
+    },
+    {
+      "key": "char_08",
+      "name": "Noor",
+      "file": "noor",
+      "family": "bumblebee",
+      "layout": {
+        "width": 32,
+        "height": 32,
+        "framesPerDirection": 4,
+        "idleFps": 4,
+        "runFps": 8,
+        "labelOffset": 28
+      },
+      "sheets": {
+        "idle": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/noor-idle.png",
+          "sha256": "b88f8352947ee1f3627ea412e774e22df983d7eec6f40bf5fe09f987130926cf"
+        },
+        "run": {
+          "path": "frontend/public/assets/characters/bumblebee/v1/noor-run.png",
+          "sha256": "dcc19aa83739ddca1b67ae8568fe62f782dfe0143d8f960af3d6388a7e6a97ba"
+        }
+      }
+    }
+  ],
+  "items": [
+    {
+      "key": "bed_basic",
+      "name": "Cozy bed",
+      "action": "sleep",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 92,
+            "y": 16,
+            "w": 42,
+            "h": 33
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 92,
+            "y": 16,
+            "w": 42,
+            "h": 33
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "sofa_basic",
+      "name": "Little sofa",
+      "action": "sit",
+      "proposedCapacity": 2,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 17,
+            "y": 1156,
+            "w": 47,
+            "h": 28
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 17,
+            "y": 1156,
+            "w": 47,
+            "h": 28
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "bed_cream",
+      "name": "Cream bed",
+      "action": "sleep",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 92,
+            "y": 48,
+            "w": 42,
+            "h": 33
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 92,
+            "y": 48,
+            "w": 42,
+            "h": 33
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "bed_red",
+      "name": "Red daybed",
+      "action": "sleep",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 128,
+            "y": 288,
+            "w": 32,
+            "h": 26
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 128,
+            "y": 288,
+            "w": 32,
+            "h": 26
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "bed_tall_cream",
+      "name": "Tall cream bed",
+      "action": "sleep",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 144,
+            "y": 80,
+            "w": 32,
+            "h": 49
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 144,
+            "y": 80,
+            "w": 32,
+            "h": 49
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "bed_tall_blue",
+      "name": "Tall blue bed",
+      "action": "sleep",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 3
+          },
+          "sprite": {
+            "x": 188,
+            "y": 80,
+            "w": 40,
+            "h": 49
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 3
+          },
+          "sprite": {
+            "x": 188,
+            "y": 80,
+            "w": 40,
+            "h": 49
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "sofa_cream",
+      "name": "Cream sofa",
+      "action": "sit",
+      "proposedCapacity": 2,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 64,
+            "y": 1156,
+            "w": 48,
+            "h": 28
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 64,
+            "y": 1156,
+            "w": 48,
+            "h": 28
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "sofa_tan",
+      "name": "Tan loveseat",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 112,
+            "y": 1156,
+            "w": 32,
+            "h": 28
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 112,
+            "y": 1156,
+            "w": 32,
+            "h": 28
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "bench",
+      "name": "Long bench",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "sprite": {
+            "x": 116,
+            "y": 215,
+            "w": 40,
+            "h": 23
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "sprite": {
+            "x": 116,
+            "y": 215,
+            "w": 40,
+            "h": 23
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "stool",
+      "name": "Round stool",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 96,
+            "y": 208,
+            "w": 16,
+            "h": 16
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 96,
+            "y": 208,
+            "w": 16,
+            "h": 16
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "study_chair",
+      "name": "Study chair",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 16,
+            "y": 616,
+            "w": 16,
+            "h": 16
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 16,
+            "y": 616,
+            "w": 16,
+            "h": 16
+          },
+          "path": "frontend/public/assets/limezu/interiors.png"
+        }
+      ]
+    },
+    {
+      "key": "dining_chair_oak",
+      "name": "Oak dining chair",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 320,
+            "y": 162,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 320,
+            "y": 162,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 206,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 206,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 166,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 166,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 186,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 186,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        }
+      ]
+    },
+    {
+      "key": "dining_chair_cream",
+      "name": "Cream dining chair",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 300,
+            "y": 162,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 300,
+            "y": 162,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 146,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 146,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 106,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 106,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 126,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 126,
+            "y": 138,
+            "w": 16,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        }
+      ]
+    },
+    {
+      "key": "dining_bench_oak",
+      "name": "Oak dining bench",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "sprite": {
+            "x": 264,
+            "y": 162,
+            "w": 32,
+            "h": 16
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 1
+          },
+          "sprite": {
+            "x": 264,
+            "y": 162,
+            "w": 32,
+            "h": 16
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "bed_double_blue",
+      "name": "Blue double bed",
+      "action": "sleep",
+      "proposedCapacity": 2,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 3
+          },
+          "sprite": {
+            "x": 2,
+            "y": 102,
+            "w": 48,
+            "h": 56
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 3
+          },
+          "sprite": {
+            "x": 2,
+            "y": 102,
+            "w": 48,
+            "h": 56
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "bed_double_olive",
+      "name": "Olive double bed",
+      "action": "sleep",
+      "proposedCapacity": 2,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 3
+          },
+          "sprite": {
+            "x": 54,
+            "y": 102,
+            "w": 48,
+            "h": 56
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 3
+          },
+          "sprite": {
+            "x": 54,
+            "y": 102,
+            "w": 48,
+            "h": 56
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "bed_single_grey",
+      "name": "Grey single bed",
+      "action": "sleep",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 106,
+            "y": 102,
+            "w": 32,
+            "h": 55
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 106,
+            "y": 102,
+            "w": 32,
+            "h": 55
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "vanity_stool",
+      "name": "Vanity stool",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 255,
+            "y": 409,
+            "w": 12,
+            "h": 10
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 255,
+            "y": 409,
+            "w": 12,
+            "h": 10
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "bedroom_bench_cream",
+      "name": "Upholstered bed bench",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "sprite": {
+            "x": 142,
+            "y": 102,
+            "w": 32,
+            "h": 16
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 1
+          },
+          "sprite": {
+            "x": 142,
+            "y": 102,
+            "w": 32,
+            "h": 16
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "study_rolling_chair",
+      "name": "Rolling office chair",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 136,
+            "y": 409,
+            "w": 16,
+            "h": 26
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 136,
+            "y": 409,
+            "w": 16,
+            "h": 26
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "sofa_cozy_rose",
+      "name": "Rose cosy sofa",
+      "action": "sit",
+      "proposedCapacity": 2,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 394,
+            "y": 341,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 394,
+            "y": 341,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 38,
+            "y": 364,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 38,
+            "y": 364,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 194,
+            "y": 312,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 194,
+            "y": 312,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 2,
+            "y": 364,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 2,
+            "y": 364,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        }
+      ]
+    },
+    {
+      "key": "sofa_cozy_grey",
+      "name": "Grey cosy sofa",
+      "action": "sit",
+      "proposedCapacity": 2,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 342,
+            "y": 341,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 342,
+            "y": 341,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 158,
+            "y": 312,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 158,
+            "y": 312,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": false,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 70,
+            "y": 312,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 180,
+          "flipped": true,
+          "footprint": {
+            "w": 3,
+            "h": 2
+          },
+          "sprite": {
+            "x": 70,
+            "y": 312,
+            "w": 48,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 122,
+            "y": 312,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 3
+          },
+          "sprite": {
+            "x": 122,
+            "y": 312,
+            "w": 32,
+            "h": 48
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        }
+      ]
+    },
+    {
+      "key": "armchair_cozy_cream",
+      "name": "Cream cosy armchair",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 2,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 2,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 38,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 38,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 2,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 2,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        }
+      ]
+    },
+    {
+      "key": "armchair_cozy_grey",
+      "name": "Grey cosy armchair",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 38,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 38,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 110,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 90,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 110,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 74,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        },
+        {
+          "rotation": 270,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 74,
+            "y": 2,
+            "w": 32,
+            "h": 32
+          },
+          "path": "frontend/public/assets/rooms/facings.png"
+        }
+      ]
+    },
+    {
+      "key": "sofa_reading_blue",
+      "name": "Compact reading sofa",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 446,
+            "y": 341,
+            "w": 18,
+            "h": 23
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 2,
+            "h": 2
+          },
+          "sprite": {
+            "x": 446,
+            "y": 341,
+            "w": 18,
+            "h": 23
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    },
+    {
+      "key": "stool_round_oak",
+      "name": "Round oak stool",
+      "action": "sit",
+      "proposedCapacity": 1,
+      "capacityStatus": "Proposal only; approve using both character families before enabling.",
+      "views": [
+        {
+          "rotation": 0,
+          "flipped": false,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 468,
+            "y": 341,
+            "w": 16,
+            "h": 16
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        },
+        {
+          "rotation": 0,
+          "flipped": true,
+          "footprint": {
+            "w": 1,
+            "h": 1
+          },
+          "sprite": {
+            "x": 468,
+            "y": 341,
+            "w": 16,
+            "h": 16
+          },
+          "path": "frontend/public/assets/rooms/furniture.png"
+        }
+      ]
+    }
+  ]
+}

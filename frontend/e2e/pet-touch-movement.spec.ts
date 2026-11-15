@@ -39,6 +39,16 @@ async function tapPet(page: Page) {
 
 /** Choose an actual canvas hit, away from pets and UI overlays, without moving any entity in code. */
 async function floor(page: Page) {
+  // Entering/leaving Edit resizes the canvas. Wait for its observer and a
+  // rendered frame before deriving a target from the camera's world view.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        window.__roomScene!.events.once('postupdate', () =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      }),
+  );
   return page.evaluate(
     ({ cols, rows, size, wall }) => {
       const state = window.__roomScene!.debugState()!;
@@ -51,6 +61,8 @@ async function floor(page: Page) {
           const distance = Math.hypot(wx - state.mine.x, wy - state.mine.y);
           if (distance < 48 || state.pets.some((pet) => Math.hypot(wx - pet.x, wy - pet.y) < 64))
             continue;
+          // A tap on your partner's own tile offers a wave rather than a walk (#112), so aim elsewhere.
+          if (state.theirs && Math.hypot(wx - state.theirs.x, wy - state.theirs.y) < 24) continue;
           const point = state.tileToScreen({ x, y });
           if (document.elementFromPoint(point.x, point.y)?.tagName !== 'CANVAS') continue;
           choices.push({ ...point, wx, wy, distance });
@@ -118,6 +130,8 @@ test('touch throw renders a ball and both partners can still walk and change roo
   await setup(home);
   const a = home.a.page,
     b = home.b.page;
+  await tapPet(a);
+  await a.getByRole('button', { name: /^Play with/ }).tap();
   // Keep a sampler so a short flight cannot be missed between browser polls.
   await a.evaluate(() => {
     const events: unknown[] = [];
@@ -135,8 +149,6 @@ test('touch throw renders a ball and both partners can still walk and change roo
     };
     requestAnimationFrame(sample);
   });
-  await tapPet(a);
-  await a.getByRole('button', { name: /^Play with/ }).tap();
   const target = await floor(a);
   await a.touchscreen.tap(target.x, target.y);
   await expect

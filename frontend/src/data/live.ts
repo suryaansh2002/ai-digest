@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { SeatClaim } from '../game/furnitureProtocol';
 
 export type PresenceMeta = {
   user_id: string;
@@ -7,6 +8,10 @@ export type PresenceMeta = {
   accent_color: string;
   area_id?: string | null;
   view_epoch?: string;
+  furniture_version?: number;
+  furniture_connection?: string;
+  furniture_active?: boolean;
+  furniture_claim?: SeatClaim | null;
 };
 
 export type Connection = 'connecting' | 'connected' | 'reconnecting';

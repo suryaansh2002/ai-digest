@@ -107,10 +107,19 @@ const NO_REACTION = { lift: 0, dx: 0, scaleX: 1, scaleY: 1, angle: 0 };
 const BALL_LIFETIME_S = 12;
 const CARRY_MAX_S = 10;
 const CARRY_RETARGET_S = 1;
+// Host state goes out every 500ms: a carry shorter than that could pass between two packets and never show on the
+// partner's phone (or, with the thrower right beside the ball, begin and end in the same frame on this one).
+const MIN_CARRY_S = 1;
 const RELEASE_PX = 10;
 const DROP_S = 0.4;
 const JOY_S = 0.5;
 const CATCH_PX = 9;
+// A welcome (#112): the nearest idle pet walks up to someone who has just arrived, then does its pat reaction.
+const GREET_MAX_S = 8;
+const GREET_REACH_PX = 24;
+const GREET_RETARGET_S = 1;
+const GREET_COOLDOWN_MS = 60_000;
+const GREET_PENDING_MS = 1500;
 const HEART_S = 0.9;
 const SPARKLE_S = 0.6;
 
@@ -135,6 +144,19 @@ export class PetsLayer {
   private carries = new Map<string, Carry>();
   /** Why each pet's last carry ended (read by tests and the development room hook). */
   private carryEnds = new Map<string, string>();
+  /** The pet walking to a new arrival (host only), and a request that waits a moment for the host to take it. */
+  private greeting: {
+    petId: string;
+    returnTo: () => Point | null;
+    left: number;
+    retarget: number;
+    goal: Tile | null;
+  } | null = null;
+  private pendingGreeting: { by: string; returnTo: () => Point | null; expires: number } | null =
+    null;
+  private lastGreeted = new Map<string, number>();
+  /** Called on the host when a greeting reaches the person, so the scene can show the same moment on the other phone. */
+  onGreeted: ((petId: string, point: Point) => void) | null = null;
   private drops = new Map<string, { sprite: Phaser.GameObjects.Image; age: number }>();
 
   constructor(
@@ -198,6 +220,7 @@ export class PetsLayer {
         this.entries.delete(id);
         this.removeBall(id);
         this.endCarry(id, false);
+        if (this.greeting?.petId === id) this.greeting = null;
         this.removeDrop(id);
         this.removeHeart(id);
         this.removeSparkle(id);
@@ -287,6 +310,7 @@ export class PetsLayer {
     }
     this.updateBalls(dtSeconds, hosting);
     this.updateCarries(dtSeconds, hosting);
+    this.updateGreeting(dtSeconds, hosting, now);
     this.updateDrops(dtSeconds);
     this.updateHearts(dtSeconds);
     this.updateSparkles(dtSeconds);
@@ -595,6 +619,87 @@ export class PetsLayer {
     }
   }
 
+  /**
+   * Someone has just arrived and is standing at `returnTo()`: ask for a pet to walk up to them. Both phones ask
+   * (the arriver and the partner who hears about it) but only the pet host acts, so there is one greeting. A
+   * second request from the same person within a minute is ignored. The request lapses if no host takes it.
+   */
+  requestGreeting(by: string, returnTo: () => Point | null, now = Date.now()) {
+    if (now - (this.lastGreeted.get(by) ?? Number.NEGATIVE_INFINITY) < GREET_COOLDOWN_MS) return;
+    this.pendingGreeting = { by, returnTo, expires: now + GREET_PENDING_MS };
+  }
+
+  private updateGreeting(dt: number, hosting: boolean, now: number) {
+    const pending = this.pendingGreeting;
+    if (pending) {
+      if (now > pending.expires) this.pendingGreeting = null;
+      else if (hosting) {
+        this.pendingGreeting = null;
+        this.beginGreeting(pending, now);
+      }
+    }
+    const g = this.greeting;
+    if (!g) return;
+    const e = this.entries.get(g.petId);
+    const point = g.returnTo();
+    g.left -= dt;
+    // Anything else wins: a thrown ball, a pat, a carried ball, a nap, the arriver leaving, or running too long.
+    if (
+      !hosting ||
+      !e ||
+      !point ||
+      g.left <= 0 ||
+      this.balls.has(g.petId) ||
+      e.sim.carrying ||
+      e.sim.sleeping ||
+      e.sim.play > 0
+    ) {
+      this.greeting = null;
+      return;
+    }
+    if (Math.hypot(e.sim.x - point.x, e.sim.y - point.y) <= GREET_REACH_PX) {
+      e.sim.path = [];
+      this.greeting = null;
+      this.react(g.petId, point); // joy, a heart, and it faces them
+      this.onGreeted?.(g.petId, point);
+      return;
+    }
+    g.retarget -= dt;
+    const goal = pxToTile(point.x, point.y);
+    const moved = !g.goal || g.goal.x !== goal.x || g.goal.y !== goal.y;
+    if ((moved && g.retarget <= 0) || !e.sim.path.length) {
+      g.retarget = GREET_RETARGET_S;
+      g.goal = goal;
+      const path = this.pathNear(pxToTile(e.sim.x, e.sim.y), goal);
+      if (!path) {
+        this.greeting = null;
+        return;
+      }
+      e.sim.path = path;
+      e.sim.wait = 0;
+    }
+  }
+
+  private beginGreeting(request: { by: string; returnTo: () => Point | null }, now: number) {
+    const point = request.returnTo();
+    if (!point || this.greeting) return;
+    let best: Entry | null = null;
+    for (const e of this.entries.values()) {
+      if (e.sim.sleeping || e.sim.play > 0 || e.sim.carrying || this.balls.has(e.sim.id)) continue;
+      const d = Math.hypot(e.sim.x - point.x, e.sim.y - point.y);
+      if (!best || d < Math.hypot(best.sim.x - point.x, best.sim.y - point.y)) best = e;
+    }
+    if (!best) return; // nobody is free: no greeting, and the minute is not spent
+    this.lastGreeted.set(request.by, now);
+    this.greeting = {
+      petId: best.sim.id,
+      returnTo: request.returnTo,
+      left: GREET_MAX_S,
+      retarget: 0,
+      goal: null,
+    };
+  }
+
   private updateCarries(dt: number, hosting: boolean) {
     for (const e of this.entries.values()) {
       const id = e.sim.id;
@@ -651,7 +756,8 @@ export class PetsLayer {
       here.y === stop.y &&
       Math.hypot(e.sim.x - c.x, e.sim.y - c.y) <= RELEASE_PX
     ) {
-      this.endCarry(e.sim.id, true);
+      // Arrived: keep holding the ball until both phones have had time to show it, then put it down.
+      if (carry.age >= MIN_CARRY_S) this.endCarry(e.sim.id, true);
       return true;
     }
     const moved = !carry.goal || carry.goal.x !== goal.x || carry.goal.y !== goal.y;
@@ -759,6 +865,7 @@ export class PetsLayer {
               }
             : null,
         carrying: e.sim.carrying,
+        greeting: this.greeting?.petId === e.sim.id,
         carryEnd: this.carryEnds.get(e.sim.id) ?? null,
         carryVisual: this.carries.has(e.sim.id)
           ? { x: this.carries.get(e.sim.id)!.sprite.x, y: this.carries.get(e.sim.id)!.sprite.y }
@@ -782,6 +889,9 @@ export class PetsLayer {
     for (const id of [...this.drops.keys()]) this.removeDrop(id);
     for (const id of this.hearts.keys()) this.removeHeart(id);
     for (const id of this.sparkles.keys()) this.removeSparkle(id);
+    this.greeting = null;
+    this.pendingGreeting = null;
+    this.onGreeted = null;
     this.prepareThrow(null);
   }
 }

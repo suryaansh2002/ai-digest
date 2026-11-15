@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 1,
+  "status": "Visual candidates only; no runtime interaction enabled or art approval implied.",
+  "coordinates": "Native furniture crop pixels. Sitting anchor = hips; sleeping anchor = head centre. Review anchors are not production grid/pathfinding coordinates.",
+  "default": "deny",
+  "items": {
+    "bed_basic": {
+      "action": "sleep",
+      "capacity": 1,
+      "sleepLength": "compact",
+      "views": { "0": { "facing": "down", "spots": [[21, 7]], "foreground": [[3, 18, 36, 12]] } }
+    },
+    "bed_cream": {
+      "action": "sleep",
+      "capacity": 1,
+      "sleepLength": "compact",
+      "views": { "0": { "facing": "down", "spots": [[21, 7]], "foreground": [[3, 18, 36, 12]] } }
+    },
+    "bed_red": {
+      "action": "sleep",
+      "capacity": 1,
+      "sleepLength": "compact",
+      "views": { "0": { "facing": "down", "spots": [[16, 6]], "foreground": [[3, 16, 26, 8]] } }
+    },
+    "bed_tall_cream": {
+      "action": "sleep",
+      "capacity": 1,
+      "sleepLength": "full",
+      "views": { "0": { "facing": "down", "spots": [[16, 10]], "foreground": [[3, 22, 26, 23]] } }
+    },
+    "bed_tall_blue": {
+      "action": "sleep",
+      "capacity": 1,
+      "sleepLength": "full",
+      "views": { "0": { "facing": "down", "spots": [[20, 10]], "foreground": [[3, 22, 34, 23]] } }
+    },
+    "bed_double_blue": {
+      "action": "sleep",
+      "capacity": 2,
+      "sleepLength": "full",
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [
+            [15, 11],
+            [33, 11]
+          ],
+          "foreground": [[3, 25, 42, 24]]
+        }
+      }
+    },
+    "bed_double_olive": {
+      "action": "sleep",
+      "capacity": 2,
+      "sleepLength": "full",
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [
+            [15, 11],
+            [33, 11]
+          ],
+          "foreground": [[3, 25, 42, 24]]
+        }
+      }
+    },
+    "bed_single_grey": {
+      "action": "sleep",
+      "capacity": 1,
+      "sleepLength": "full",
+      "views": { "0": { "facing": "down", "spots": [[16, 11]], "foreground": [[3, 25, 26, 24]] } }
+    },
+    "sofa_basic": {
+      "action": "sit",
+      "capacity": 2,
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [
+            [14, 19],
+            [33, 19]
+          ]
+        }
+      }
+    },
+    "sofa_cream": {
+      "action": "sit",
+      "capacity": 2,
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [
+            [14, 19],
+            [34, 19]
+          ]
+        }
+      }
+    },
+    "sofa_tan": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[16, 19]] } }
+    },
+    "sofa_cozy_rose": {
+      "action": "sit",
+      "capacity": 2,
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [
+            [14, 23],
+            [34, 23]
+          ],
+          "foreground": [
+            [0, 18, 7, 14],
+            [41, 18, 7, 14]
+          ]
+        },
+        "90": {
+          "facing": "left",
+          "spots": [
+            [14, 16],
+            [14, 36]
+          ],
+          "foreground": [[25, 0, 7, 48]]
+        },
+        "180": {
+          "facing": "up",
+          "spots": [
+            [34, 10],
+            [14, 10]
+          ],
+          "foreground": [[0, 8, 48, 24]]
+        },
+        "270": {
+          "facing": "right",
+          "spots": [
+            [18, 36],
+            [18, 16]
+          ],
+          "foreground": [[0, 0, 7, 48]]
+        }
+      }
+    },
+    "sofa_cozy_grey": {
+      "action": "sit",
+      "capacity": 2,
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [
+            [14, 22],
+            [34, 22]
+          ],
+          "foreground": [
+            [0, 18, 7, 14],
+            [41, 18, 7, 14]
+          ]
+        },
+        "90": {
+          "facing": "left",
+          "spots": [
+            [14, 16],
+            [14, 36]
+          ],
+          "foreground": [[25, 0, 7, 48]]
+        },
+        "180": {
+          "facing": "up",
+          "spots": [
+            [34, 10],
+            [14, 10]
+          ],
+          "foreground": [[0, 8, 48, 24]]
+        },
+        "270": {
+          "facing": "right",
+          "spots": [
+            [18, 36],
+            [18, 16]
+          ],
+          "foreground": [[0, 0, 7, 48]]
+        }
+      }
+    },
+    "sofa_reading_blue": {
+      "action": "sit",
+      "capacity": 1,
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [[9, 16]],
+          "foreground": [
+            [0, 14, 3, 9],
+            [15, 14, 3, 9]
+          ]
+        }
+      }
+    },
+    "bench": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[20, 12]] } }
+    },
+    "dining_bench_oak": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[16, 6]] } }
+    },
+    "bedroom_bench_cream": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[16, 6]] } }
+    },
+    "stool": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[8, 8]] } }
+    },
+    "vanity_stool": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[6, 4]] } }
+    },
+    "stool_round_oak": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[8, 5]] } }
+    },
+    "study_chair": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "up", "spots": [[8, 6]], "foreground": [[2, 6, 12, 10]] } }
+    },
+    "study_rolling_chair": {
+      "action": "sit",
+      "capacity": 1,
+      "views": { "0": { "facing": "down", "spots": [[8, 17]] } }
+    },
+    "dining_chair_oak": {
+      "action": "sit",
+      "capacity": 1,
+      "views": {
+        "0": { "facing": "down", "spots": [[8, 21]] },
+        "90": { "facing": "left", "spots": [[7, 20]], "foreground": [[12, 0, 4, 32]] },
+        "180": { "facing": "up", "spots": [[8, 13]], "foreground": [[0, 12, 16, 20]] },
+        "270": { "facing": "right", "spots": [[9, 20]], "foreground": [[0, 0, 4, 32]] }
+      }
+    },
+    "dining_chair_cream": {
+      "action": "sit",
+      "capacity": 1,
+      "views": {
+        "0": { "facing": "down", "spots": [[8, 21]] },
+        "90": { "facing": "left", "spots": [[7, 20]], "foreground": [[12, 0, 4, 32]] },
+        "180": { "facing": "up", "spots": [[8, 13]], "foreground": [[0, 12, 16, 20]] },
+        "270": { "facing": "right", "spots": [[9, 20]], "foreground": [[0, 0, 4, 32]] }
+      }
+    },
+    "armchair_cozy_cream": {
+      "action": "sit",
+      "capacity": 1,
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [[16, 22]],
+          "foreground": [
+            [0, 18, 7, 14],
+            [25, 18, 7, 14]
+          ]
+        },
+        "90": {
+          "disabled": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork."
+        },
+        "270": {
+          "disabled": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork."
+        }
+      }
+    },
+    "armchair_cozy_grey": {
+      "action": "sit",
+      "capacity": 1,
+      "views": {
+        "0": {
+          "facing": "down",
+          "spots": [[16, 22]],
+          "foreground": [
+            [0, 18, 7, 14],
+            [25, 18, 7, 14]
+          ]
+        },
+        "90": {
+          "disabled": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork."
+        },
+        "270": {
+          "disabled": "Quarter-turned chair picture: no reviewed upright seating plane. Needs native side artwork."
+        }
+      }
+    }
+  }
+}

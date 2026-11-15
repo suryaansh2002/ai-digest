@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../src/game/catalog';
 import {
+  COSY,
   GARDEN_DISCOUNT,
   INDOOR_BANDS,
   MINIGAMES,
@@ -51,6 +52,22 @@ describe('rewards match the database', () => {
     const sql = latestDefinition('award_game_coins');
     expect(sql).toMatch(new RegExp(`v_per_game int := ${MINIGAMES.coinsPerGame};`));
     expect(sql).toMatch(new RegExp(`v_daily_cap int := ${MINIGAMES.dailyCapPerPerson};`));
+  });
+
+  it('cosy-time coins in claim_cosy_time (issue #23)', () => {
+    const sql = latestDefinition('claim_cosy_time');
+    expect(sql).toMatch(new RegExp(`c_amount constant integer := ${COSY.coinsPerClaim};`));
+    expect(sql).toMatch(new RegExp(`c_cap constant integer := ${COSY.claimsPerDayPerPerson};`));
+    expect(sql).toMatch(
+      new RegExp(`c_gap constant interval := interval '${COSY.minGapSeconds} seconds';`),
+    );
+  });
+
+  it('cosy time stays a garnish: the house earns at most 12 a day from it', () => {
+    expect(2 * COSY.coinsPerClaim * COSY.claimsPerDayPerPerson).toBe(12);
+    expect(2 * COSY.coinsPerClaim * COSY.claimsPerDayPerPerson).toBeLessThan(
+      dailyIncome(SCENARIOS[2]).total / 2,
+    );
   });
 
   it('starting coins and egg price', () => {

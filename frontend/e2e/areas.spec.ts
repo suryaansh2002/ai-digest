@@ -27,6 +27,8 @@ test('room purchases, rename, local presence and furniture stay in their own roo
     .info()
     .attach('room-purchase-confirmation', { body: await a.screenshot(), contentType: 'image/png' });
   await a.getByRole('button', { name: 'Buy room for 200 coins' }).click();
+  await expect(a.getByRole('dialog')).toBeHidden();
+  await a.getByRole('button', { name: 'Rooms', exact: true }).click();
   await expect(a.getByText('5 / 6 rooms')).toBeVisible();
   await test
     .info()
@@ -109,7 +111,8 @@ test('room purchases, rename, local presence and furniture stay in their own roo
     state.items.find((item) => item.item_key === 'stool')?.flipped,
   );
   expect(await b.evaluate(() => window.__roomScene?.debugState()?.visibleItemIds.length)).toBe(4);
-  await a.getByRole('button', { name: 'Rooms', exact: true }).click();
+  // Still in Edit: the room name chip (not the toolbar) is how you change rooms from here.
+  await a.getByRole('button', { name: 'Current room', exact: true }).click();
   await expect(a.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
   await a.getByRole('button', { name: 'Enter Living room (Living room 1)', exact: true }).click();
   await expect(a.getByRole('button', { name: 'Done', exact: true })).toBeHidden();

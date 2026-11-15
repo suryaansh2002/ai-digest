@@ -1,0 +1,33 @@
+{
+  "status": "offline checks only; Review A pending",
+  "objects": 10,
+  "views": 20,
+  "characters": 8,
+  "tv_channels": 3,
+  "music_loops": 3,
+  "audio_bytes": 848948,
+  "static_checks": [
+    "all view images decoded",
+    "distinct OFF/ON states",
+    "output hashes",
+    "12 GIF frames",
+    "documentation links/fences",
+    "byte-for-byte generator check",
+    "current catalogue check"
+  ],
+  "behaviour_checks": {
+    "initial_passed": 8,
+    "affected_and_new_passed": 5,
+    "distinct_passed": 10,
+    "full_suites_rerun": false
+  },
+  "not_run": [
+    "browser",
+    "speaker playback",
+    "Phaser",
+    "database",
+    "full application tests",
+    "physical iPhone"
+  ],
+  "services_started": false
+}

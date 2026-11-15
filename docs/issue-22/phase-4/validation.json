@@ -1,0 +1,102 @@
+{
+  "issue": 22,
+  "phase": 4,
+  "date": "2026-11-13",
+  "status": "implemented locally; Review C pending",
+  "branch": "feature/22-shared-object-interactions",
+  "previous_phase_pushed_commit": "a5993bb",
+  "frontend": {
+    "distinct_targeted_passes": 84,
+    "new_tests": 19,
+    "affected_existing_tests": 65,
+    "full_suite": false,
+    "note": "64 initial passes, 11 remaining/new jsdom/effects passes, two additional lifecycle passes and seven affected asset/catalogue/sheet passes; only failed/affected/new subsets repeated."
+  },
+  "backend": {
+    "targeted_browser_fixture_passes": 15,
+    "full_suite": false
+  },
+  "browser": {
+    "distinct_journeys": 8,
+    "chromium_passes": 4,
+    "webkit_passes": 4,
+    "preserved_passes_before_last_run": 7,
+    "last_run_stats": {
+      "startTime": "2026-11-13T07:57:22.453Z",
+      "duration": 23359.415,
+      "expected": 1,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "workers": 1,
+    "note": "Across selected runs. Initial failed/interrupted runs remain in ignored logs; never claimed as uninterrupted first-green. Remaining lists validated before services. No successful journey intentionally repeated.",
+    "audio": {
+      "chromium": "Native single-context listening, track follow/stop and six native decoded clips pass; output destination muted.",
+      "windows_webkit": "No realtime/offline Web Audio API. Real unavailable-sound controls, sharing and visuals verified; no native playback/PCM claim."
+    },
+    "corrections": [
+      "Disable unused Phaser sound context",
+      "Use an in-bounds floor target and null-safe scene remount poll",
+      "Guard absent WebKit audio APIs in test-only speaker suppression",
+      "Disable unrelated arrival notifications through a scoped test preference",
+      "Arrange capabilities while both app pages are inactive; guard test preference access on about:blank"
+    ]
+  },
+  "assets": {
+    "sheet_frames": 22,
+    "new_runtime_wavs": 6,
+    "new_wav_bytes": 845064,
+    "registered_short_cues": 35,
+    "short_cue_bytes": 520928,
+    "generated_outputs_reproduced": true
+  },
+  "static": [
+    "TypeScript",
+    "changed-file ESLint/Prettier",
+    "Ruff/format",
+    "167-row catalogue and guide sync",
+    "35 short-cue audio recipe check",
+    "original media asset generation --check",
+    "final dotenv-free production/PWA build"
+  ],
+  "production_precache": {
+    "entries": 107,
+    "KiB": 4102.67,
+    "phase3_KiB": 3262.45
+  },
+  "gallery": {
+    "capture_pairs": 16,
+    "original_pngs": 32,
+    "sha256_verified": true,
+    "manifest": "captures.json",
+    "sound_auditions": "six raw shipped files, explicit playback, 30% starting volume"
+  },
+  "limits": [
+    "No physical iPhone/PWA listening or performance approval",
+    "Windows WebKit native audio unavailable",
+    "Luke and Ari represent both families; not all eight runtime combinations",
+    "Broader races/offline/upgrade and longer resource stress remain Phase 5/6",
+    "Not a full pre-PR gate"
+  ],
+  "cleanup": {
+    "fixture_accounts_rows_uploads": "cleaned by coordinator on each run",
+    "owned_api_app_servers": "stopped",
+    "disposable_supabase_stacks": "stopped between runs",
+    "docker_desktop": "stopped; process absence verified",
+    "persistent_preview": false,
+    "hosted_changes": false,
+    "paid_services_or_CI_changes": false
+  },
+  "source_sha256": {
+    "frontend/src/game/createGame.ts": "cd75afe1f221289e866f554f67d0181e47d4cd19d775a518ebbee7ba4594a8e8",
+    "frontend/src/game/catalog.ts": "d08d0e57411cdbb40cacbc44c35c44509b4b06a93d35a05e5374b6f965face71",
+    "frontend/src/game/entities/MediaEffectsLayer.ts": "8fc7bdf6105cfc041db3366da1e059fa499cfe3d687c76badc71419399b6df9d",
+    "frontend/src/lib/audioEngine.ts": "05e20f50915b41f8f5d29dacd09968db91f38338eef79d89bad2c28da4fde4b3",
+    "frontend/src/lib/audioBuffers.ts": "c2787062a429c977f11cda42917ef10a06e1bd126bb13c4cf3d54a8ae04de8c3",
+    "frontend/src/features/room/objectListening.ts": "9ca482ae406dc53c87d18d677075cf00084cdf58af768047ded3f4af03f5a630",
+    "frontend/src/features/room/objectActions.ts": "6c2c419d7aadbaf6bcb4a7f09a8e97a7780424fa166c5e27509ee56d4d945f15",
+    "frontend/src/features/room/ObjectControls.tsx": "4769a55ef7ac3e15e171f62150b8217377e301526a45dbe8f55d16e9add4600c",
+    "frontend/e2e/object-media.spec.ts": "a9c3872e847645e9b699503975055da39fa92f2222d7bd6f2b45cb5f58a21b4a"
+  }
+}

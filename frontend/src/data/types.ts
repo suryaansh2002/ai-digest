@@ -7,6 +7,10 @@ export type Profile = {
 };
 
 export type Room = {
+  /** Missing before the additive interactive-object migration. */
+  object_contract_version?: 1;
+  /** Absent before 0022; partial/unknown modern contracts are invalid for styling. */
+  area_theme_contract_version?: 1;
   id: string;
   name: string;
   invite_code: string;
@@ -26,6 +30,10 @@ export type Room = {
 };
 
 export type Area = {
+  /** These fields arrive together on servers with migration 0022. */
+  wall_key?: string;
+  floor_key?: string;
+  theme_revision?: number;
   id: string;
   room_id: string;
   template_key: string;

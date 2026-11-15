@@ -23,7 +23,7 @@ const FLOORS: Record<string, FloorTheme> = {
 
 /** Unknown keys fall back to the default so a bad value never breaks the room. */
 export function wallFrame(key: string, x: number, y: number, wallRows: number) {
-  const { row } = WALLS[key] ?? WALLS.wall_default;
+  const { row } = Object.hasOwn(WALLS, key) ? WALLS[key] : WALLS.wall_default;
   // Use the centre tile of each block (col 8 / col 5) so the wall tiles seamlessly sideways;
   // the block's outer columns carry a vertical border that would show as seams.
   void x;
@@ -33,6 +33,6 @@ export function wallFrame(key: string, x: number, y: number, wallRows: number) {
 }
 
 export function floorFrame(key: string, x: number, y: number) {
-  const { row } = FLOORS[key] ?? FLOORS.floor_default;
+  const { row } = Object.hasOwn(FLOORS, key) ? FLOORS[key] : FLOORS.floor_default;
   return frame(11 + (x % 3), row + (y % 2));
 }

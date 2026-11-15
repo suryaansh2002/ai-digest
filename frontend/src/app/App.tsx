@@ -23,6 +23,7 @@ import { displayStreak } from '../lib/streak';
 import { InstallHint } from '../ui/InstallHint';
 import { UpdateBanner } from '../ui/UpdateBanner';
 import { LoadError } from '../ui/LoadError';
+import { cancelAreaStyle, startAreaStyleLifecycle } from '../data/areaStyles';
 
 const TABS = [
   { id: 'room', label: 'Room', icon: '🏠' },
@@ -51,6 +52,10 @@ export function App() {
   const online = useOnline((s) => s.online);
   const fromSnapshot = useSession((s) => s.fromSnapshot);
   const { status, room, authMessage } = useSession();
+  useEffect(() => startAreaStyleLifecycle(), []);
+  useEffect(() => {
+    if (settingsOpen || (tab !== 'room' && tab !== 'shop')) cancelAreaStyle();
+  }, [settingsOpen, tab]);
   const partner = useLive((s) => s.partner);
   useEffect(() => startSession(), []);
   useEffect(() => {
@@ -150,10 +155,18 @@ export function App() {
             </p>
           )}
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {tab === 'room' ? (
-              <RoomView />
-            ) : tab === 'shop' ? (
-              <ShopPanel />
+            {tab === 'room' || tab === 'shop' ? (
+              <div className="relative h-full">
+                <div
+                  className={
+                    tab === 'room' ? 'h-full' : 'pointer-events-none invisible absolute inset-0'
+                  }
+                  aria-hidden={tab !== 'room'}
+                >
+                  <RoomView active={tab === 'room'} />
+                </div>
+                {tab === 'shop' && <ShopPanel />}
+              </div>
             ) : tab === 'pets' ? (
               <PetsPage />
             ) : tab === 'quests' ? (

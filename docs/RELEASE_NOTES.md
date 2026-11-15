@@ -1,5 +1,115 @@
 # Release notes
 
+## 15 November 2026: together moments, and why a piece will not turn
+
+Four pull requests (#130, #131, #132 and #135), one database migration (0028) and one new server endpoint.
+
+### Together moments (#23)
+
+- **Hearts when you share a piece.** When you and your partner are both settled on the same sofa, bench or bed, little hearts float up between you, on both phones. Not while someone is still walking over. With reduced motion there is one still heart instead.
+- **A little reward for cosy time.** Stay together for about 30 seconds and the house earns **+2 coins for each of you**, up to **3 times a day each** (at most 12 a day), into the shared wallet. The day follows your room's time zone. The limit is kept by the database, not by the app. Honest limit: the server can't see that you were really sitting together, so a modified app could claim it; the amount is small and capped on purpose.
+- **Sleep mode.** Lying down in a bed dims your screen to a calm **Zzz**. **Tap anywhere to wake up**, or use **Stand up** or **Edit** as usual: they stay reachable. Leaving the app or going offline wakes you. Your partner just sees your character asleep in the room.
+- **Goodnight.** When you go to sleep, your partner can get "**<you> went to bed.**", at most once every six hours. Switch it off under **Settings → Notifications → Tell <partner> when I go to bed** (on by default, on this device).
+
+### Why a piece will not turn (#109)
+
+- When you select a piece that can't turn in **Edit**, the reason now shows right under its name, not only as a tooltip: wall pieces ("hangs on the wall"), pieces that look the same from every side (plants, floor lamps, stools, round tables) and the **65 pieces that only have a front drawing so far** ("can't turn yet"). A test now makes every new Shop item either turn or say why. The missing side artwork is tracked in #133.
+
+### Behind the scenes (#127)
+
+- The local pre-merge check is steadier: it reports every cheap error at once, names failing tests, says when the machine slept (instead of failing), reuses unchanged backend results, runs the most failure-prone journeys first and says whether a failure happens every time or sometimes. Disposable test stacks start more reliably. A WebKit bug that made drop-down menus (TV channel, record player track) too short on iPhone is fixed.
+
+### What was applied
+
+- **Migration 0028** was applied to the live database on 15 November, after a read-only check and a rehearsal that rolled itself back: the house, wallet and memberships were identical before and after. It adds a locked-down table for the daily claims, one function (`claim_cosy_time`, signed-in members only) and one server-only column for the goodnight cooldown.
+- **Server:** the goodnight notification needs the new `/v1/presence/asleep` endpoint, which is in the code but **has not been deployed to the server yet**. Until it is, nothing is sent when you go to bed; everything else on this page works.
+- **Not done:** a check on a real iPhone: how the hearts and the sleep screen look and feel, touch targets, and a goodnight notification arriving.
+
+## 14 November 2026: lights, TV and music you share, and finding furniture
+
+Two pull requests (#126 and #128, with a first phase of #116), one database migration (0027) and a catalogue update. No server change.
+
+### Lights, a TV, a record player and a piano (#22)
+
+- **Six lamps and the fireplace can be switched on and off, and the state is shared.** Your partner sees it light up, it survives a reload, and it is saved. In the room dock, **Relax is now Interact**: it lists the objects you can switch (and still the seats and beds). You can also just tap an object in the room.
+- **Three new pieces in the Shop** (all in the Living room collection): the **Walnut TV** (120 coins, three channels: Aquarium, Cosy scenery and Little programme), the **Oak record player** (90 coins, three tracks: Calm, Playful and Evening) and the **Little upright piano** (160 coins, play the notes C, E and G). The artwork and the music are original, made for Pocket Home, so there is no outside licence involved.
+- **Sound only plays on a phone where you ask for it.** Switching the record player on, or choosing a track, is shared; hearing it is local: tap **Listen here**, and **Stop listening** to end it. Your partner's phone never starts music because of what you did. Music keeps playing when you close Interact so you can walk about; leaving the room, switching accounts, hiding the app or muting stops it, and it does not start again by itself. Piano notes are always just on your own phone.
+- **Storing or selling an object switches it off**, and moving it to another room does too. Two people changing the same object at once is settled safely: the second change is told it was out of date instead of overwriting the first.
+- **Offline,** the last confirmed state of each object is shown read only. A saved copy from an older version shows the state as unavailable instead of guessing.
+
+### Finding furniture: search, rooms and favourites (#116, first phase)
+
+- In the **Shop** (Furniture and Decor tabs) and in the **Edit Inventory** there is now a **name search**, **room chips** (Bedroom, Kitchen, Living room, Bathroom, Study) and **favourites**. Search and a room work together, and a line under them says how much is hidden ("Showing 9 of 88") with a **Show everything** link.
+- Tap the **☆** on a piece to star it; the **★ Favourites** chip shows only your stars, with a count. **Favourites are personal**: they belong to you, on this phone, and stay after you close the app; your partner has their own and they are not shared between phones. Saved arrangements (the other half of #116) are still to come.
+
+### Fixes
+
+- Tapping the tile **behind or beside your partner** now walks there, as it should. After the welcome-and-wave change, only a tap on your partner's own tile offers **Wave**.
+
+### What was applied
+
+- **Migration 0027** (object state) was applied to the live database on 14 November, in one transaction, after a read-only check: the house, areas, coins and items were identical before and after, and no existing price changed. The six new columns and the `set_item_state` function are in place, and no object is switched on.
+- **The catalogue update** was applied the same day: the three new pieces (167 pieces in all), which pieces can be switched or played, and **all eight beds can now be turned** (this was the step still outstanding from 13 November). Turning a bed is accepted by the server from now on.
+- Nothing was needed on the server.
+- **Not done:** a check on a real iPhone: listening and interruptions (a call, locking the screen, another app's audio), touch targets, performance, and how the Edit bar, the beds, the welcome and the filters look and feel on the device. Several of the browser checks behind these changes were run in pieces rather than as one uninterrupted pass; the PR descriptions say which.
+
+## 13 November 2026, later: a steadier Edit mode, turning beds and a warm welcome
+
+Three pull requests (#122, #123, #124). No database migration and no server change.
+
+### Edit mode no longer moves the room (#107)
+
+- Tapping **Edit** used to shrink the game area, so the whole room jumped up and covered the room name. The toolbar now **floats over the room** like the dock and takes no space from it, so the room stays exactly where it is when you start and stop editing. On a short landscape screen it becomes a strip at the right.
+- **Rotate is always on the bar**, next to **Flip**, **Inventory** and **Store** (and **Place** and **Cancel** while placing), with **Done** as the one pink button. When the selected piece can't turn, Rotate is greyed out and its tooltip says why. The **Rooms** button is gone from the toolbar.
+- The **room name** at the top left now stays in place and is a button: tap it to open the room list, also while editing.
+
+### Every bed turns, and turned armchairs can be sat in (#108)
+
+- **All eight beds** (including the Olive and Blue double beds) now **rotate to the right and left**. The head ends up on the side, and the footprint swaps for beds that are not square. They turn like the rugs do, by an exact quarter turn of the same picture, which reads as the same bed from the other way. If genuine side-view artwork turns up, it can replace these.
+- You can **sleep in a turned bed**, alone or two together on a double bed, in either direction. The sleepers lie along the bed with their heads on the pillows.
+- Both **cosy armchairs can be sat in when turned**, facing along the seat.
+
+### A warm welcome, and a wave (#112)
+
+- When you **open the app and your partner is already home** in the living room, a pet that is free (not asleep, not playing) **walks up to you and does its heart reaction**, and your partner sees it too. It happens at most once every ten minutes and only for a real arrival, not when the app reconnects. A thrown ball or a pat takes over at once, and it never touches your controls. It is separate from the "come home" notification and needs no setting.
+- **Wave to your partner:** tap their character when they are in the room, then **Wave**. A 👋 shows over you for about two seconds on both phones (still, with reduced motion), the same for all eight characters. You can wave once every few seconds. It is only a gesture: nothing is saved, no notification, no coins.
+
+### What was applied, and what is still to do
+
+- Nothing was needed on the server or the database for these three changes.
+- **The live catalogue update for the beds** (their allowed turns) was applied on 14 November, see above. Until then the server would have refused to rotate a bed.
+- **Not done:** a check on a real iPhone (the Edit bar over a small phone's room, how the turned beds and the lying and sitting figures look, and how the greeting and the wave feel).
+
+## 13 November 2026
+
+Each room now has its own walls and floor, and you and your partner can sit and sleep on furniture together. Two pull requests (#103, #104), one database migration (0026) and no server change.
+
+### Each room has its own walls and floor (#7)
+
+- Every room remembers its own walls and floor. In the Shop, **try a style privately** in the room, then **Apply** it or **Cancel**; your partner only ever sees styles you have applied. Choose one of four ready-made looks, or **Copy style** from another room.
+- The **Rooms** button in the dock opens saved previews of every room and shows which room your partner is in; **Go there** changes only your own view. Room changes fade in quickly (none with reduced motion).
+- Saved styles work when you reopen the app offline. If you and your partner change the same room at once, the app asks you to review the saved style instead of overwriting it.
+- Existing furniture, coins and room prices are unchanged. Old copies of the app keep seeing the living room's style.
+
+### Sit and sleep together on furniture (#21)
+
+- Tap a seat or a bed, or tap **Relax** in the dock, and your avatar walks over and sits or sleeps there, where your partner can see you. **Cancel** or **Stand up**, or tap the floor or walk, to get up.
+- **Large sofas and double beds have two places**, so you can share one. It works with all eight characters in both styles.
+- 26 pieces can be used (76 turn and flip views). The eight sideways armchair views could not be sat on at first; that is fixed later the same day (see below).
+- No coins or rewards are involved (together-moments hearts are #23).
+- The five-button dock (Rooms, Relax, Nudge, Games, Edit) fits a 320px-wide phone.
+
+### Fix: sitting right after standing up, and the pet's ball (#21, #105)
+
+- Tapping the sofa while you were still standing in its front tile, for example right after standing up, could do nothing and flash "Can't reach this spot". Your avatar now steps to the right spot and sits.
+- When you threw a ball and stood next to where it landed, the pet could pick it up and put it down so quickly that your partner never saw it. The pet now holds the ball for at least a second.
+
+### What was applied
+
+- **Migration 0026** (room styles) was applied to the live database on 13 November, in one transaction, after a read-only check: the house, areas, coins, items and catalogue were identical before and after, and the living room's wooden floor carried over. The other three rooms start with the default walls and floor.
+- Nothing was needed on the server, and no catalogue update.
+- **Not done:** a check on a real iPhone (sit and sleep animations, safe areas, performance).
+
 ## 11 November 2026
 
 A wooden floor, selling furniture back to the store, and rotating for dining tables and chairs, desks, shelves, cabinets, armchairs and rugs. One pull request (#91), one database migration (0023) and a catalogue update, no server change.
@@ -51,7 +161,7 @@ A wooden floor, selling furniture back to the store, and rotating for dining tab
    - The frontend deployed from main when #91 merged, so selling, the wooden floor and the new turns work together.
 3. **No server update.**
 4. **Default furniture (#95), applied on 11 November 2026:** `backend/supabase/migrations/0024_sell_starter_pieces.sql` and then `backend/supabase/seed_catalog.sql` were applied to the hosted database by hand. Before and after, the items fingerprint (10 items, including price paid) and the shared coins (62) were identical. The four starter pieces now have Shop prices (bed 70, sofa 60, table 40, plant 20) and are purchasable, the catalogue has 164 rows and 29 rotatable pieces, and `sell_item` pays a free starter piece its full Shop price.
-5. **Arrival notifications (#98), not yet applied:** needs the `ai-digest` server updated (the new `/v1/presence/arrived` endpoint) **and** `backend/supabase/migrations/0025_arrival_notifications.sql` applied to the hosted database. Order: the migration first, then the server push, then the frontend (which deploys by itself on merge). Until the server is updated the app's request gets a not-found answer and is ignored; nothing breaks.
+5. **Arrival notifications (#98), applied on 11 November 2026:** `backend/supabase/migrations/0025_arrival_notifications.sql` was applied to the hosted database by hand (it adds one empty column; the memberships, items and the 62 shared coins were identical before and after). The updated server was pulled into the `ai-digest` repo (its 97 tests pass with the vendored copy) and pushed to `main`, which also carried seven pending trading-lab commits already on that repo. Render rebuilt it: `POST /pocket/v1/presence/arrived` now answers 401 without a sign-in (it was 404 before), and the browser pre-check is allowed from both web addresses. Nothing was sent during these checks.
 
 ### Known limits and follow-ups
 

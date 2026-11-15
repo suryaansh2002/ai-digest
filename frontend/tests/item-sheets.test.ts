@@ -9,7 +9,9 @@ import { ITEM_SHEETS, itemSheetKey, loadItemSheets, preparedSprite } from '../sr
 
 describe('prepared room artwork', () => {
   it('retains old-sheet defaults and maps all selected artwork to real bounded images', () => {
-    const original = CATALOG.filter((entry) => !(entry.key in art.frames));
+    const original = CATALOG.filter(
+      (entry) => !(entry.key in art.frames) && entry.spriteSheet !== 'interactive_objects',
+    );
     expect(original).toHaveLength(51); // 50 + the wooden parquet floor (#88)
     expect(original.every((entry) => itemSheetKey(entry) === 'interiors')).toBe(true);
     expect(Object.keys(art.frames)).toHaveLength(113);
@@ -35,7 +37,7 @@ describe('prepared room artwork', () => {
       const png = readFileSync(new URL(`../public${metadata.sheet.url}`, import.meta.url));
       expect(createHash('sha256').update(png).digest('hex')).toBe(metadata.sheet.sha256);
     }
-    expect(Object.keys(facings.frames)).toHaveLength(39); // 6 sofa views + 15 native + 18 turned (#90)
+    expect(Object.keys(facings.frames)).toHaveLength(55); // 6 sofa views + 15 native + 18 turned (#90) + 16 bed views (#108)
   });
 
   it('queues only uncached sheets', () => {
@@ -45,7 +47,8 @@ describe('prepared room artwork', () => {
       load: { image },
     } as unknown as Phaser.Scene;
     loadItemSheets(scene);
-    expect(image).toHaveBeenCalledTimes(2);
+    expect(image).toHaveBeenCalledTimes(3);
+    expect(image).toHaveBeenCalledWith('interactive_objects', ITEM_SHEETS.interactive_objects.url);
     expect(image).toHaveBeenCalledWith('room_furniture', art.sheet.url);
     expect(image).toHaveBeenCalledWith('furniture_facings', ITEM_SHEETS.furniture_facings.url);
   });

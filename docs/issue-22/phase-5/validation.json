@@ -1,0 +1,385 @@
+{
+  "issue": 22,
+  "phase": 5,
+  "date": "2026-11-13",
+  "status": "implemented locally for review; Phase 6 not started",
+  "branch": "feature/22-shared-object-interactions",
+  "previous_phase_pushed_commit": "f46ed4d",
+  "fixes": [
+    "Menu feedback cancellation preserves explicit listening; full lifecycle cancellation still stops both",
+    "Same logical default track can finish cold preparation after a named save",
+    "Unconfirmed state revokes pending listening and rejects stale decoding"
+  ],
+  "frontend": {
+    "distinct_targeted_passes": 90,
+    "new_tests": 20,
+    "affected_existing_tests": 70,
+    "full_suite": false,
+    "note": "Selected affected/new runs, including red/green defect checks. Repeated passes counted once."
+  },
+  "backend": {
+    "fixture_security_passes": 15,
+    "sql_rerun": false,
+    "note": "No schema/migration changes; Phase 2 security/SQL/upgrade receipts retained."
+  },
+  "browser": {
+    "distinct_passes": 26,
+    "per_engine": 13,
+    "new_media_lifecycle_journeys": 10,
+    "outstanding_offline_upgrade_journeys": 16,
+    "workers": 1,
+    "initial_run": {
+      "passed": 22,
+      "failed": 4
+    },
+    "preserved_unaffected_passes": 21,
+    "remaining_and_affected_run_stats": {
+      "startTime": "2026-11-13T08:28:07.810Z",
+      "duration": 159242.267,
+      "expected": 5,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "note": "Four unfinished selector assertions corrected; one previously passing Chromium decode case intentionally rechecked after the menu-scope fix and new playback-survives-close assertion. No uninterrupted first-green or full pre-PR claim. Browser errors not suppressed.",
+    "cases": [
+      {
+        "engine": "chromium",
+        "file": "furniture-rotation-offline.spec.ts",
+        "test": "v5 native sofa poses and adopted audio reopen from a saved production copy offline without writes"
+      },
+      {
+        "engine": "chromium",
+        "file": "object-lifecycle.spec.ts",
+        "test": "all eight looks and repeated room/audio use keep textures, sources, listeners and canvas bounded"
+      },
+      {
+        "engine": "chromium",
+        "file": "object-lifecycle.spec.ts",
+        "test": "competing selections and a delayed power reply preserve a newer move; transfer/store/sell clean up"
+      },
+      {
+        "engine": "chromium",
+        "file": "object-lifecycle.spec.ts",
+        "test": "late track decoding cannot restart after changing rooms; return stays silent"
+      },
+      {
+        "engine": "chromium",
+        "file": "object-lifecycle.spec.ts",
+        "test": "signing out during a confirmed but delayed switch cannot restore the prior account or copy"
+      },
+      {
+        "engine": "chromium",
+        "file": "object-lifecycle.spec.ts",
+        "test": "v5 keeps media selections silent offline; a v4 copy keeps unknown state and never writes"
+      },
+      {
+        "engine": "chromium",
+        "file": "offline.spec.ts",
+        "test": "a production update prompts before reloading into the new service-worker build"
+      },
+      {
+        "engine": "chromium",
+        "file": "offline.spec.ts",
+        "test": "production service worker opens a saved room offline and recovers after reconnecting"
+      },
+      {
+        "engine": "chromium",
+        "file": "offline.spec.ts",
+        "test": "signing out removes the saved room before an offline reload"
+      },
+      {
+        "engine": "chromium",
+        "file": "offline.spec.ts",
+        "test": "the service worker gives copied artwork a content revision, so a changed picture reaches saved copies"
+      },
+      {
+        "engine": "chromium",
+        "file": "offline.spec.ts",
+        "test": "v5 saves the complete house and reopens the selected room read only offline"
+      },
+      {
+        "engine": "chromium",
+        "file": "room-style-offline.spec.ts",
+        "test": "v5 cold-starts each confirmed room offline, excludes drafts and catches up without following the partner"
+      },
+      {
+        "engine": "chromium",
+        "file": "upgrade.spec.ts",
+        "test": "recorded PATCH client is read-compatible, cannot bypass versioned saves, and upgrades its real v1 PWA cache"
+      },
+      {
+        "engine": "webkit",
+        "file": "furniture-rotation-offline.spec.ts",
+        "test": "v5 native sofa poses and adopted audio reopen from a saved production copy offline without writes"
+      },
+      {
+        "engine": "webkit",
+        "file": "object-lifecycle.spec.ts",
+        "test": "all eight looks and repeated room/audio use keep textures, sources, listeners and canvas bounded"
+      },
+      {
+        "engine": "webkit",
+        "file": "object-lifecycle.spec.ts",
+        "test": "competing selections and a delayed power reply preserve a newer move; transfer/store/sell clean up"
+      },
+      {
+        "engine": "webkit",
+        "file": "object-lifecycle.spec.ts",
+        "test": "late track decoding cannot restart after changing rooms; return stays silent"
+      },
+      {
+        "engine": "webkit",
+        "file": "object-lifecycle.spec.ts",
+        "test": "signing out during a confirmed but delayed switch cannot restore the prior account or copy"
+      },
+      {
+        "engine": "webkit",
+        "file": "object-lifecycle.spec.ts",
+        "test": "v5 keeps media selections silent offline; a v4 copy keeps unknown state and never writes"
+      },
+      {
+        "engine": "webkit",
+        "file": "offline.spec.ts",
+        "test": "a production update prompts before reloading into the new service-worker build"
+      },
+      {
+        "engine": "webkit",
+        "file": "offline.spec.ts",
+        "test": "production service worker opens a saved room offline and recovers after reconnecting"
+      },
+      {
+        "engine": "webkit",
+        "file": "offline.spec.ts",
+        "test": "signing out removes the saved room before an offline reload"
+      },
+      {
+        "engine": "webkit",
+        "file": "offline.spec.ts",
+        "test": "the service worker gives copied artwork a content revision, so a changed picture reaches saved copies"
+      },
+      {
+        "engine": "webkit",
+        "file": "offline.spec.ts",
+        "test": "v5 saves the complete house and reopens the selected room read only offline"
+      },
+      {
+        "engine": "webkit",
+        "file": "room-style-offline.spec.ts",
+        "test": "v5 cold-starts each confirmed room offline, excludes drafts and catches up without following the partner"
+      },
+      {
+        "engine": "webkit",
+        "file": "upgrade.spec.ts",
+        "test": "recorded PATCH client is read-compatible, cannot bypass versioned saves, and upgrades its real v1 PWA cache"
+      }
+    ]
+  },
+  "resources": {
+    "chromium": {
+      "before": {
+        "audio": {
+          "cues": 0,
+          "voices": 0,
+          "dedupe": 0,
+          "scope": 6,
+          "objectLoops": 0,
+          "retiringLoops": 0,
+          "cached": 3,
+          "pending": 0,
+          "bytes": 94080
+        },
+        "bus": {
+          "localMove": 1,
+          "localPets": 1,
+          "localPetFx": 1,
+          "objectNoteFx": 1,
+          "remoteMove": 1,
+          "furnitureRequest": 1,
+          "furnitureLeave": 1,
+          "remotePets": 1,
+          "remotePetFx": 1,
+          "objectToggle": 1,
+          "objectNote": 1,
+          "objectsOpen": 1,
+          "launch": 1
+        },
+        "canvas": 1,
+        "render": {
+          "children": 230,
+          "textures": 36,
+          "frames": 1765
+        }
+      },
+      "after": {
+        "audio": {
+          "cues": 0,
+          "voices": 0,
+          "dedupe": 0,
+          "scope": 55,
+          "objectLoops": 0,
+          "retiringLoops": 0,
+          "cached": 4,
+          "pending": 0,
+          "bytes": 1778888
+        },
+        "bus": {
+          "localMove": 1,
+          "localPets": 1,
+          "localPetFx": 1,
+          "objectNoteFx": 1,
+          "remoteMove": 1,
+          "furnitureRequest": 1,
+          "furnitureLeave": 1,
+          "remotePets": 1,
+          "remotePetFx": 1,
+          "objectToggle": 1,
+          "objectNote": 1,
+          "objectsOpen": 1,
+          "launch": 1
+        },
+        "canvas": 1,
+        "render": {
+          "children": 230,
+          "textures": 36,
+          "frames": 1765
+        }
+      },
+      "appearance_samples": 8,
+      "capabilities": {
+        "starts": 3,
+        "active": 0,
+        "contexts": 1,
+        "notes": 6,
+        "realtime": true,
+        "offline": true
+      }
+    },
+    "webkit": {
+      "before": {
+        "audio": {
+          "cues": 0,
+          "voices": 0,
+          "dedupe": 0,
+          "scope": 6,
+          "objectLoops": 0,
+          "retiringLoops": 0,
+          "cached": 0,
+          "pending": 0,
+          "bytes": 0
+        },
+        "bus": {
+          "localMove": 1,
+          "localPets": 1,
+          "localPetFx": 1,
+          "objectNoteFx": 1,
+          "remoteMove": 1,
+          "furnitureRequest": 1,
+          "furnitureLeave": 1,
+          "remotePets": 1,
+          "remotePetFx": 1,
+          "objectToggle": 1,
+          "objectNote": 1,
+          "objectsOpen": 1,
+          "launch": 1
+        },
+        "canvas": 1,
+        "render": {
+          "children": 230,
+          "textures": 36,
+          "frames": 1765
+        }
+      },
+      "after": {
+        "audio": {
+          "cues": 0,
+          "voices": 0,
+          "dedupe": 0,
+          "scope": 55,
+          "objectLoops": 0,
+          "retiringLoops": 0,
+          "cached": 0,
+          "pending": 0,
+          "bytes": 0
+        },
+        "bus": {
+          "localMove": 1,
+          "localPets": 1,
+          "localPetFx": 1,
+          "objectNoteFx": 1,
+          "remoteMove": 1,
+          "furnitureRequest": 1,
+          "furnitureLeave": 1,
+          "remotePets": 1,
+          "remotePetFx": 1,
+          "objectToggle": 1,
+          "objectNote": 1,
+          "objectsOpen": 1,
+          "launch": 1
+        },
+        "canvas": 1,
+        "render": {
+          "children": 230,
+          "textures": 36,
+          "frames": 1765
+        }
+      },
+      "appearance_samples": 8,
+      "capabilities": {
+        "starts": 0,
+        "active": 0,
+        "contexts": 0,
+        "notes": 0,
+        "realtime": false,
+        "offline": false
+      }
+    }
+  },
+  "static": [
+    "TypeScript",
+    "changed-file ESLint/Prettier",
+    "Ruff/format",
+    "167-row catalogue/guide consistency",
+    "final dotenv-free production/PWA build",
+    "development handles absent from production assets"
+  ],
+  "production_precache": {
+    "entries": 107,
+    "KiB": 4103.02,
+    "new_runtime_asset_files": 0
+  },
+  "gallery": {
+    "original_pngs": 56,
+    "capture_pairs": 28,
+    "sha256_verified": true,
+    "manifest": "captures.json",
+    "native_resources": "{engine}/resources.json"
+  },
+  "limits": [
+    "Desktop counts do not prove physical iPhone FPS/heap use",
+    "Windows WebKit has no native realtime/offline Web Audio; no playback or PCM claim there",
+    "Phase 4 native PCM/asset receipts retained, not rerun",
+    "Full local pre-PR gate and current-main integration remain Phase 6",
+    "Physical iPhone/PWA visual and listening acceptance remains human review"
+  ],
+  "cleanup": {
+    "fixture_accounts_rows_uploads": "cleaned by coordinator",
+    "owned_api_app_servers": "stopped",
+    "supabase_containers": "stopped between runs",
+    "owned_docker_desktop": "stopped; process absence verified",
+    "persistent_preview": false,
+    "hosted_data_changes": false,
+    "paid_or_workflow_changes": false
+  },
+  "source_sha256": {
+    "frontend/src/lib/audioEngine.ts": "14037edd7bbc2f008b01639cca0cea1f521746776b8f122043239889a14d9a0f",
+    "frontend/src/lib/sound.ts": "cbbb8a54959ccc37c38fbfe26a57e2e61d8b492a821aacca6f393c1ceb9447ba",
+    "frontend/src/features/room/objectListening.ts": "b75964df7937d99e5af2bd55ee9112b44e729d6df29b5cc4f550173c638e7c68",
+    "frontend/src/features/room/useRoomDialog.ts": "976723b600a536016fead17fe3b972af9c142672bfd88a42fdb33c95f97039c0",
+    "frontend/src/ui/BottomSheet.tsx": "66066334331d221fd2570a8f51963c46847d9c45a91e85a98e6fd4132b4286d5",
+    "frontend/src/main.tsx": "afc85d64549f73d6d166c9766e93374085185bddbb737ca5c69c5645bc0f528d",
+    "frontend/src/game/bus.ts": "64d277ea9258ab65e802b700aa527fdac18b21c23e554e6cdceffebf2e6f0d4b",
+    "frontend/e2e/object-helpers.ts": "ce8cc82c519e4b8d56891d2fbbe2bbd77bdd0da3968437b053348842bb49adb7",
+    "frontend/e2e/object-lifecycle.spec.ts": "c0cf5c31b8ca0ed7e692372fbac37f566c1fa6a24d53b6d9619b793807945057"
+  }
+}

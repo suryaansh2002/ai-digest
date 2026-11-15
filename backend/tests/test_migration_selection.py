@@ -1,8 +1,24 @@
 """Upgrade fixtures must remain pinned when later migrations are added."""
 
+from pathlib import Path
+
 import pytest
 
 from integration.migrations import migration_files
+
+
+def test_area_styles_follow_the_current_main_schema_without_reusing_a_version():
+    directory = Path(__file__).resolve().parents[1] / "supabase/migrations"
+    files = migration_files(directory)
+    names = [path.name for path in files]
+    assert (
+        names.index("0022_notification_history.sql")
+        < names.index("0025_arrival_notifications.sql")
+        < names.index("0026_area_themes.sql")
+    )
+    baseline = migration_files(directory, through="0025")
+    assert baseline[-1].name == "0025_arrival_notifications.sql"
+    assert "0026_area_themes.sql" not in [path.name for path in baseline]
 
 
 def test_default_discovers_all_migrations_but_rehearsal_uses_an_exact_prefix(tmp_path):

@@ -10,6 +10,8 @@ export type SettingsState = {
   motion: MotionPref;
   /** Let my partner know (a notification, at most once an hour) when I open the app and they are away. */
   tellPartnerWhenHome: boolean;
+  /** Let my partner know (a notification, at most once every few hours) when I go to sleep in a bed (#23). */
+  tellPartnerWhenSleeping: boolean;
 };
 export const DEFAULT_EFFECTS_VOLUME = 0.3;
 
@@ -28,6 +30,7 @@ function load(): SettingsState {
     footsteps: false,
     motion: 'system',
     tellPartnerWhenHome: true,
+    tellPartnerWhenSleeping: true,
   };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -38,6 +41,8 @@ function load(): SettingsState {
       motion: raw.motion === 'reduce' || raw.motion === 'full' ? raw.motion : 'system',
       tellPartnerWhenHome:
         typeof raw.tellPartnerWhenHome === 'boolean' ? raw.tellPartnerWhenHome : true,
+      tellPartnerWhenSleeping:
+        typeof raw.tellPartnerWhenSleeping === 'boolean' ? raw.tellPartnerWhenSleeping : true,
     };
   } catch {
     return defaults;
@@ -65,6 +70,8 @@ export const setSound = (sound: boolean) => useSettings.setState({ sound });
 export const setMotion = (motion: MotionPref) => useSettings.setState({ motion });
 export const setTellPartnerWhenHome = (tellPartnerWhenHome: boolean) =>
   useSettings.setState({ tellPartnerWhenHome });
+export const setTellPartnerWhenSleeping = (tellPartnerWhenSleeping: boolean) =>
+  useSettings.setState({ tellPartnerWhenSleeping });
 export const setEffectsVolume = (value: number) =>
   useSettings.setState({ effectsVolume: effectsVolume(value) });
 export const setFootsteps = (footsteps: boolean) => useSettings.setState({ footsteps });

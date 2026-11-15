@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Two-family pose proof</title>
+    <style>
+      body {
+        margin: 0;
+        background: #f3eeff;
+        color: #3a2e4f;
+        font: 16px/1.5 system-ui;
+      }
+      main {
+        max-width: 800px;
+        margin: auto;
+        padding: 16px;
+      }
+      h1 {
+        line-height: 1.2;
+        font-size: 28px;
+      }
+      .controls {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 16px 0;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      select,
+      button {
+        font: inherit;
+        min-height: 44px;
+        padding: 8px;
+        border: 2px solid #c9bdd8;
+        border-radius: 6px;
+        background: white;
+        color: #3a2e4f;
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #b7355c;
+      }
+      #room {
+        border: 3px solid #3a2e4f;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #2a2145;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+      }
+      .check {
+        flex-direction: row;
+        align-items: center;
+        min-height: 44px;
+      }
+      .note {
+        padding: 12px;
+        background: white;
+        border: 2px solid #c9bdd8;
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Sit, sleep and get up — both styles</h1>
+      <p class="note">
+        Phase 2 artwork proof. Actual Phaser furniture and standing avatars; new pose/transition
+        sprites. Choreographed movement only. Art approval and production controls/networking are
+        separate.
+      </p>
+      <div class="controls">
+        <label
+          >Furniture<select id="item">
+            <option value="sofa_cozy_rose">Rose sofa</option>
+            <option value="bed_double_blue">Double bed</option>
+            <option value="stool">Round stool</option>
+          </select></label
+        ><label
+          >Turn<select id="rotation">
+            <option>0</option>
+            <option>90</option>
+            <option>180</option>
+            <option>270</option>
+          </select></label
+        ><label>Partner A<select id="primary"></select></label
+        ><label>Partner B<select id="partner"></select></label
+        ><label
+          >Spots<select id="occupancy">
+            <option value="both">Both where they fit</option>
+            <option value="A">Only A</option>
+            <option value="B">Only B</option>
+          </select></label
+        >
+      </div>
+      <div class="controls">
+        <label
+          >Sequence<select id="mode">
+            <option value="cycle">Whole interaction</option>
+            <option value="standing">Standing</option>
+            <option value="entry">Lower / recline</option>
+            <option value="frames">Sit / sleep</option>
+            <option value="exit">Get up</option>
+          </select></label
+        ><label class="check"><input id="flip" type="checkbox" />Flip</label
+        ><label class="check"><input id="reduce" type="checkbox" />Reduced motion</label
+        ><button id="play">Play sequence</button><button id="step">Next frame</button
+        ><button id="stand">Stand now</button>
+      </div>
+      <p id="status" role="status">Loading local artwork…</p>
+      <div id="room"></div>
+      <p>
+        Native 256×192 world; responsive display scaling. Rings hide while posed and standing
+        appearance/labels restore on exit. No backend, audio or saved pose.
+      </p>
+    </main>
+    <script type="module" src="./pose-styles.ts"></script>
+  </body>
+</html>

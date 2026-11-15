@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { AUDIO_CLIPS } from '../src/lib/audioClips';
+import { OBJECT_CLIPS } from '../src/lib/objectClips';
 import { REVIEW_OPTIONS } from './audio-review/options';
 import { audioLevels, balanceClip, encodeWav, renderLayers } from './audio-review/render';
 
@@ -26,7 +27,8 @@ const results = [...AUDIO_CLIPS].sort().map((id) => {
   };
 });
 const extra = readdirSync(root).filter(
-  (name) => name.endsWith('.wav') && !AUDIO_CLIPS.some((id) => name === `${id}.wav`),
+  (name) =>
+    name.endsWith('.wav') && ![...AUDIO_CLIPS, ...OBJECT_CLIPS].some((id) => name === `${id}.wav`),
 );
 if (extra.length) throw new Error(`Unregistered game audio: ${extra.join(', ')}`);
 const total = results.reduce((sum, clip) => sum + clip.bytes, 0);

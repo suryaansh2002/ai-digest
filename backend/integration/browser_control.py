@@ -24,6 +24,8 @@ class Arrange(BaseModel):
         "many-rooms",
         "word-seed",
         "furniture",
+        "lights",
+        "objects",
     ]
     coins: int = Field(default=200, ge=0, le=4000)
     fullness: int = Field(default=10, ge=0, le=100)
@@ -198,6 +200,42 @@ class BrowserControl:
                     "update public.rooms set furniture_contract_version=2,furniture_rotation_enabled=%s,coins=%s where id=%s",
                     (body.enabled, body.coins, room_id),
                 )
+            elif body.action in ("lights", "objects"):
+                # Fixed, owned visual fixture; no arbitrary item/SQL mutation endpoint.
+                self.stack.sql(
+                    "update public.rooms set furniture_contract_version=2,furniture_rotation_enabled=true,area_expansion_enabled=true,coins=%s where id=%s",
+                    (body.coins, room_id),
+                )
+                self.stack.sql(
+                    "update public.items set is_placed=false,area_id=null,tile_x=null,tile_y=null where room_id=%s",
+                    (room_id,),
+                )
+                self.stack.sql(
+                    """insert into public.items(room_id,item_key,is_placed,area_id,tile_x,tile_y)
+                    select a.room_id,v.key,true,a.id,v.x::smallint,5::smallint from public.areas a
+                    cross join (values ('lamp_cream',1),('lamp_blue',3),('kitchen_tripod_lamp',5),
+                      ('lamp_study_tall',7),('lamp_study_compact',9),('lamp_wide_shade',11),('fireplace',13)) v(key,x)
+                    where a.room_id=%s and a.template_key='living_room' and a.starter_slot=1""",
+                    (room_id,),
+                )
+                self.stack.sql(
+                    """update public.items i set is_placed=true,area_id=a.id,tile_x=5,tile_y=8
+                    from public.areas a where i.room_id=%s and i.item_key='sofa_basic'
+                    and a.room_id=i.room_id and a.template_key='living_room' and a.starter_slot=1""",
+                    (room_id,),
+                )
+                if body.action == "objects":
+                    self.stack.sql(
+                        """insert into public.items(room_id,item_key,is_placed,area_id,tile_x,tile_y,purchase_price)
+                        select a.room_id,v.key,true,a.id,v.x::smallint,8::smallint,v.price from public.areas a
+                        cross join (values ('tv',1,120),('record_player',5,90),('piano',10,160)) v(key,x,price)
+                        where a.room_id=%s and a.template_key='living_room' and a.starter_slot=1""",
+                        (room_id,),
+                    )
+                    self.stack.sql(
+                        "update public.items set tile_y=10 where room_id=%s and item_key='sofa_basic'",
+                        (room_id,),
+                    )
             elif body.action == "word-seed":
                 # Gives the room's open word-guess round a known seed, so a browser test can work out the
                 # secret word from the answers file without the app ever exposing it.

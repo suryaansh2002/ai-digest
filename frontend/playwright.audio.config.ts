@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { chromiumTestLaunchOptions } from './scripts/chromium-test-options';
 
 export default defineConfig({
   testDir: './audio-e2e',
@@ -16,7 +17,10 @@ export default defineConfig({
     timeout: 30_000,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], launchOptions: chromiumTestLaunchOptions() },
+    },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
 });

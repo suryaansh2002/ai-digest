@@ -12,6 +12,7 @@ import { makeItem } from './fixtures/data';
 import { makeProfile, makeRoom } from './fixtures/room';
 import { apiError, deferred, jsonResponse, mockHttp } from './support/http';
 import { memoryStorage } from './support/storage';
+import { seedModernStyles } from './fixtures/styles';
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage());
@@ -25,6 +26,53 @@ beforeEach(() => {
 });
 
 describe('complete, owned room context', () => {
+  it('keeps newer confirmed styles and the latest selection when an older full read finishes', async () => {
+    seedAreas();
+    const fixture = seedModernStyles(),
+      response = deferred<Response>();
+    mockHttp(({ url }) =>
+      url.pathname.endsWith('/areas') ? response.promise : areaResponse(url)!,
+    );
+    const pending = loadAreas(fixture.room, makeProfile().id);
+    selectArea(fixture.areas[2].id);
+    const epoch = useAreas.getState().viewEpoch;
+    useAreas.setState({
+      areas: fixture.areas.map((a, i) =>
+        i === 1 ? { ...a, wall_key: 'wall_wood', theme_revision: 8 } : a,
+      ),
+    });
+    response.resolve(
+      jsonResponse(
+        fixture.areas.map((a, i) =>
+          i === 1 ? { ...a, name: 'Renamed kitchen', wall_key: 'wall_mint', theme_revision: 3 } : a,
+        ),
+      ),
+    );
+    expect(await pending).toBe(true);
+    expect(useAreas.getState()).toMatchObject({
+      activeAreaId: fixture.areas[2].id,
+      viewEpoch: epoch,
+    });
+    expect(useAreas.getState().areas[1]).toMatchObject({
+      name: 'Renamed kitchen',
+      wall_key: 'wall_wood',
+      theme_revision: 8,
+    });
+  });
+  it('rejects a partial modern response without replacing confirmed rows', async () => {
+    seedAreas();
+    const fixture = seedModernStyles();
+    const partial = fixture.areas.map((a, i) =>
+      i === 1 ? { ...a, theme_revision: undefined } : a,
+    );
+    mockHttp(({ url }) =>
+      url.pathname.endsWith('/areas') ? jsonResponse(partial) : areaResponse(url)!,
+    );
+    expect(await loadAreas(fixture.room, makeProfile().id)).toBe(false);
+    expect(useAreas.getState().areas).toEqual(fixture.areas);
+    expect(useAreas.getState().complete).toBe(false);
+    expect(canMutateHouse()).toBe(false);
+  });
   it('loads policy, templates and all rooms before allowing writes', async () => {
     mockHttp(({ url }) => areaResponse(url) ?? apiError());
     expect(canMutateHouse()).toBe(false);

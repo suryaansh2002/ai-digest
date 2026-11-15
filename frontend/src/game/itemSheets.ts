@@ -1,10 +1,12 @@
 import type Phaser from 'phaser';
 import type { Rect } from './catalog';
 import art from './roomArt.generated.json' with { type: 'json' };
+import objects from './objectArt.generated.json' with { type: 'json' };
 import facings from './furnitureFacings.generated.json' with { type: 'json' };
 
 /** Image coordinates are native pixels; every consumer uses this same registry. */
 export const ITEM_SHEETS = {
+  interactive_objects: { url: objects.url, width: objects.width, height: objects.height },
   interiors: { url: '/assets/limezu/interiors.png', width: 256, height: 1424 },
   room_furniture: {
     url: art.sheet.url,

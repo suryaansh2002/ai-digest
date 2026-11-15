@@ -5,7 +5,13 @@ export class AudioNodeFake {
   buffer: AudioBuffer | null = null;
   type = '';
   frequency = { value: 0 };
-  gain = { value: 1, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
+  gain = {
+    value: 1,
+    setValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
+  };
   connect = vi.fn(() => this);
   disconnect = vi.fn();
   start = vi.fn();

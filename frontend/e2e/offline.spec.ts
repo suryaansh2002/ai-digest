@@ -1,7 +1,7 @@
 import { test, expect, ready } from './helpers';
 import { savedCopy } from './offline-helpers';
 
-test.use({ baseURL: process.env.POCKET_E2E_PRODUCTION_URL });
+test.use({ arrivalNotifications: false, baseURL: process.env.POCKET_E2E_PRODUCTION_URL });
 
 test('production service worker opens a saved room offline and recovers after reconnecting', async ({
   home,
@@ -40,7 +40,7 @@ test('signing out removes the saved room before an offline reload', async ({ hom
   ).toHaveCount(0);
 });
 
-test('v3 saves the complete house and reopens the selected room read only offline', async ({
+test('v5 saves the complete house and reopens the selected room read only offline', async ({
   home,
 }) => {
   const a = home.a.page;
@@ -64,7 +64,7 @@ test('v3 saves the complete house and reopens the selected room read only offlin
               database.close();
               const s = read.result;
               resolve(
-                s?.v === 3 &&
+                s?.v === 5 &&
                   s.areaContext?.complete &&
                   s.areaContext.areas.length === 4 &&
                   s.areaContext.areas.some(

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Home · Phase 3 navigation preview</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#2a2145;color:#f3efff}*{box-sizing:border-box}body{margin:0}main{max-width:1200px;margin:auto;padding:28px 20px 60px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.15}h2{margin-top:40px}.intro{max-width:800px}.tag{display:inline-block;padding:6px 12px;background:#7fd6b2;color:#2a2145;font-weight:700;border-radius:8px}
+a{color:#7fd6b2}a:focus-visible{outline:3px solid #ffd86b;outline-offset:4px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{padding:10px 0;min-height:44px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;align-items:start}figure{margin:0;padding:16px;border:1px solid #857699;border-radius:10px;background:#211a36}
+figure a{display:block}img{display:block;width:100%;height:auto;max-width:430px;margin:auto}figcaption{margin-top:12px}.wide{margin-top:20px}.wide img{max-width:100%}.note{padding:16px;border-left:4px solid #ffd86b;background:#211a36}footer{margin-top:40px}
+</style></head><body><main>
+<span class="tag">Phase 3 · actual app screenshots</span>
+<h1>Your rooms, within reach.</h1>
+<p class="intro">Rooms is now in the thumb dock, with saved-style and furnishing cards, a current-room marker and live partner-room badges. Go there changes only your view. Edit and private style preview keep Rooms available too.</p>
+<p class="note">This is a read-only screenshot gallery from disposable local tests. Open any image at full size. No login, server or running preview is needed; close this file when finished. Physical iPhone visual and performance acceptance remains outstanding.</p>
+<nav aria-label="Preview sections"><a href="#phone">Phone</a><a href="#landscape">Landscape</a><a href="#desktop">Desktop</a><a href="#webkit">WebKit controls</a><a href="../../ISSUE_7_PHASE_3_NAVIGATION.md">Implementation and results</a></nav>
+
+<h2 id="phone">Phone · Chromium</h2><div class="grid">
+<figure><a href="chromium-navigation-play-phone.png"><img src="chromium-navigation-play-phone.png" alt="Room screen with a static room name and Rooms, Nudge, Games and Edit in the bottom dock."></a><figcaption><strong>Rooms near your thumb.</strong> The top name tells you where you are. One quiet dock holds the room actions.</figcaption></figure>
+<figure><a href="chromium-navigation-cards-phone.png"><img src="chromium-navigation-cards-phone.png" alt="Room cards with wall and floor tile samples, furniture icons and You are here."></a><figcaption><strong>Recognize each room.</strong> Saved tile styles, a few furniture icons and a visible current-room marker. These are summaries, not floor-plan screenshots.</figcaption></figure>
+<figure><a href="chromium-navigation-partner-room-card.png"><img src="chromium-navigation-partner-room-card.png" alt="Partner selected-room badge and Go there button on the Kitchen card."></a><figcaption><strong>Find your partner.</strong> Go there opens their selected room on your device. It never moves them or starts automatic following.</figcaption></figure>
+<figure><a href="chromium-navigation-go-there-phone.png"><img loading="lazy" src="chromium-navigation-go-there-phone.png" alt="The local view has entered the Kitchen without changing the partner selection."></a><figcaption><strong>One room switch.</strong> The existing game shows Kitchen. Input cleanup and selection happen before the short fade.</figcaption></figure>
+<figure><a href="chromium-navigation-small-phone.png"><img loading="lazy" src="chromium-navigation-small-phone.png" alt="Four room actions fit on a 320-pixel-wide phone."></a><figcaption><strong>320 × 568.</strong> Rooms and the other actions stay above the main tab bar.</figcaption></figure>
+<figure><a href="chromium-navigation-edit-small-phone.png"><img loading="lazy" src="chromium-navigation-edit-small-phone.png" alt="Selected furniture at 320 pixels with Rooms, Inventory, Flip, Store and Done in view."></a><figcaption><strong>Rooms while editing.</strong> Secondary controls wrap; Done stays the primary action. Entering another room clears the old furniture selection.</figcaption></figure>
+</div>
+
+<h2 id="landscape">Landscape</h2>
+<figure class="wide"><a href="chromium-navigation-landscape.png"><img loading="lazy" src="chromium-navigation-landscape.png" alt="Landscape room with a vertical quiet dock beside the canvas."></a><figcaption>The quiet dock uses the side space on a short landscape screen.</figcaption></figure>
+<figure class="wide"><a href="chromium-navigation-edit-landscape.png"><img loading="lazy" src="chromium-navigation-edit-landscape.png" alt="Landscape Edit mode with Rooms and Inventory on the left and Done on the right."></a><figcaption>Edit controls retain clear room access and a separate Done action.</figcaption></figure>
+
+<h2 id="desktop">Desktop</h2>
+<figure class="wide"><a href="chromium-navigation-cards-desktop.png"><img loading="lazy" src="chromium-navigation-cards-desktop.png" alt="Desktop two-column room list with style summaries, furniture icons and partner badge."></a><figcaption>The same room collection and selection flow, arranged in two columns.</figcaption></figure>
+
+<h2 id="webkit">WebKit controls and connection states</h2><div class="grid">
+<figure><a href="webkit-navigation-cards-phone.png"><img loading="lazy" src="webkit-navigation-cards-phone.png" alt="WebKit room cards using ordinary CSS tile and furniture artwork."></a><figcaption>Room-card artwork and controls in iPhone-sized WebKit emulation.</figcaption></figure>
+<figure><a href="webkit-navigation-partner-room-card.png"><img loading="lazy" src="webkit-navigation-partner-room-card.png" alt="Connected partner selected-room badge and Go there in WebKit."></a><figcaption>The connected partner badge and explicit Go there action.</figcaption></figure>
+<figure><a href="webkit-navigation-reconnecting-cards.png"><img loading="lazy" src="webkit-navigation-reconnecting-cards.png" alt="Room cards during a transport interruption, with the partner badge and Go there removed."></a><figcaption>During reconnect, cached partner badges disappear. A fresh presence sync brings them back.</figcaption></figure>
+</div>
+<p class="note">The installed Windows WebKit build has the independently reproduced <a href="https://github.com/microsoft/playwright/issues/42885">resized-WebGL display-buffer limitation</a> documented in Phase 2. Complete room-art previews above use Chromium. WebKit cards and controls use ordinary DOM artwork; its blank resized canvas captures are not room-art visual acceptance. Production rendering was not altered to mask this test-platform issue.</p>
+<footer>No hosted data changed. Phase 4 will cover offline v4, reconnect and broader lifecycle checks; the single PR remains Phase 5.</footer>
+</main></body></html>

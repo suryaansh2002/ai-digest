@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import importlib
 import json
 import sys
 import tempfile
@@ -15,8 +16,10 @@ from PIL import Image
 
 SCRIPT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT))
-import build_wardrobe_proof as proof
-import wardrobe_art as art
+
+# The scripts are standalone modules, loaded after adding their directory.
+proof = importlib.import_module("build_wardrobe_proof")
+art = importlib.import_module("wardrobe_art")
 
 ROOT = SCRIPT.parents[1]
 RECIPE = json.loads(

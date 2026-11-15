@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, signUp, ready, roomOf } from './helpers';
 
-test.use({ baseURL: process.env.POCKET_E2E_PRODUCTION_URL });
+test.use({ arrivalNotifications: false, baseURL: process.env.POCKET_E2E_PRODUCTION_URL });
 
 async function snapshotVersion(
   page: Page,
@@ -160,6 +160,8 @@ test('recorded PATCH client is read-compatible, cannot bypass versioned saves, a
   await b.getByLabel('Room name', { exact: true }).fill('Guest room');
   await b.getByRole('button', { name: 'Check price', exact: true }).click();
   await b.getByRole('button', { name: 'Buy room for 200 coins' }).click();
+  await expect(b.getByRole('dialog')).toBeHidden();
+  await b.getByRole('button', { name: 'Rooms', exact: true }).click();
   await expect(b.getByText('5 / 6 rooms')).toBeVisible();
   await people.a.context.setOffline(false);
   await expect(a.getByRole('button', { name: 'Edit room' })).toBeEnabled();
@@ -212,7 +214,7 @@ test('recorded PATCH client is read-compatible, cannot bypass versioned saves, a
   });
   await expect(a.getByRole('button', { name: 'Edit room' })).toBeEnabled();
   await ready(a);
-  await expect.poll(async () => (await snapshotVersion(a))?.v).toBe(3);
+  await expect.poll(async () => (await snapshotVersion(a))?.v).toBe(5);
   const saved = await snapshotVersion(a);
   expect(saved?.areaCount).toBe(5);
   expect(saved?.items.sort()).toEqual(originalIds);

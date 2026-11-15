@@ -7,6 +7,7 @@ import {
   scheduleArrival,
 } from '../src/data/arrival';
 import { useAreas } from '../src/data/areas';
+import { bus } from '../src/game/bus';
 import { useLive } from '../src/data/live';
 import { useSession } from '../src/data/session';
 import { supabase } from '../src/data/supabase';
@@ -138,5 +139,79 @@ describe('the setting', () => {
       false,
     );
     setTellPartnerWhenHome(true);
+  });
+});
+
+describe('a pet greets me when my partner is already home (#112)', () => {
+  const welcomes = () => {
+    const seen: unknown[] = [];
+    const off = bus.on('welcome', () => seen.push(true));
+    return { seen, off };
+  };
+
+  it('asks the room for a greeting, once, and sends no notification', async () => {
+    const { seen, off } = welcomes();
+    useLive.setState({ partner: here });
+    await fire();
+    expect(seen).toHaveLength(1);
+    expect(arrivals()).toHaveLength(0);
+    off();
+  });
+
+  it('does not greet again for a reconnect inside ten minutes, but does for a later real arrival', async () => {
+    const { seen, off } = welcomes();
+    useLive.setState({ partner: here });
+    let t = 1_000_000;
+    await fire(
+      () => true,
+      () => t,
+    );
+    t += ARRIVAL_MIN_GAP_MS - 1;
+    await fire(
+      () => true,
+      () => t,
+    );
+    expect(seen).toHaveLength(1);
+    t += 2;
+    await fire(
+      () => true,
+      () => t,
+    );
+    expect(seen).toHaveLength(2);
+    off();
+  });
+
+  it.each([
+    [
+      'the page is hidden',
+      () =>
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }),
+    ],
+    ['I am offline', () => useOnline.setState({ online: false })],
+    ['I have no partner yet', () => useSession.setState({ members: [me] })],
+  ])('stays quiet when %s', async (_name, setUp) => {
+    const { seen, off } = welcomes();
+    useLive.setState({ partner: here });
+    setUp();
+    await fire();
+    expect(seen).toHaveLength(0);
+    off();
+  });
+
+  it('does not depend on the notification switch: turning that off only stops the push', async () => {
+    const { seen, off } = welcomes();
+    setTellPartnerWhenHome(false);
+    useLive.setState({ partner: here });
+    await fire();
+    expect(seen).toHaveLength(1);
+    off();
+  });
+
+  it('says nothing if I left or the connection was replaced before it fires', async () => {
+    const { seen, off } = welcomes();
+    useLive.setState({ partner: here });
+    await fire(() => false);
+    expect(seen).toHaveLength(0);
+    off();
   });
 });

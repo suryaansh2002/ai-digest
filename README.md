@@ -53,6 +53,8 @@ See [docs/TESTING.md](docs/TESTING.md) for setup, backend checks and test conven
 ## How to change things
 
 - **Add furniture:** add an entry to `frontend/src/game/catalog.ts` (key, name, price, placement, footprint, and a sprite rectangle in `public/assets/limezu/interiors.png`). Then `npm run catalog:sync` and run the generated `backend/supabase/seed_catalog.sql` in Supabase. `npm test` checks the catalog and the guide.
+- **Interactive object art/audio:** the three original TV/player/piano assets are prepared by `frontend/scripts/build-object-assets.py` using the existing art environment. Use `--check` to verify byte-for-byte output; run `npm run catalog:sync` after catalogue edits. See the [media implementation/review notes](docs/ISSUE_22_PHASE_4_MEDIA.md) for controls, provenance and test limits.
+
 - **Add a pet:** add per-frame art (or a colour variant in `frontend/scripts/process_pets.py`), run `python3 -I scripts/process_pets.py`, add the species to `SPECIES` in `src/game/pets.ts` and to the `pet_species` seed, and make its row `hatchable`. `npm test` checks the two lists agree.
 - **Change colours:** the palette is a set of CSS variables at the top of `frontend/src/styles/index.css`. A test checks text contrast stays readable.
 - **Change the guide:** edit `docs/GUIDE.md`. It is shown in the app and on GitHub. The price tables between the `CATALOG` markers are generated.

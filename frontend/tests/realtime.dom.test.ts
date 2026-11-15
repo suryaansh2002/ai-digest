@@ -8,8 +8,11 @@ const fake = vi.hoisted(() => {
     state = 'joining';
     cb: ((status: string) => void) | null = null;
     changes = new Map<string, (payload: unknown) => void>();
+    people: Record<string, unknown[]> = {};
+    sync: (() => void) | null = null;
     on(kind: string, filter: Record<string, string>, callback: (payload: unknown) => void) {
       if (kind === 'postgres_changes' && filter.table) this.changes.set(filter.table, callback);
+      if (kind === 'presence') this.sync = () => callback({});
       return this;
     }
     subscribe(cb: (status: string) => void) {
@@ -17,9 +20,9 @@ const fake = vi.hoisted(() => {
       return this;
     }
     presenceState() {
-      return {};
+      return this.people;
     }
-    track() {}
+    track = vi.fn();
     send() {}
     emit(status: string) {
       if (status === 'SUBSCRIBED') this.state = 'joined';
@@ -61,7 +64,8 @@ const fake = vi.hoisted(() => {
 vi.mock('../src/data/supabase', () => ({ supabase: fake.supabase }));
 // The arrival check (issue #98) has its own tests; here it must not leave a timer behind.
 vi.mock('../src/data/arrival', () => ({ scheduleArrival: () => () => undefined }));
-vi.mock('../src/data/items', () => ({
+vi.mock('../src/data/items', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/data/items')>()),
   applyItemChange: () => undefined,
   fetchItems: () => Promise.resolve(),
 }));
@@ -92,8 +96,9 @@ import { useLive } from '../src/data/live';
 import { startRealtime } from '../src/data/realtime';
 import { useSession } from '../src/data/session';
 import { makeProfile, makeRoom } from './fixtures/room';
-import { loadAreas } from '../src/data/areas';
+import { loadAreas, useAreas } from '../src/data/areas';
 import { deferred } from './support/http';
+import { bus } from '../src/game/bus';
 
 const me = { user_id: 'me', display_name: 'Me', character_key: 'char_01', accent_color: '#ffffff' };
 
@@ -123,11 +128,129 @@ beforeEach(() => {
 });
 afterEach(() => {
   stop();
+  expect(vi.getTimerCount()).toBe(0); // The channel owns and disposes its one furniture lease ticker.
   unwatch();
   vi.useRealTimers();
 });
 
 describe('realtime connection state', () => {
+  it.each(['signed out', 'saved copy'])('clears its own cached partner on %s teardown', (exit) => {
+    useLive.setState({ connection: 'connected', partner: { ...me, user_id: 'partner' } });
+    if (exit === 'signed out') useSession.setState({ profile: null, room: null });
+    else useSession.setState({ fromSnapshot: true });
+    stop();
+    expect(useLive.getState()).toMatchObject({ connection: 'connecting', partner: null });
+  });
+  it('does not clear the new account partner when an older account tears down late', () => {
+    useSession.setState({ profile: makeProfile({ id: 'new-account' }) });
+    const peer = { ...me, user_id: 'new-partner', area_id: 'new-room' };
+    useLive.setState({ connection: 'connected', partner: peer });
+    stop();
+    expect(useLive.getState()).toMatchObject({ connection: 'connected', partner: peer });
+  });
+  it('expires a departed partner and ignores a replaced channel presence sync', () => {
+    useSession.setState({ members: [makeProfile({ id: 'partner' })] });
+    const old = fake.channels[0],
+      peer = { ...me, user_id: 'partner', area_id: 'kitchen' };
+    old.emit('SUBSCRIBED');
+    old.people = { partner: [peer] };
+    old.sync?.();
+    expect(useLive.getState().partner).toEqual(peer);
+    old.people = {};
+    old.sync?.();
+    expect(useLive.getState().partner).toBeNull();
+    returnToTheApp();
+    fake.channels[1].emit('SUBSCRIBED');
+    old.people = { partner: [peer] };
+    old.sync?.();
+    expect(useLive.getState().partner).toBeNull();
+    fake.channels[1].people = { partner: [{ ...peer, area_id: 'bedroom' }] };
+    fake.channels[1].sync?.();
+    expect(useLive.getState().partner?.area_id).toBe('bedroom');
+  });
+  it('disposes every area/bus/visibility subscription across repeated mounts', () => {
+    stop();
+    const offArea = vi.fn(),
+      offBus = vi.fn();
+    const areaSubscribe = useAreas.subscribe,
+      busOn = bus.on;
+    vi.spyOn(useAreas, 'subscribe').mockImplementation((listener) => {
+      const off = areaSubscribe(listener);
+      return () => {
+        offArea();
+        off();
+      };
+    });
+    vi.spyOn(bus, 'on').mockImplementation((event, listener) => {
+      const off = busOn(event, listener);
+      return () => {
+        offBus();
+        return off();
+      };
+    });
+    const add = vi.spyOn(document, 'addEventListener'),
+      remove = vi.spyOn(document, 'removeEventListener');
+    for (let n = 0; n < 12; n++) {
+      const end = startRealtime('room-1', me);
+      fake.channels.at(-1)!.emit('CHANNEL_ERROR');
+      end();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+    // Realtime and the furniture session each subscribe to areas once per mount, and each must release it.
+    expect(offArea).toHaveBeenCalledTimes(24);
+    expect(offBus).toHaveBeenCalledTimes(36);
+    const added = add.mock.calls.filter(([name]) => name === 'visibilitychange');
+    const removed = remove.mock.calls.filter(([name]) => name === 'visibilitychange');
+    expect(removed).toEqual(added);
+    returnToTheApp();
+    vi.advanceTimersByTime(60000);
+    expect(fake.channels).toHaveLength(13);
+  });
+  it('does not clear a newer account presence when an old foreground callback runs', () => {
+    useSession.setState({ profile: makeProfile({ id: 'new-account' }) });
+    const peer = { ...me, user_id: 'new-partner', area_id: 'new-room' };
+    useLive.setState({ connection: 'connected', partner: peer });
+    returnToTheApp();
+    expect(fake.channels).toHaveLength(1);
+    expect(useLive.getState()).toMatchObject({ connection: 'connected', partner: peer });
+  });
+  it.each(['drop', 'foreground'])(
+    'clears cached partner presence on %s until a fresh presence sync',
+    (event) => {
+      fake.channels[0].emit('SUBSCRIBED');
+      useLive.setState({ partner: { ...me, user_id: 'partner', area_id: 'old-room' } });
+      if (event === 'drop') {
+        fake.channels[0].emit('CHANNEL_ERROR');
+        vi.advanceTimersByTime(1000);
+      } else returnToTheApp();
+      expect(useLive.getState().partner).toBeNull();
+      fake.channels[1].emit('SUBSCRIBED');
+      expect(useLive.getState().connection).toBe('connected');
+      expect(useLive.getState().partner).toBeNull();
+    },
+  );
+  it('announces a fresh writer once without queuing another idle Presence checkpoint', async () => {
+    fake.channels[0].emit('SUBSCRIBED');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(fake.channels[0].track).toHaveBeenCalledTimes(1);
+  });
+  it('bounds presence bursts and sends the newest visit instead of every intermediate update', async () => {
+    const channel = fake.channels[0];
+    channel.emit('SUBSCRIBED');
+    await vi.advanceTimersByTimeAsync(0);
+    for (let n = 0; n < 20; n++)
+      useAreas.setState({ activeAreaId: `area-${n}`, viewEpoch: `visit-${n}` });
+    expect(channel.track).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(channel.track).toHaveBeenCalledTimes(2);
+    expect(channel.track).toHaveBeenLastCalledWith(
+      expect.objectContaining({ area_id: 'area-19', view_epoch: 'visit-19' }),
+    );
+    useAreas.setState({ viewEpoch: 'pending-at-stop' });
+    stop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(channel.track).toHaveBeenCalledTimes(2);
+  });
   it('does not start a queued area resync after connectivity is lost', async () => {
     const first = deferred<boolean>();
     vi.mocked(loadAreas).mockReturnValueOnce(first.promise).mockResolvedValue(false);
@@ -174,7 +297,7 @@ describe('realtime connection state', () => {
     fake.channels[1].emit('SUBSCRIBED');
     expect(useLive.getState().connection).toBe('connected');
     // Replacing the dead channel reports CLOSED for it synchronously; that must not queue another retry.
-    expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(1); // One bounded lease ticker; no reconnect retry remains.
   });
 
   it('never flashes "reconnecting" when the app rebuilds a channel that cannot push (iOS resume)', () => {
@@ -187,7 +310,7 @@ describe('realtime connection state', () => {
     expect(seen).not.toContain('reconnecting');
     fake.channels[1].emit('SUBSCRIBED');
     expect(useLive.getState().connection).toBe('connected');
-    expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(1); // One bounded lease ticker; no reconnect retry remains.
   });
 
   it('ignores the late CLOSED of a healthy channel that was replaced', async () => {

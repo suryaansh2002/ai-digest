@@ -6,6 +6,8 @@ import { useSession } from './session';
 import { clearAreas, useAreas, validAreaContext } from './areas';
 import type { Area, AreaTemplate, HouseRule, HouseType, Profile, Room } from './types';
 import { furnitureContract, validItemPose } from './furnitureContract';
+import { areaStyleContract } from './areaThemeContract';
+import { objectContract, validObjectState } from './objectContract';
 
 type SharedSnapshot = {
   savedAt: number;
@@ -22,7 +24,7 @@ export type LegacySnapshot = SharedSnapshot & {
   items: Omit<Item, 'area_id'>[];
 };
 export type Snapshot = SharedSnapshot & {
-  v: 3;
+  v: 4;
   room: Room;
   items: Item[];
   areaContext: {
@@ -35,12 +37,15 @@ export type Snapshot = SharedSnapshot & {
   };
 };
 export type AreaSnapshot = Omit<Snapshot, 'v'> & { v: 2 };
-export type SavedSnapshot = Snapshot | AreaSnapshot | LegacySnapshot;
+export type FurnitureSnapshot = Omit<Snapshot, 'v'> & { v: 3 };
+export type ObjectSnapshot = Omit<Snapshot, 'v'> & { v: 5 };
+export type SavedSnapshot =
+  ObjectSnapshot | Snapshot | FurnitureSnapshot | AreaSnapshot | LegacySnapshot;
 const KEY = 'pocket-home.snapshot';
 let writes = Promise.resolve();
 let generation = 0;
 
-export function buildSnapshot(): Snapshot | null {
+export function buildSnapshot(): ObjectSnapshot | Snapshot | FurnitureSnapshot | null {
   const s = useSession.getState(),
     a = useAreas.getState();
   if (
@@ -52,6 +57,7 @@ export function buildSnapshot(): Snapshot | null {
     !a.complete ||
     !a.policy ||
     !a.activeAreaId ||
+    !a.areas.some((area) => area.id === a.activeAreaId) ||
     a.houseId !== s.room.id ||
     a.userId !== s.profile.id ||
     !useItems.getState().loaded ||
@@ -60,16 +66,28 @@ export function buildSnapshot(): Snapshot | null {
   )
     return null;
   const modern = furnitureContract(s.room) === 'modern';
+  const objects = objectContract(s.room);
   if (
     furnitureContract(s.room) === 'invalid' ||
+    objects === 'invalid' ||
     useItems.getState().error ||
     Object.keys(useItems.getState().pending).length ||
     Object.keys(useItems.getState().unconfirmed).length ||
-    useItems.getState().items.some((item) => !validItemPose(item, modern))
+    useItems
+      .getState()
+      .items.some(
+        (item) => !validItemPose(item, modern) || !validObjectState(item, objects === 'modern'),
+      )
   )
     return null;
+  // Never replace a good cache with partial/malformed modern styles. An explicitly
+  // old server still writes v3; do not invent server capabilities or revisions.
+  const styles = a.areas.map((area) => areaStyleContract(s.room, area));
+  if (styles.some((style) => style.status === 'invalid')) return null;
+  const styled = Object.hasOwn(s.room, 'area_theme_contract_version');
+  if (objects === 'modern' && (!styled || !modern)) return null;
   return {
-    v: 3,
+    v: objects === 'modern' ? 5 : styled ? 4 : 3,
     savedAt: Date.now(),
     profile: s.profile,
     room: s.room,
@@ -115,7 +133,7 @@ function isSaved(value: unknown): value is SavedSnapshot {
   if (!value || typeof value !== 'object') return false;
   const s = value as SavedSnapshot;
   if (
-    (s.v !== 1 && s.v !== 2 && s.v !== 3) ||
+    (s.v !== 1 && s.v !== 2 && s.v !== 3 && s.v !== 4 && s.v !== 5) ||
     !s.profile?.id ||
     !s.room?.id ||
     !Array.isArray(s.members) ||
@@ -130,13 +148,27 @@ function isSaved(value: unknown): value is SavedSnapshot {
     return false;
   if (
     furnitureContract(s.room as Room) === 'invalid' ||
+    objectContract(s.room as Room) === 'invalid' ||
+    (s.v === 5 &&
+      (objectContract(s.room) !== 'modern' || furnitureContract(s.room) !== 'modern')) ||
     s.items.some(
       (item) =>
-        !validItemPose(item as Item, s.v === 3 || furnitureContract(s.room as Room) === 'modern'),
+        !validItemPose(item as Item, s.v >= 3 || furnitureContract(s.room as Room) === 'modern') ||
+        !validObjectState(item as Item, s.v === 5),
     )
   )
     return false;
-  if (s.v === 1) return true;
+  // Old v1 writers can receive modern room fields via select('*'), but have no
+  // area rows. Their living-room projection remains the only available style.
+  if (s.v === 1)
+    return (
+      (!Object.hasOwn(s.room, 'area_theme_contract_version') ||
+        s.room.area_theme_contract_version === 1) &&
+      typeof s.room.wall_key === 'string' &&
+      !!s.room.wall_key &&
+      typeof s.room.floor_key === 'string' &&
+      !!s.room.floor_key
+    );
   const a = s.areaContext;
   if (
     !a ||
@@ -145,7 +177,9 @@ function isSaved(value: unknown): value is SavedSnapshot {
     !Array.isArray(a.rules) ||
     !a.policy ||
     typeof a.complete !== 'boolean' ||
-    !validAreaContext(a.areas, a.policy, a.rules, s.room)
+    !validAreaContext(a.areas, a.policy, a.rules, s.room) ||
+    a.areas.some((area) => areaStyleContract(s.room, area).status === 'invalid') ||
+    (s.v >= 4 && (!a.complete || s.room.area_theme_contract_version !== 1))
   )
     return false;
   return (
@@ -198,19 +232,33 @@ export function hydrate(snap: SavedSnapshot) {
   }
   const room: Room =
     snap.v !== 1
-      ? snap.room
+      ? { ...snap.room }
       : {
           ...snap.room,
           house_type_key: '',
           house_type_version: 0,
           area_expansion_enabled: false,
         };
+  // Hydration only: leave the original IndexedDB value untouched. A v1 copy has
+  // no independent styles to resolve, even when its old writer saw a modern DB.
+  if (snap.v === 1) {
+    delete room.area_theme_contract_version;
+  }
+  // Older writers did not promise a complete object-state contract. Preserve
+  // their layout without inventing confirmed OFF or allowing object writes.
+  if (snap.v < 5) delete room.object_contract_version;
   const items: Item[] = snap.items.map((item) => ({
     ...item,
     area_id: snap.v === 1 ? null : (item as Item).area_id,
     rotation: item.rotation ?? 0,
     placement_version: item.placement_version ?? 0,
   }));
+  if (snap.v < 5)
+    for (const item of items) {
+      delete item.is_on;
+      delete item.media_key;
+      delete item.state_version;
+    }
   useItems.setState({
     items,
     loaded: true,

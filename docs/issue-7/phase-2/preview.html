@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pocket Home · Phase 2 styling preview</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui,sans-serif; background:#2a2145; color:#f3efff; }
+    * { box-sizing:border-box; } body { margin:0; } main { max-width:1200px; margin:auto; padding:28px 20px 60px; }
+    h1 { line-height:1.15; font-size:clamp(28px,5vw,44px); } h2 { margin-top:40px; } a { color:#7fd6b2; }
+    a:focus-visible { outline:3px solid #ffd86b; outline-offset:4px; } .intro { max-width:800px; }
+    .tag { display:inline-block; padding:6px 12px; background:#7fd6b2; color:#2a2145; font-weight:700; border-radius:8px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:20px; align-items:start; }
+    figure { margin:0; padding:16px; border:1px solid #857699; border-radius:10px; background:#211a36; }
+    figure a { display:block; } img { display:block; width:100%; height:auto; max-width:430px; margin:auto; }
+    figcaption { margin-top:12px; } .wide { margin-top:20px; } .wide img { max-width:100%; }
+    .note { padding:16px; border-left:4px solid #ffd86b; background:#211a36; } nav { display:flex; flex-wrap:wrap; gap:16px; }
+    nav a { min-height:44px; padding:10px 0; } footer { margin-top:40px; }
+  </style>
+</head>
+<body><main>
+  <span class="tag">Phase 2 · actual app screenshots</span>
+  <h1>Try a room style. Share it when you Apply.</h1>
+  <p class="intro">These captures come from automated tests of the implemented app, using disposable local accounts and the existing artwork. Styling changes no coins or furniture. Only confirmed styles reach the partner; your preview stays local.</p>
+  <p class="note">This is a read-only screenshot gallery. Open any image at full size. No server, login or running preview is needed; close this file when finished. WebKit uses iPhone 13 emulation, which does not replace a physical iPhone check.</p>
+  <nav aria-label="Preview sections"><a href="#chromium">Phone preview</a><a href="#webkit">WebKit checks and limitation</a><a href="#desktop">Desktop</a><a href="../../ISSUE_7_PHASE_2_STYLING.md">Implementation and results</a></nav>
+
+  <h2 id="chromium">Phone preview · Chromium</h2>
+  <div class="grid">
+    <figure><a href="chromium-style-shop-phone.png"><img src="chromium-style-shop-phone.png" alt="Shop names the selected room and keeps preview actions visible while browsing styles."></a><figcaption><strong>1. Choose a style.</strong> Individual choices, free coordinated looks and Copy style feed the same private preview.</figcaption></figure>
+    <figure><a href="chromium-style-private-room-phone.png"><img src="chromium-style-private-room-phone.png" alt="Living room with mint walls, grey floor and a private preview bar."></a><figcaption><strong>2. Try in room.</strong> Your existing room shows the preview; your partner still sees the saved style.</figcaption></figure>
+    <figure><a href="chromium-style-applied-room-phone.png"><img src="chromium-style-applied-room-phone.png" alt="Confirmed mint living room after applying, with normal room controls restored."></a><figcaption><strong>3. Apply.</strong> The full pair saves together and reaches the partner. The preview bar closes.</figcaption></figure>
+    <figure><a href="chromium-style-kitchen-independent-phone.png"><img src="chromium-style-kitchen-independent-phone.png" alt="Kitchen with its independently saved wood walls."></a><figcaption><strong>Independent rooms.</strong> Kitchen has wood walls while Living room keeps mint walls.</figcaption></figure>
+    <figure><a href="chromium-style-partner-conflict-phone.png"><img src="chromium-style-partner-conflict-phone.png" alt="A changed room pauses the preview and offers explicit review or Cancel."></a><figcaption><strong>Partner changed it?</strong> Preview pauses. Review before applying, or Cancel to keep the latest saved look.</figcaption></figure>
+    <figure><a href="chromium-style-save-error-phone.png"><img src="chromium-style-save-error-phone.png" alt="A failed save leaves the private preview available to retry or cancel."></a><figcaption><strong>Save interrupted.</strong> The confirmed room stays unchanged. Retry or Cancel remains available.</figcaption></figure>
+  </div>
+
+  <h2 id="webkit">WebKit checks and a smaller phone</h2>
+  <div class="grid">
+    <figure><a href="webkit-style-shop-phone.png"><img loading="lazy" src="webkit-style-shop-phone.png" alt="Room styling Shop in WebKit with iPhone 13 emulation."></a><figcaption>WebKit: selected-room heading and private preview actions.</figcaption></figure>
+    <figure><a href="webkit-style-save-error-phone.png"><img loading="lazy" src="webkit-style-save-error-phone.png" alt="WebKit save-error controls keep the private draft available."></a><figcaption>WebKit: a failed save retains the preview for retry or Cancel.</figcaption></figure>
+    <figure><a href="chromium-style-preview-small-phone.png"><img loading="lazy" src="chromium-style-preview-small-phone.png" alt="A 320-pixel-wide phone preview with Apply and Cancel visible."></a><figcaption>320 × 568: Apply and Cancel stay visible without horizontal overflow.</figcaption></figure>
+  </div>
+
+  <p class="note">The installed Windows WebKit build has a known display-buffer bug after a WebGL canvas resize. Its room screenshots are blank and are not visual proof of room artwork. See the <a href="https://github.com/microsoft/playwright/issues/42885">upstream report</a> and <a href="../../ISSUE_7_PHASE_2_STYLING.md">local rendering investigation</a>. The complete room previews above are Chromium captures. Physical iPhone visual acceptance remains outstanding.</p>
+
+  <h2 id="desktop">Desktop</h2>
+  <figure class="wide"><a href="chromium-style-shop-desktop.png"><img loading="lazy" src="chromium-style-shop-desktop.png" alt="Room styling Shop at desktop size, showing choices, ready-made looks, copying and preview controls."></a><figcaption>1280 × 800: the same styling flow with desktop navigation.</figcaption></figure>
+  <footer>No hosted data was changed. Room cards, partner-room navigation and transitions are planned for Phase 3.</footer>
+</main></body>
+</html>

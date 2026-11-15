@@ -1,0 +1,6 @@
+Furniture character poses
+LimeZu Modern Interiors Free v2.2: non-commercial project use and edits only; no resale.
+https://limezu.itch.io/moderninteriors
+Ordinary Bumblebee Customizable Character Pack: CC0-1.0.
+https://ordinary-bumblebee.itch.io/customizable-character-pack
+New pose/transition pixel recipes are derived from these sources. See docs/ASSETS.md.

@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../src/game/catalog';
 import { rotationSeed } from './catalog-rotations';
+import { objectSeed } from './catalog-objects';
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const n = (v: number | undefined) => (v === undefined ? 'null' : String(v));
@@ -20,7 +21,7 @@ on conflict (key) do update set
   kind = excluded.kind, name = excluded.name, price = excluded.price, purchasable = excluded.purchasable,
   starter = excluded.starter, starter_x = excluded.starter_x, starter_y = excluded.starter_y,
   food_value = excluded.food_value;
-${rotationSeed(CATALOG)}`;
+${rotationSeed(CATALOG)}${objectSeed(CATALOG)}`;
 
 const out = fileURLToPath(new URL('../../backend/supabase/seed_catalog.sql', import.meta.url));
 
