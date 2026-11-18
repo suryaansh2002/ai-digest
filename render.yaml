@@ -32,6 +32,18 @@ services:
         value: "true"
       - key: WA_API_KEY                 # protects /wa/* (fails closed when unset)
         sync: false
+      # --- Claude Code <-> Telegram bridge (/claude): its OWN bot, never the digest's. Everything
+      # fails closed when unset. See CLAUDE.md "Claude Code bridge". ---
+      - key: TELEGRAM_BRIDGE_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BRIDGE_CHAT_ID    # the owner's personal chat; the only sender honoured
+        sync: false
+      - key: BRIDGE_SHARED_SECRET       # Mac hook -> here (X-Bridge-Secret)
+        sync: false
+      - key: TELEGRAM_BRIDGE_WEBHOOK_SECRET   # Telegram -> here (NOT the digest's TELEGRAM_WEBHOOK_SECRET)
+        sync: false
+      - key: BRIDGE_WAITING_WINDOW_SECONDS
+        value: "30"
       # --- AutoApply job bot (/autoapply, driven from the to-do bot) ---
       # Must be the SAME key as the Mac's .env: it decrypts the LLM key and the
       # uploaded LinkedIn session stored in Mongo.

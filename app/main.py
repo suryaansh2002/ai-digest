@@ -29,6 +29,11 @@ from wa_scheduler.main import app as wa_app
 from wa_scheduler import main as wa_scheduler
 from wa_scheduler.config import settings as wa_settings
 
+# --- co-hosted Claude Code <-> Telegram bridge (mounted at /claude). Has its OWN bot token and
+# its own Mongo database (claude_bridge); only its indexes need a startup hook. ---
+from claude_bridge.main import app as claude_bridge_app
+from claude_bridge import db as claude_bridge_db
+
 # --- co-hosted job-application bot (mounted sub-app). Like the to-do bot, needs
 # its own Mongo connection started from this app's lifespan (see below); unlike
 # it, has no Telegram webhook of its own — alerts/commands route through THIS
@@ -130,6 +135,12 @@ async def _start_sibling_bots() -> None:
             log.info("[startup] autoapply runner running IN this process (AUTOAPPLY_RUN_IN_PROCESS)")
     except Exception:
         log.exception("[startup] autoapply db failed to connect — continuing without it")
+
+    try:
+        await claude_bridge_db.init_indexes()
+        log.info("[startup] claude bridge ready (mounted at /claude, webhook /claude/telegram/webhook)")
+    except Exception:
+        log.exception("[startup] claude bridge indexes failed — continuing without them")
 
     # Opt-in (TRADING_ENABLED=true is set in render.yaml): a dev run of this app must not register
     # the trading bot's webhook or schedule paper trades.
@@ -263,6 +274,11 @@ app.mount("/wa", wa_app)
 # TODO_OWNER_USER_ID — corrected 2026-09-26, this used to be wired through
 # THIS bot, which was the wrong one.
 app.mount("/autoapply", autoapply_app)
+
+# Claude Code <-> Telegram bridge: POST /claude/notify, GET /claude/reply/{session_id}
+# (X-Bridge-Secret, fail closed), GET /claude/health, POST /claude/telegram/webhook (Telegram
+# secret header). NOT at /telegram/webhook: the digest bot owns that path below.
+app.mount("/claude", claude_bridge_app)
 
 # Trading lab: POST /trading/telegram/webhook (Telegram secret header), GET /trading/health
 # (503 when trading is unhealthy during market hours — point an uptime monitor at it).

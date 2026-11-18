@@ -558,6 +558,35 @@ T", Claude calls `POST /wa/messages` with `x-api-key: $WA_API_KEY`
 - Runs only with `WA_ENABLED=true` (render.yaml) AND `crons_allowed_here()`; the API works anywhere.
 - Image needs `libmagic1` (neonize imports python-magic) — in the Dockerfile.
 
+## Claude Code bridge (`claude_bridge/`) — added 2026-11-18
+Two-way link between local Claude Code sessions (a Stop hook on the owner's Mac) and a DEDICATED
+Telegram bot, mounted at `/claude`. The spec file was deleted after the build (it held a bot token).
+The Mac-side hook is built separately against the contract below.
+
+- **Routes:** `POST /claude/notify`, `GET /claude/reply/{session_id}` (both `X-Bridge-Secret`,
+  constant-time, empty-body 401, fail CLOSED when `BRIDGE_SHARED_SECRET` unset), `GET /claude/health`
+  (open), `POST /claude/telegram/webhook` (`X-Telegram-Bot-Api-Secret-Token`).
+- **Deviates from the spec in two places, both because the digest already owns the name:** the
+  webhook is `/claude/telegram/webhook` (not `/telegram/webhook`), and its secret is
+  `TELEGRAM_BRIDGE_WEBHOOK_SECRET` (not `TELEGRAM_WEBHOOK_SECRET`). Don't "fix" either.
+- **Own bot, own database:** `TELEGRAM_BRIDGE_BOT_TOKEN` (never the digest's/to-do's), Mongo db
+  `claude_bridge` (`claude_bridge_dev` unless `APP_ENV=prod`). Collections keep the spec's names
+  (`bridge_sessions`, `bridge_message_map`, `bridge_replies`, `bridge_pending_routes`).
+- **Everything is keyed on `session_id`** (`store.pop_reply` filters on it; tested). "Waiting" is
+  *inferred* from `last_polled_at` within `BRIDGE_WAITING_WINDOW_SECONDS`, never a flag, so a dead
+  hook stops counting by itself. One deliberate addition: delivering a reply clears
+  `last_polled_at`, because the hook stops polling then and the session would otherwise look
+  "waiting" for up to 30 s more and swallow a plain message meant for another one.
+- **Only `TELEGRAM_BRIDGE_CHAT_ID` can influence a session** — both `chat.id` AND `from.id` must
+  match; anything else is dropped silently. Unset => drops everything.
+- **Cleanup is Mongo TTL indexes** (`db.init_indexes`, run from `app/main.py`'s sibling startup),
+  not a scheduler: replies 24h, pending routes 1h, message map + sessions 7d.
+- **No rate limit** on `/claude/*`: the repo has no rate-limit helper (spec: skip and note it).
+  The shared secret is the only gate.
+- **Logs carry short tags and ids only** — never the token, secrets or message bodies. Telegram
+  errors are logged as method + status + Telegram's `description`, never the URL (it embeds the token).
+- Tests: `tests/test_claude_bridge.py` (Mongo = mongomock-motor, Telegram = recording fake).
+
 ## Dev-cron guard (`app.config.crons_allowed_here`) — added 2026-09-28
 - A local server inherited `scheduler_enabled: true` and delivered the daily
   digest through the PRODUCTION bot (duplicates on 09-27 and 09-28). Now crons
