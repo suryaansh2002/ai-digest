@@ -5,7 +5,7 @@ This file is the "what you'll wish you'd known" — conventions, gotchas, curren
 the safe way to test.
 
 ## What this is
-One FastAPI process hosting **three separate products** that share a repo and a container —
+One FastAPI process hosting **several separate products** that share a repo and a container —
 and nothing else:
 
 1. **The digest** (`app/`) — fetch AI/ML news → score with Groq → rank/dedupe → store in
@@ -24,6 +24,11 @@ and nothing else:
 5. **The WhatsApp scheduler** (`wa_scheduler/`, mounted at `/wa`) — one-off messages sent from
    the owner's **personal** WhatsApp number at a set time. **Owner-only**. Added 2026-10-20; see
    [WhatsApp scheduler](#whatsapp-scheduler-wa_scheduler--added-2026-10-20).
+6. **The Claude Code bridge** (`claude_bridge/`, mounted at `/claude`) — answer local Claude Code
+   sessions from Telegram: a Mac-side hook posts each finished turn to a DEDICATED bot, and your
+   reply is routed back to the right session by `session_id`. **Owner-only** (one chat id, two
+   fail-closed secrets). Added 2026-11-18; see [Claude Code bridge](#claude-code-bridge-claude_bridge--added-2026-11-18).
+   Full docs: [docs/claude-bridge-server.md](docs/claude-bridge-server.md).
 
 They are gated, scheduled and databased independently. Do not let one's conventions leak into
 the others — in particular the digest's `APP_ENV` isolation does **not** cover the to-do bot,
@@ -101,6 +106,11 @@ Run it against the dev DB (default `APP_ENV=dev`). Preview still logs LLM usage 
   `accounts.py` (reads the committed YAML, reloads on change), `github.py` (url parsing + the one
   create-review call), `audit.py` (stdout audit trail). **No database and no scheduler**, so
   unlike `todo_bot/` it needs no startup hook — `app/main.py` only mounts it.
+- **`claude_bridge/`** — the Claude Code <-> Telegram bridge, mounted at `/claude`. `main.py` (routes +
+  auth), `handlers.py` (owner check + routing rules + callbacks), `store.py` (all state access),
+  `telegram.py` (client + formatting), `db.py` (collections + TTL indexes), `hook/` (the Mac-side
+  hook; not imported by the server). Own Mongo db (`claude_bridge`, `_dev` off prod); its indexes are
+  created from `app/main.py`'s sibling startup.
 - **`config/`** — committed tuning: `config.yaml`, `sources.yaml`, `sources_business.yaml`,
   and `github_accounts.yaml` (the approver's live PATs — see below).
   Modules resolve these via **`config.CONFIG_DIR`** (a stable repo-root anchor) — never via their
@@ -586,6 +596,41 @@ The Mac-side hook is built separately against the contract below.
 - **Logs carry short tags and ids only** — never the token, secrets or message bodies. Telegram
   errors are logged as method + status + Telegram's `description`, never the URL (it embeds the token).
 - Tests: `tests/test_claude_bridge.py` (Mongo = mongomock-motor, Telegram = recording fake).
+
+**Mac-side hook** (`claude_bridge/hook/telegram_bridge.py`, installed 2026-11-18). Source of truth is
+the repo; the live copy is `~/.claude/hooks/telegram_bridge.py` (COPY it over after editing — no
+symlink, so moving the repo can't break it). Registered globally in `~/.claude/settings.json`:
+`Stop` -> `stop-async` with **`"asyncRewake": true`** (timeout 3600), `UserPromptSubmit` -> `prompt`,
+`Notification` (matcher `permission_prompt`). Config + secret live in `~/.claude/telegram-bridge.env`
+(chmod 600; `BRIDGE_BASE_URL`, `BRIDGE_SHARED_SECRET`); local log `~/.claude/telegram-bridge.log` (no
+secrets or bodies); per-session poll locks in `~/.claude/telegram-bridge-state/`.
+- **Flow (async, 2026-11-18):** wake Render via `/health` -> `notify` -> the turn ENDS immediately
+  (UI free) while the hook keeps polling `reply` every 5s for up to 55 min. A reply is written to stderr
+  with exit 2, which per the docs wakes Claude even when idle, as a system reminder. `local`, a timeout
+  or ANY failure exits 0 silently. **Why not synchronous:** the first version blocked the turn
+  (`{"decision":"block",...}`), so in `away` mode the spinner ran for up to 55 min and the session looked
+  hung. `stop` still exists in the script as that fallback (swap the hook command back and drop
+  `asyncRewake`). Docs: `asyncRewake` keeps its `timeout` enforced; plain `async` doesn't.
+- **One poller per session:** each Stop takes `state/<session>.lock`; an older poller sees its token gone
+  and stops. The `prompt` hook deletes the lock, so typing a prompt in the session cancels the pending
+  Telegram wait (a reply that races the cancel is still delivered, never dropped).
+- **Modes** (`/tgbridge auto|away|off|status` in Claude Code, or `python3 ~/.claude/hooks/telegram_bridge.py
+  mode ...`; state in `~/.claude/telegram-bridge.mode`): `auto` (DEFAULT) messages only when the Mac has
+  had no keyboard/mouse input for `BRIDGE_IDLE_SECONDS` (180; read from `ioreg` HIDIdleTime) and stops
+  waiting the moment input resumes; `away` always messages and never yields; `off` never. The old
+  `~/.claude/telegram-bridge.disabled` file still means `off`. If idle time can't be read it errs
+  towards notifying. Esc at the laptop also works (Stop doesn't run on interrupts); the server stops
+  counting the session as waiting within 30s either way.
+- **Headless `claude -p` runs are skipped** (`is_headless`: nearest `claude` ancestor process has
+  `-p`/`--print`). Checked 2026-11-18: the VS Code extension launches `claude` WITHOUT `-p`, so its
+  sessions are unaffected. Do NOT detect headless via the transcript's `entrypoint` field: it is
+  inherited from the parent env (a `claude -p` run from inside VS Code reports `claude-vscode`).
+- **Block cap:** only relevant to the synchronous fallback (the async hook never blocks a stop). Claude Code caps consecutive Stop-hook blocks at 8 by default (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`;
+  `0` disables — verified in the env-vars docs). `~/.claude/settings.json` `env` sets it to 1000, not 0, so
+  a runaway hook still has a net. It applies to sessions started after the edit.
+- Sends the TAIL of long messages (the question is at the end); prefers the Stop input's
+  `last_assistant_message`, falls back to parsing the transcript.
+- Tests: `tests/test_claude_bridge_hook.py`.
 
 ## Dev-cron guard (`app.config.crons_allowed_here`) — added 2026-09-28
 - A local server inherited `scheduler_enabled: true` and delivered the daily

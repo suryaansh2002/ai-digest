@@ -1,9 +1,12 @@
-# AI Digest + Voice To-Do Bot + PR Auto-Approver
+# AI Digest + Voice To-Do Bot + PR Auto-Approver + Claude Code Bridge
 
-Three projects in one FastAPI process, sharing a container and nothing much else.
+Several projects in one FastAPI process, sharing a container and nothing much else.
 **[AI Digest](#how-it-works)** is personal; the **[voice to-do bot](#voice-to-do-bot-todo)** is
 open to anyone; the **[GitHub PR auto-approver](#github-pr-auto-approver-gh)** is an owner-only
-HTTP endpoint with no bot and no database.
+HTTP endpoint with no bot and no database; the **[Claude Code ↔ Telegram
+bridge](#claude-code--telegram-bridge-claude)** is an owner-only link between your local Claude Code
+sessions and a dedicated Telegram bot. The WhatsApp scheduler, trading lab, Pocket Home and AutoApply
+are co-hosted too and are documented in [CLAUDE.md](CLAUDE.md).
 
 ## AI Digest
 
@@ -82,6 +85,11 @@ Tests: `.venv/bin/python -m pytest` (selection math + resilience/retry).
 | `API_KEY` | guards `POST /run` (open if unset) |
 | `APP_ENV` | `prod` selects the live DB; anything else uses `ai_digest_dev` |
 | `GH_API_KEY` | guards `POST /gh/approve`. **Disabled if unset** — unlike `API_KEY` it fails closed |
+| `TELEGRAM_BRIDGE_BOT_TOKEN` | the Claude Code bridge's **own** bot — never the digest's token |
+| `TELEGRAM_BRIDGE_CHAT_ID` | the only chat the bridge obeys; unset ⇒ every update is dropped |
+| `BRIDGE_SHARED_SECRET` | Mac hook → `/claude/notify` + `/claude/reply`. **Fails closed** if unset |
+| `TELEGRAM_BRIDGE_WEBHOOK_SECRET` | verifies Telegram → `/claude/telegram/webhook`. **Fails closed** if unset (not the digest's `TELEGRAM_WEBHOOK_SECRET`) |
+| `BRIDGE_WAITING_WINDOW_SECONDS` | optional, default 30: how recently a session's hook must have polled to count as "waiting" |
 
 ### Tuning (`config/config.yaml`, committed)
 
@@ -127,7 +135,9 @@ they do receive the digest).
 | `GET` | `/usage?days=7` | none | LLM token usage + estimated cost by task and model |
 | `POST` | `/telegram/webhook` | `x-telegram-bot-api-secret-token` | Telegram updates |
 
-The co-hosted voice to-do bot is mounted at `/todo`, and the PR auto-approver at `/gh`.
+The co-hosted voice to-do bot is mounted at `/todo`, the PR auto-approver at `/gh`, and the Claude Code
+bridge at `/claude` (its Telegram webhook is `/claude/telegram/webhook` — distinct from the digest's
+`/telegram/webhook` above).
 
 ---
 
@@ -245,6 +255,11 @@ Render (Docker, free) + MongoDB Atlas (free) + an uptime pinger for the free-tie
 ```bash
 .venv/bin/python scripts/set_webhooks.py
 ```
+
+That script registers the digest and to-do bots only. **The Claude Code bridge's webhook is registered
+separately** (its own bot and secret) — see
+[docs/claude-bridge-server.md](docs/claude-bridge-server.md#10-deployment-and-setup). The bridge's four
+env vars are `sync: false` in `render.yaml`, so set them in the Render dashboard before the first deploy.
 
 Render blocks outbound SMTP ports (25/465/587) — relevant only if email is ever reintroduced.
 
@@ -375,6 +390,36 @@ stray traceback cannot leak one.
 
 ---
 
+## Claude Code ↔ Telegram Bridge (`/claude`)
+
+A fourth product in the same process: answer your local Claude Code sessions from your phone. A hook
+on the Mac posts each finished turn to a **dedicated** Telegram bot; you swipe-reply, and the reply is
+routed back to the right session. Everything is keyed on Claude's `session_id`, so concurrent sessions
+never see each other's replies.
+
+```
+Mac Stop hook ─ POST /claude/notify ─►  server ─ sendMessage ─►  Telegram ─► you swipe-reply
+Mac hook polls  GET /claude/reply/{id} ◄─ server ◄─ POST /claude/telegram/webhook ◄─┘
+```
+
+| Route | Auth | Purpose |
+|---|---|---|
+| `POST /claude/notify` | `X-Bridge-Secret` | hook → Telegram: send Claude's last message |
+| `GET /claude/reply/{session_id}` | `X-Bridge-Secret` | hook polls: `200` with your reply, or `204` |
+| `GET /claude/health` | none | wakes a sleeping instance |
+| `POST /claude/telegram/webhook` | Telegram secret header | Telegram → server: route your reply |
+
+State is four Mongo collections in `claude_bridge` (`claude_bridge_dev` off prod), cleaned up by TTL
+indexes. Env: `TELEGRAM_BRIDGE_BOT_TOKEN`, `TELEGRAM_BRIDGE_CHAT_ID`, `BRIDGE_SHARED_SECRET`,
+`TELEGRAM_BRIDGE_WEBHOOK_SECRET`, `BRIDGE_WAITING_WINDOW_SECONDS`. Only the owner's chat can influence
+a session; both secrets are constant-time compared and fail closed.
+
+**Full documentation — API contract, data model, routing rules, security, setup and troubleshooting:
+[docs/claude-bridge-server.md](docs/claude-bridge-server.md).** The Mac-side hook lives in
+[`claude_bridge/hook/`](claude_bridge/hook/telegram_bridge.py).
+
+---
+
 ## Project layout
 
 ```
@@ -400,8 +445,14 @@ gh_approver/                 GitHub PR auto-approver, mounted at /gh (no DB, no 
   accounts.py                reads config/github_accounts.yaml, reloads when it changes
   github.py                  PR-url parsing + the one create-review call
   audit.py                   structured stdout audit trail
+claude_bridge/               Claude Code <-> Telegram bridge, mounted at /claude
+  main.py                    /notify, /reply/{id}, /health, /telegram/webhook
+  handlers.py                owner check + routing rules + inline-button callbacks
+  store.py, telegram.py, db.py, config.py
+  hook/telegram_bridge.py    the Mac-side Claude Code hook (client; installed to ~/.claude/hooks)
+docs/claude-bridge-server.md full bridge documentation
 config/                      config.yaml, sources.yaml, sources_business.yaml,
                              github_accounts.yaml (committed; holds live PATs)
-tests/                       selection math + resilience + the PR approver
+tests/                       selection math + resilience + the PR approver + the bridge
 scripts/set_webhooks.py      register both bots' webhooks
 ```
