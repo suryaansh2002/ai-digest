@@ -5,7 +5,7 @@ Several projects in one FastAPI process, sharing a container and nothing much el
 open to anyone; the **[GitHub PR auto-approver](#github-pr-auto-approver-gh)** is an owner-only
 HTTP endpoint with no bot and no database; the **[Claude Code ↔ Telegram
 bridge](#claude-code--telegram-bridge-claude)** is an owner-only link between your local Claude Code
-sessions and a dedicated Telegram bot. The WhatsApp scheduler, trading lab, Pocket Home and AutoApply
+sessions and a dedicated Telegram bot. The WhatsApp scheduler, Pocket Home and AutoApply
 are co-hosted too and are documented in [CLAUDE.md](CLAUDE.md).
 
 ## AI Digest

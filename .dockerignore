@@ -15,13 +15,7 @@ to-do/
 # image: a cloud instance restores what it needs from Mongo instead.
 .autoapply_local/
 
-# Trading lab: ship only what runs (src, scripts, config). Never any .env.
 **/.env
-vendor/trading-lab/tests/
-vendor/trading-lab/notebooks/
-vendor/trading-lab/deploy/
-vendor/trading-lab/docs/
-vendor/trading-lab/vendor/
 
 # Pocket Home: only backend/pocket_home ships. The app, docs and SQL tests stay out of the image.
 vendor/pocket-home/frontend/

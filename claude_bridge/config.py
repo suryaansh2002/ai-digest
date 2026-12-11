@@ -1,7 +1,7 @@
 """Configuration for the Claude Code <-> Telegram bridge, read from environment / .env.
 
-The bridge has its OWN Telegram bot (never reuse TELEGRAM_BOT_TOKEN or the to-do/trading
-bots'), so every var is spelled out with an explicit alias rather than a shared prefix:
+The bridge has its OWN Telegram bot (never reuse TELEGRAM_BOT_TOKEN or the to-do
+bot'), so every var is spelled out with an explicit alias rather than a shared prefix:
 the names are the ones in claude-telegram-bridge-spec.md, except the webhook secret, which
 is ``TELEGRAM_BRIDGE_WEBHOOK_SECRET`` because ``TELEGRAM_WEBHOOK_SECRET`` already belongs to
 the digest bot's webhook in this same process.

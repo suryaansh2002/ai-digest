@@ -42,17 +42,8 @@ from claude_bridge import db as claude_bridge_db
 from autoapply.main import app as autoapply_app
 from autoapply import db as autoapply_db
 
-# --- co-hosted trading lab (paper trading; vendored at vendor/trading-lab, installed by the
-# Dockerfile). Optional on purpose: a local venv without its dependencies still boots the digest.
-# Only the light always-on part lives in this process; each hourly iteration is a child process
-# (`python -m lab.iteration`) so its memory/crashes never reach this server. See CLAUDE.md. ---
-try:
-    from lab import service as trading_service
-except Exception:  # not installed locally, or broken: the digest must still start
-    trading_service = None
-
 # --- co-hosted Pocket Home server (mounted at /pocket): web push for the two-person room app.
-# Stateless, no startup hook, and optional on purpose like the trading lab: if the package isn't
+# Stateless, no startup hook, and optional on purpose: if the package isn't
 # installed the digest still boots. It fails closed until its POCKET_* env vars are set. ---
 try:
     from pocket_home.main import app as pocket_home_app
@@ -142,20 +133,6 @@ async def _start_sibling_bots() -> None:
     except Exception:
         log.exception("[startup] claude bridge indexes failed — continuing without them")
 
-    # Opt-in (TRADING_ENABLED=true is set in render.yaml): a dev run of this app must not register
-    # the trading bot's webhook or schedule paper trades.
-    if os.environ.get("TRADING_ENABLED", "").strip().lower() not in ("1", "true", "yes"):
-        log.info("[startup] trading lab not started (TRADING_ENABLED unset)")
-    elif trading_service is None:
-        log.warning("[startup] trading lab enabled but its package is not installed — skipping")
-    else:
-        try:
-            await trading_service.start()
-            _sibling_tasks["trading"] = trading_service
-            log.info("[startup] trading lab ready (mounted at /trading)")
-        except Exception:
-            log.exception("[startup] trading lab failed to start — continuing without it")
-
     # Opt-in (WA_ENABLED=true in render.yaml) AND prod-only like every other cron: a local
     # server must never send WhatsApp messages from the owner's number on its own.
     if not wa_settings.enabled:
@@ -181,11 +158,6 @@ async def _stop_sibling_bots() -> None:
             await _sibling_tasks.pop("whatsapp").stop()
         except Exception:
             log.warning("[shutdown] whatsapp sender failed to stop", exc_info=True)
-    if "trading" in _sibling_tasks:
-        try:
-            await _sibling_tasks.pop("trading").stop()
-        except Exception:
-            log.warning("[shutdown] trading lab failed to stop", exc_info=True)
     if "autoapply_runner" in _sibling_tasks:
         _sibling_tasks["autoapply_runner_stop"].set()
         try:
@@ -279,11 +251,6 @@ app.mount("/autoapply", autoapply_app)
 # (X-Bridge-Secret, fail closed), GET /claude/health, POST /claude/telegram/webhook (Telegram
 # secret header). NOT at /telegram/webhook: the digest bot owns that path below.
 app.mount("/claude", claude_bridge_app)
-
-# Trading lab: POST /trading/telegram/webhook (Telegram secret header), GET /trading/health
-# (503 when trading is unhealthy during market hours — point an uptime monitor at it).
-if trading_service is not None:
-    app.mount("/trading", trading_service.app)
 
 # Pocket Home: GET /pocket/health, POST|DELETE /pocket/v1/push/subscribe (Supabase user token),
 # POST /pocket/v1/hooks/quest-posted and /pocket/v1/jobs/daily-reminder (x-webhook-secret).

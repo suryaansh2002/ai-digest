@@ -51,7 +51,7 @@ working directory). Nothing is hardcoded; nothing here is ever logged.
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `TELEGRAM_BRIDGE_BOT_TOKEN` | yes | The bridge's **own** bot. Never reuse the digest / to-do / trading bots' tokens. |
+| `TELEGRAM_BRIDGE_BOT_TOKEN` | yes | The bridge's **own** bot. Never reuse the digest / to-do bots' tokens. |
 | `TELEGRAM_BRIDGE_CHAT_ID` | yes | The owner's personal chat id — the **only** sender that can influence a session. Unset ⇒ every Telegram update is dropped. |
 | `BRIDGE_SHARED_SECRET` | yes | Mac → server auth (`X-Bridge-Secret`). Unset ⇒ `/notify` and `/reply` answer 401 to everyone (fails closed). |
 | `TELEGRAM_BRIDGE_WEBHOOK_SECRET` | yes | Telegram → server auth (`X-Telegram-Bot-Api-Secret-Token`, set via `setWebhook`'s `secret_token`). Unset ⇒ the webhook answers 401 (fails closed). |

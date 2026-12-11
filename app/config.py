@@ -34,9 +34,8 @@ class Settings(BaseSettings):
     # --- secrets: environment / .env only ---
     groq_api_key: str
     # Free OpenAI-compatible providers the digest's LLM calls fall back through (NVIDIA ->
-    # OpenRouter -> Gemini), added 2026-10-28 when the Groq key stopped working. Shared with
-    # the trading lab (vendor/trading-lab) — see app/digest/pipeline.py's _PROVIDERS for the
-    # daily-cap slice this project is allotted. Optional so the app still starts before
+    # OpenRouter -> Gemini), added 2026-10-28 when the Groq key stopped working. See
+    # app/digest/pipeline.py's _PROVIDERS for the daily caps. Optional so the app still starts before
     # they're configured; _chat() just has fewer providers to try.
     nvidia_api_key: str | None = None
     openrouter_api_key: str | None = None

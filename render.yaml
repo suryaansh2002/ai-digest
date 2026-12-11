@@ -61,38 +61,12 @@ services:
       # its notifications go.
       - key: TODO_OWNER_USER_ID
         sync: false
-      # --- Trading lab (/trading): PAPER trading, vendored at vendor/trading-lab. Inventory of
-      # what lab.service / lab.iteration read; secrets set in the dashboard. Its own Telegram bot
-      # (NOT TELEGRAM_BOT_TOKEN above) and its own Mongo database. See CLAUDE.md "Trading lab". ---
-      - key: TRADING_ENABLED
-        value: "true"
-      - key: TRADING_DRY_RUN            # real paper orders only when "false"
-        value: "true"
-      - key: TRADING_PUBLIC_URL         # webhook = this + /trading/telegram/webhook
-        value: https://ai-digest.suryaanshrathinam.com
-      - key: TRADING_MONGO_DB           # dev runs default to trading_lab_dev
-        value: trading_lab
-      - key: TRADING_MONGO_URL          # same Atlas cluster as MONGO_URL is fine
-        sync: false
-      - key: TRADING_TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: TRADING_TELEGRAM_ALLOWED_CHAT_IDS
-        sync: false
-      - key: TRADING_TELEGRAM_WEBHOOK_SECRET
-        sync: false
-      - key: ALPACA_IS_PAPER            # the code refuses to start unless exactly "true"
-        value: "true"
-      - key: ALPACA_API_KEY             # PAPER account keys only
-        sync: false
-      - key: ALPACA_API_SECRET
-        sync: false
+      # --- Digest LLM providers (free tiers, tried in order NVIDIA -> OpenRouter -> Gemini). ---
       - key: NVIDIA_API_KEY
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
       - key: GEMINI_API_KEY
-        sync: false
-      - key: ALPHAVANTAGE_API_KEY       # trading-lab earnings calendar (free key)
         sync: false
       # --- Pocket Home (/pocket): push notifications for the two-person room app. Fails closed
       # until these are set. All prefixed POCKET_ so they can't collide with anything above. ---
@@ -113,4 +87,3 @@ services:
       - key: POCKET_CORS_ORIGINS            # the Vercel address of the app, comma-separated if several
         sync: false
     # Non-secret tuning (models, cron, thresholds) is in config/config.yaml, committed to the repo.
-    # The trading lab's tuning is in vendor/trading-lab/config.yaml.

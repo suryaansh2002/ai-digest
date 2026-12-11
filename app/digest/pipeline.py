@@ -87,13 +87,11 @@ def _load_sources() -> dict:
 
 
 # --- Free multi-provider LLM fallback -----------------------------------------
-# Groq's key stopped working 2026-10-28. Replaced with the three free OpenAI-compatible
-# providers the trading lab (vendor/trading-lab) already uses for its own daily job, tried
-# in order: NVIDIA -> OpenRouter -> Gemini. All three are free; no paid key is configured
-# and nothing falls back to one, so usage is logged at $0 cost. Shared quota: NVIDIA has no
-# daily cap, but OpenRouter (50/day total) and Gemini (500/day total) are split with the
-# trading lab — this project's slice is the `daily_cap` below. See the handover doc (not in
-# this repo) for the full fallback-logic rationale; the short version: never retry the SAME
+# Groq's key stopped working 2026-10-28. Replaced with three free OpenAI-compatible
+# providers, tried in order: NVIDIA -> OpenRouter -> Gemini. All three are free; no paid key
+# is configured and nothing falls back to one, so usage is logged at $0 cost. NVIDIA has no
+# daily cap; OpenRouter (50/day) and Gemini (500/day) are limited by the `daily_cap` below.
+# Fallback rule: never retry the SAME
 # provider, since a failure usually means the next 1-2 calls to it fail too — move on at once.
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 

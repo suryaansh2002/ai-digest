@@ -17,9 +17,7 @@ and nothing else:
 3. **The GitHub PR auto-approver** (`gh_approver/`, mounted at `/gh`) — one endpoint that
    approves a PR as whichever of the owner's GitHub accounts the request names. **Owner-only**,
    via a static `x-api-key`. Added 2026-09-17.
-4. **The trading lab** (`vendor/trading-lab`, mounted at `/trading`) — an LLM paper-trading bot
-   on Alpaca **paper**, with its own Telegram ops bot and Mongo database. **Owner-only**. Added
-   2026-10-18; see [Trading lab](#trading-lab-paper-trading--lives-in-its-own-repo-vendored-here-added-2026-10-18).
+4. *(The trading lab was item 4; removed 2026-12-11 — see [History](#history).)*
 
 5. **The WhatsApp scheduler** (`wa_scheduler/`, mounted at `/wa`) — one-off messages sent from
    the owner's **personal** WhatsApp number at a set time. **Owner-only**. Added 2026-10-20; see
@@ -455,6 +453,14 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   or forcing an extra production run just to get a data point.
 - **2026-09-17**: third product added — the GitHub PR auto-approver (`gh_approver/`, `/gh`),
   built from PROJECT_OUTLINE.md. No database, no scheduler, owner-only via `GH_API_KEY`.
+- **2026-12-11**: **trading lab removed entirely** (`vendor/trading-lab`, its Dockerfile install, `/trading`
+  mount, startup hook and `TRADING_*`/`ALPACA_*`/`ALPHAVANTAGE_*` env vars). It had been OOM-killing the
+  whole 512MB Render instance (5 restarts 2026-11-30 → 12-10, each during a market-hours iteration child):
+  Render's limit is per-CONTAINER, so a heavy child takes uvicorn and every co-hosted product down with it —
+  the "kernel kills the child" assumption does not hold there. **Lesson: don't co-host anything that loads
+  pandas/LangGraph/matplotlib-class stacks in this container.** Source of truth still exists at
+  github.com/suryaansh2002/trading-test-bot. Left behind outside this repo: the trading bot's Telegram
+  webhook (404s now), open Alpaca paper positions + bracket stops, and the `trading_lab` Mongo database.
 
 ## AutoApply (job-application bot) — lives in its own repo, vendored here
 - **Source of truth: github.com/suryaansh2002/autoapply-bot** (private). This
@@ -489,38 +495,6 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
   it directly with setWebhook; `scripts/set_webhooks.py` sets BOTH bots), and
   restore `https://ai-digest-ahn5.onrender.com/todo/telegram/webhook` afterwards.
 
-## Trading lab (paper trading) — lives in its own repo, vendored here (added 2026-10-18)
-- **Source of truth: github.com/suryaansh2002/trading-test-bot** (private), vendored with
-  `git subtree` at `vendor/trading-lab`. **Don't edit it here.** Change it there, then:
-  `git subtree pull --prefix=vendor/trading-lab https://github.com/suryaansh2002/trading-test-bot.git main --squash`.
-  Its `HANDOVER.md` and `docs/` (verification, llm_baseline, deployment) cover the design.
-- **What it is:** a multi-agent LLM (QuantHarness) trader on an Alpaca **PAPER** account. It's
-  hard-wired to paper: the code refuses to start unless `ALPACA_IS_PAPER=true`, and the
-  always-on part's Alpaca client has the paper URL as a constant. Its own Telegram bot (NOT
-  `TELEGRAM_BOT_TOKEN`), its own Mongo database (`trading_lab`; dev runs default to `trading_lab_dev`).
-- **What runs where (memory is the constraint):**
-  - The always-on part (`lab.service`) runs in THIS process: Telegram webhook at
-    `/trading/telegram/webhook`, a scheduler firing at :31 ET on trading days (Alpaca calendar),
-    a 60 s monitor + digests, and `GET /trading/health`. It's light: measured ~74 MB standalone, and
-    this whole container idles at ~88 MB with it running.
-  - Each hourly iteration is a **child process** (`python -m lab.iteration`) that loads the heavy
-    stack (LangGraph, matplotlib, TA-Lib, pandas), trades, journals and exits. Memory comes back
-    every hour, and if it's ever OOM-killed the kernel picks the child, not uvicorn.
-    QuantHarness's 600-dpi chart alone peaked at ~570 MB, so `chart_max_dpi: 150` in its
-    config.yaml is load-bearing; don't raise it.
-- **Gating:** starts only if `TRADING_ENABLED=true` (render.yaml), so dev runs of this app don't
-  register its webhook or trade. If `lab` isn't installed (a local venv without its deps),
-  `/trading` simply isn't mounted. Startup failures are logged and skipped, never fatal.
-- **Restarts/deploys:** state lives in Mongo + Alpaca. Order ids are derived from the decision bar,
-  so a re-run can't double-submit. A deploy mid-session triggers a catch-up iteration ~60 s after
-  boot if the last one is over 50 min old. Bracket stops sit at Alpaca, so they keep working while
-  this is down.
-- **Monitoring:** the in-process monitor can't report this process dying, so point an uptime monitor
-  at `/trading/health` (503 when no iteration has completed on schedule during market hours).
-- **Local testing:** run it standalone from the trading-test-bot checkout
-  (`scripts/run_service.py`, Telegram long polling). It refuses to long-poll while a webhook is
-  registered, so it can't silently steal the production bot.
-
 ## Pocket Home server (push notifications) — lives in its own repo, vendored here (added 2026-10-30)
 - **Source of truth: github.com/suryaansh2002/pocket-home** (private), vendored with `git subtree` at
   `vendor/pocket-home` (the whole repo comes along; only `backend/` is installed, the rest is excluded in
@@ -529,7 +503,7 @@ committed in `config/config.yaml`; only the `sync:false` secrets are set in the 
 - **What it is:** the server extras of a private two-person pixel-room PWA (Supabase + Vercel): Web Push
   subscribe/unsubscribe, a "your partner posted" hook and a daily reminder. Stateless: no Mongo, no startup hook,
   no scheduler here (pg_cron and a Supabase trigger call it). Memory/CPU: negligible.
-- **Wiring:** `app/main.py` mounts `pocket_home.main:app` at `/pocket` (optional import, like the trading lab).
+- **Wiring:** `app/main.py` mounts `pocket_home.main:app` at `/pocket` (optional import).
   `GET /pocket/health`; `POST|DELETE /pocket/v1/push/subscribe` (Supabase user token);
   `POST /pocket/v1/hooks/quest-posted` and `/pocket/v1/jobs/daily-reminder` (`x-webhook-secret`). Dockerfile:
   `pip install --no-deps ./vendor/pocket-home/backend`; its one extra dependency, `pywebpush`, is in `requirements.txt`.
@@ -646,8 +620,7 @@ secrets or bodies); per-session poll locks in `~/.claude/telegram-bridge-state/`
 ## Digest LLM backend switched from Groq to free providers — 2026-10-28
 `GROQ_API_KEY` stopped being valid, taking the whole digest down (scoring,
 summarizing, `/ask`, deep-read all go through `app/digest/pipeline.py`'s one
-`_chat()` entry point). Replaced with the three-provider free fallback the
-trading lab (`vendor/trading-lab`) already runs for its own daily job:
+`_chat()` entry point). Replaced with the three-provider free fallback:
 **NVIDIA -> OpenRouter -> Gemini**, all OpenAI-compatible, all free.
 
 - **`_PROVIDERS` in `pipeline.py`** holds the ordered list (base URL, settings
@@ -655,8 +628,7 @@ trading lab (`vendor/trading-lab`) already runs for its own daily job:
   model doesn't burn its whole output budget on it, a hard wall-clock timeout
   via `asyncio.wait_for` — SDK timeouts alone don't catch OpenRouter's
   keep-alive whitespace — and a daily cap).
-- **Never retry the same provider.** A provider's failures cluster (the
-  lab's own data: ~20-50% of calls fail for a while after the first failure),
+- **Never retry the same provider.** A provider's failures cluster (observed: ~20-50% of calls fail for a while after the first failure),
   so any error — including a timeout — moves on to the next provider
   immediately. The one exception: a response that looks like a rejected
   JSON-mode response gets ONE same-provider retry without `response_format`
@@ -664,10 +636,10 @@ trading lab (`vendor/trading-lab`) already runs for its own daily job:
   generalized since not every provider degrades as strictly as Groq did).
   An empty completion (e.g. thinking still ate the budget) is also treated
   as that provider's failure, not a successful empty answer.
-- **Quota is shared with the trading lab.** NVIDIA has no cap; OpenRouter
-  (50/day total) and Gemini (500/day total) are split, and this project's
-  slice is the `daily_cap` in `_PROVIDERS` (5 / 400) — conservative, since
-  the trading lab's own daily job uses most of the shared pool. Calls are
+- **Daily caps.** NVIDIA has no cap; OpenRouter (50/day) and Gemini (500/day)
+  are limited by the `daily_cap` in `_PROVIDERS` (5 / 400). These were set
+  conservatively when the quota was shared with the (since removed) trading
+  lab, so they can be raised now. Calls are
   counted in the new `provider_usage` collection (`app/db.py`), keyed
   `"<provider>:<UTC date>"`, incremented BEFORE the call (so an attempt
   counts against the slice even if it fails) and checked before any capped
