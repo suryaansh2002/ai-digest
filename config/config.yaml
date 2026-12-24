@@ -13,25 +13,11 @@ groq_model_reasoning: openai/gpt-oss-120b
 mongo_db: ai_digest
 
 # --- Master cron switch ---
-# false = ALL scheduled jobs are off across this process (daily tech + business digests,
-# voice-todo reminders).
-# Startup purges the persisted APScheduler jobstores too, so nothing fires from a stale
+# false = the daily digest cron is off.
+# Startup purges the persisted APScheduler jobstore too, so nothing fires from a stale
 # job. Webhooks / on-demand commands / the admin API are unaffected. Set true + redeploy
 # to resume the schedules.
 scheduler_enabled: true
-
-# The to-do bot's TASK reminder cron, gated separately (it also needs scheduler_enabled).
-# Kept OFF: these are the fixed 08:00/21:00 "still pending" nags — a list of what you have
-# not done — which is the design that got the bot ignored. Habit cards below are a
-# different thing and are gated independently, precisely so turning them on does not
-# drag these back.
-todo_reminders_enabled: false
-
-# The to-do bot's daily HABIT cards at 08:00 / 21:00 SGT (also needs scheduler_enabled).
-# One actionable card with tick buttons, not a guilt list: the morning slot is skipped
-# entirely for anyone who has already finished, and nobody without habits is ever sent one.
-# Turned OFF 2026-09-28 at the owner's request.
-todo_habit_cards_enabled: false
 
 # --- Cron schedule (UTC) --- (only used when scheduler_enabled is true)
 # 23:00 UTC = 7:00 AM Singapore (SGT is UTC+8)

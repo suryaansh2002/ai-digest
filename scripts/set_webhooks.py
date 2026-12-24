@@ -1,22 +1,13 @@
-"""Register the Telegram webhook for both co-hosted bots at the merged service.
+"""Register the digest bot's Telegram webhook at {BASE}/telegram/webhook.
 
-After the consolidated app is deployed on Render, each bot's webhook must point at its
-own path on the ONE public URL:
-
-    digest  ->  {BASE}/telegram/webhook
-    todo    ->  {BASE}/todo/telegram/webhook
-
-Each setWebhook call also registers the bot's `secret_token`; the app rejects any webhook
-POST whose `X-Telegram-Bot-Api-Secret-Token` header doesn't match. Those secrets MUST be the
-same values configured on Render (digest: TELEGRAM_WEBHOOK_SECRET,
-todo: TODO_TELEGRAM_WEBHOOK_SECRET).
+setWebhook also registers the bot's `secret_token`; the app rejects any webhook POST whose
+`X-Telegram-Bot-Api-Secret-Token` header doesn't match, so TELEGRAM_WEBHOOK_SECRET must be
+the same value configured on Render.
 
 Usage:
     python scripts/set_webhooks.py [BASE_URL]      # default: $WEBHOOK_BASE_URL or the Render URL
 
-Credentials are read from the process environment first; for convenience when run locally,
-missing values fall back to the legacy per-bot .env files (.env, to-do/.env).
-Tokens/secrets are never printed.
+Credentials come from the process environment, then .env. They are never printed.
 """
 from __future__ import annotations
 
@@ -42,10 +33,9 @@ def _load_env_file(path: Path) -> dict[str, str]:
     return out
 
 
-# Per-bot .env fallbacks (only used when an env var is absent in the process).
+# .env fallback (only used when an env var is absent in the process).
 _FALLBACK = {
     "digest": _load_env_file(REPO / ".env"),
-    "todo": _load_env_file(REPO / "to-do" / ".env"),
 }
 
 # (label, path, token env var, secret env var, fallback file key, fallback token key, fallback secret key)
@@ -53,9 +43,6 @@ BOTS = [
     ("digest", "/telegram/webhook",
      "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET",
      "digest", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"),
-    ("todo", "/todo/telegram/webhook",
-     "TODO_TELEGRAM_BOT_TOKEN", "TODO_TELEGRAM_WEBHOOK_SECRET",
-     "todo", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"),
 ]
 
 

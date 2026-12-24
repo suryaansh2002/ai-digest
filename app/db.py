@@ -38,7 +38,7 @@ DEEPREAD_TTL_DAYS = 14
 # Accounts — READ-ONLY here. The signup/entitlement/billing SYSTEM that wrote this collection
 # was deleted (2026-09-05); nothing in this codebase writes to it any more. Re-opened 2026-09-10
 # so app/bot/telegram.py's `_extra_recipient_ids` can deliver the daily digest to the comped
-# friends who were already active+comp in here (Shivansh, Rishabh, Shekhar) — see that function's
+# friends who were already active+comp in here — see that function's
 # docstring. Edit a person's `status`/`comp` fields directly in Mongo to add/remove a recipient.
 accounts = db["accounts"]
 

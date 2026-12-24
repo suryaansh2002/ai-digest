@@ -32,9 +32,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # --- secrets: environment / .env only ---
-    groq_api_key: str
-    # Free OpenAI-compatible providers the digest's LLM calls fall back through (NVIDIA ->
-    # OpenRouter -> Gemini), added 2026-10-28 when the Groq key stopped working. See
+    # Free OpenAI-compatible providers the LLM calls fall back through (NVIDIA ->
+    # OpenRouter -> Gemini). See
     # app/digest/pipeline.py's _PROVIDERS for the daily caps. Optional so the app still starts before
     # they're configured; _chat() just has fewer providers to try.
     nvidia_api_key: str | None = None
@@ -57,19 +56,10 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-20b"
     groq_model_reasoning: str | None = None
     mongo_db: str = "ai_digest"
-    # Master cron switch for the whole process. OFF = nothing is scheduled: no daily
-    # digests and no to-do reminder sends.
-    # Startup also purges the persisted APScheduler jobstores so a stale job can't fire
+    # Master cron switch for the whole process. OFF = nothing is scheduled.
+    # Startup also purges the persisted APScheduler jobstore so a stale job can't fire
     # later. Flip to true here (config/config.yaml) + redeploy to bring the crons back.
     scheduler_enabled: bool = False
-    # Separate switch for the co-hosted to-do bot's reminder cron, because scheduler_enabled
-    # alone would resume the old fixed-time "still pending" nags — the behaviour that got the
-    # bot ignored — before its rebuild lands. Requires scheduler_enabled too.
-    todo_reminders_enabled: bool = False
-    # The to-do bot's daily HABIT cards, gated separately from the task reminders
-    # above (it also needs scheduler_enabled). These are a different product: one
-    # card you tick, not a list of what you have failed to do.
-    todo_habit_cards_enabled: bool = False
     cron_hour: int = 23
     cron_minute: int = 0
     business_cron_hour: int = 23
@@ -154,14 +144,9 @@ def local_today() -> date:
 
 
 def crons_allowed_here() -> bool:
-    """Crons (digest delivery, to-do reminders/habit cards) run only in prod,
-    unless DEV_RUN_SCHEDULERS=1. Added 2026-09-28: a local run for AutoApply
-    testing inherited config.yaml's scheduler_enabled=true and delivered the
-    daily digest through the PRODUCTION digest bot on 09-27 and 09-28 — a
-    duplicate on top of Render's. Deliberately NOT the scheduler_enabled=false
-    path either: that purges persisted jobs, and the to-do bot's jobstore
-    (TODO_MONGO_DB) is the same database prod uses — a local boot would have
-    deleted production's reminder jobs. A dev run simply never touches them."""
+    """The digest cron runs only in prod, unless DEV_RUN_SCHEDULERS=1. A local run
+    once inherited scheduler_enabled=true and delivered a duplicate digest through
+    the production bot."""
     if settings.is_prod:
         return True
     return os.environ.get("DEV_RUN_SCHEDULERS", "").strip().lower() in ("1", "true", "yes")

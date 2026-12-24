@@ -1,6 +1,4 @@
-"""A dev (local) run must never start crons that deliver through the
-PRODUCTION bots, and must never touch the to-do jobstore it shares with prod
-(2026-09-28: a local AutoApply test server delivered duplicate digests)."""
+"""A dev (local) run must never start the cron that delivers through the production bot."""
 from app.config import crons_allowed_here, settings
 
 

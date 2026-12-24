@@ -2,10 +2,3 @@
 -r requirements.txt
 pytest>=8.0
 pytest-asyncio>=0.23
-mongomock-motor>=0.0.29   # in-memory Motor-compatible Mongo for autoapply/db.py tests, no live Atlas needed
-
-# Note: weasyprint now ships in requirements.txt and the Dockerfile installs its system libs
-# (pango/cairo/gdk-pixbuf) for prod PDF rendering. For LOCAL rendering you still need the libs:
-#   macOS:   brew install pango  (run with DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib)
-#   Windows: install the GTK3 runtime, or rely on the Dockerized/prod render.
-# Code degrades gracefully when the libs are absent (pdf=None; HTML/email still send).

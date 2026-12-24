@@ -5,11 +5,6 @@ Every digest LLM call goes through one function, `_chat()` in
 [app/digest/pipeline.py](../app/digest/pipeline.py), which tries three free providers in order and
 returns the first usable answer.
 
-This covers the **digest only**. `todo_bot/` still uses Groq directly through its own client and is not
-affected. The provider list and fallback pattern were borrowed from the trading lab; its own write-up is
-[vendor/trading-lab/docs/shared_llm_access.md](../vendor/trading-lab/docs/shared_llm_access.md) (vendored,
-don't edit it here).
-
 ## What goes through it
 
 Everything the digest asks a model to do: scoring (`rank`), dedup clustering, summarising, the brief repair
@@ -54,7 +49,7 @@ _chat(messages, task=..., response_format=...)
 
 ### Design rules (the reasons, so nobody "fixes" them)
 
-- **Never retry the same provider.** A provider's failures cluster: the trading lab measured 35-55% failure
+- **Never retry the same provider.** A provider's failures cluster: we measured 35-55% failure
   on the next call after a first failure. Any error, including a timeout, goes straight to the next provider.
 - **The one exception is the JSON-mode retry.** Some providers reject the *whole* response when the model
   runs out of budget mid-object (Groq used to do this). If the error text mentions `json` and JSON mode was
@@ -67,11 +62,10 @@ _chat(messages, task=..., response_format=...)
 - **The attempt is counted before it's made**, so a failing call still costs quota. That matches how the
   providers meter it.
 
-## Daily caps and the shared quota
+## Daily caps
 
-NVIDIA has no daily cap. OpenRouter (50/day) and Gemini (500/day) are **shared with the trading lab**, which
-does most of the spending on its own daily job. This project's slice is the `daily_cap` column above (5 and
-400), kept conservative on purpose.
+NVIDIA has no daily cap. OpenRouter allows 50 calls a day and Gemini 500; the `daily_cap` column above (5 and
+400) stays under that on purpose.
 
 Counting lives in the `provider_usage` collection, one document per provider per day:
 
@@ -81,9 +75,8 @@ _id: "openrouter:2026-12-03"   count: 3
 
 - The day boundary is **UTC midnight** for both providers. Gemini's real reset is midnight Pacific, so
   there's a few hours of slop. Not worth modelling for a 5-400 call budget.
-- The counter is **local to this project's database** (`ai_digest` in prod, `ai_digest_dev` locally). It does
-  not see the trading lab's calls, so the caps are a *budget split by convention*, not a live shared counter.
-  If the trading lab's usage grows, lower these numbers.
+- The counter lives in this project's database (`ai_digest` in prod, `ai_digest_dev` locally), so it doesn't see
+  calls another project makes with the same keys. Lower the caps if you share them.
 - When a capped provider hits its cap it is skipped, and the next one is tried. If every configured provider
   is capped or failing, `_chat` raises.
 

@@ -8,19 +8,4 @@ __pycache__/
 .DS_Store
 *.md
 !README.md
-# Original vendored-bot repos — only todo_bot/ ships in the image.
-tele-dsa/
-to-do/
-# The job bot's local data — browser session cookies, resumes. Never in an
-# image: a cloud instance restores what it needs from Mongo instead.
-.autoapply_local/
-
 **/.env
-
-# Pocket Home: only backend/pocket_home ships. The app, docs and SQL tests stay out of the image.
-vendor/pocket-home/frontend/
-vendor/pocket-home/docs/
-vendor/pocket-home/backend/tests/
-vendor/pocket-home/backend/integration/
-vendor/pocket-home/backend/supabase/
-vendor/pocket-home/art/

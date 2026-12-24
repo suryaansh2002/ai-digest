@@ -9,8 +9,6 @@ services:
       # defaults to "dev" (ai_digest_dev) so local runs can't touch prod.
       - key: APP_ENV
         value: prod
-      - key: GROQ_API_KEY
-        sync: false
       - key: MONGO_URL
         sync: false
       - key: TELEGRAM_BOT_TOKEN
@@ -21,69 +19,11 @@ services:
         sync: false
       - key: API_KEY
         sync: false
-      # Protects POST /gh/approve on the co-hosted PR auto-approver. The GitHub
-      # PATs it uses are NOT here — they are committed in config/github_accounts.yaml.
-      - key: GH_API_KEY
-        sync: false
-      # --- WhatsApp scheduler (/wa): one-off messages from the owner's own number. The linked-
-      # device session is in Mongo (database "whatsapp"), paired locally with
-      # `APP_ENV=prod python -m wa_scheduler.pair`. ---
-      - key: WA_ENABLED
-        value: "true"
-      - key: WA_API_KEY                 # protects /wa/* (fails closed when unset)
-        sync: false
-      # --- Claude Code <-> Telegram bridge (/claude): its OWN bot, never the digest's. Everything
-      # fails closed when unset. See CLAUDE.md "Claude Code bridge". ---
-      - key: TELEGRAM_BRIDGE_BOT_TOKEN
-        sync: false
-      - key: TELEGRAM_BRIDGE_CHAT_ID    # the owner's personal chat; the only sender honoured
-        sync: false
-      - key: BRIDGE_SHARED_SECRET       # Mac hook -> here (X-Bridge-Secret)
-        sync: false
-      - key: TELEGRAM_BRIDGE_WEBHOOK_SECRET   # Telegram -> here (NOT the digest's TELEGRAM_WEBHOOK_SECRET)
-        sync: false
-      - key: BRIDGE_WAITING_WINDOW_SECONDS
-        value: "30"
-      # --- AutoApply job bot (/autoapply, driven from the to-do bot) ---
-      # Must be the SAME key as the Mac's .env: it decrypts the LLM key and the
-      # uploaded LinkedIn session stored in Mongo.
-      - key: AUTOAPPLY_ENCRYPTION_KEY
-        sync: false
-      # Protects /autoapply/api/* (fails closed when unset).
-      - key: AUTOAPPLY_API_KEY
-        sync: false
-      # The job loop runs on the owner's Mac (scripts/autoapply_runner.py);
-      # this service only hosts its Telegram commands. Both must use the SAME
-      # database — the commands are passed to the Mac through it.
-      - key: AUTOAPPLY_MONGO_DB
-        value: autoapply_dev
-      # The to-do bot's owner: the only account /autoapply answers, and where
-      # its notifications go.
-      - key: TODO_OWNER_USER_ID
-        sync: false
       # --- Digest LLM providers (free tiers, tried in order NVIDIA -> OpenRouter -> Gemini). ---
       - key: NVIDIA_API_KEY
         sync: false
       - key: OPENROUTER_API_KEY
         sync: false
       - key: GEMINI_API_KEY
-        sync: false
-      # --- Pocket Home (/pocket): push notifications for the two-person room app. Fails closed
-      # until these are set. All prefixed POCKET_ so they can't collide with anything above. ---
-      - key: POCKET_SUPABASE_URL
-        value: https://fyllnoyuqsfxquhvakfj.supabase.co
-      - key: POCKET_SUPABASE_ANON_KEY       # the publishable key (safe in the client too)
-        sync: false
-      - key: POCKET_SUPABASE_SERVICE_ROLE_KEY   # the Supabase SECRET key; server only
-        sync: false
-      - key: POCKET_WEBHOOK_SECRET          # same value as in the Supabase trigger/cron SQL
-        sync: false
-      - key: POCKET_VAPID_PUBLIC_KEY
-        sync: false
-      - key: POCKET_VAPID_PRIVATE_KEY
-        sync: false
-      - key: POCKET_VAPID_SUBJECT
-        value: mailto:suryaansh2002@gmail.com
-      - key: POCKET_CORS_ORIGINS            # the Vercel address of the app, comma-separated if several
         sync: false
     # Non-secret tuning (models, cron, thresholds) is in config/config.yaml, committed to the repo.
